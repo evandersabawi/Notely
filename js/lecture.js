@@ -169,6 +169,7 @@ const Lecture = (() => {
     function play() {
       if (st.finished) { st.idx = 0; st.finished = false; clearMarks(); }
       st.playing = true;
+      if (ctx.started) ctx.started();
       root.querySelector('#play').innerHTML = `${I('pause')} Pause`;
       speak();
     }
