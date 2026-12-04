@@ -47,7 +47,7 @@
     } catch (e) { toast('Could not sync your sets: ' + (e.message || e), 5000); }
   }
   function newUser(name, avatar) {
-    return { id: uid(), name, avatar, createdAt: Date.now(), activeDays: [],
+    return { id: uid(), name, avatar, createdAt: Date.now(), activeDays: [], getStarted: { done: {}, seen: [] },
       stats: { quizzes: 0, quizPctTotal: 0, quizBest: 0, cardsStudied: 0, flashRuns: 0, monstersCaught: 0, notemonWins: 0, topicsMastered: 0, xp: 0 } };
   }
   function streak(u) {
@@ -73,6 +73,9 @@
       case 'mastery': s.topicsMastered = (s.topicsMastered || 0) + r.topics; s.xp += r.topics * 30 + (r.complete ? 100 : 0); if (r.complete) c.stats.mastered = true; break;
       case 'lecture': c.stats.lectures = (c.stats.lectures || 0) + 1; s.lectures = (s.lectures || 0) + 1; s.xp += 20; break;
     }
+    if (r.type === 'flash' || r.type === 'quiz') markStep(u, 'roadmap');
+    if (r.type === 'notemon') markStep(u, 'notemon');
+    if (r.type === 'lecture') markStep(u, 'lecture');
     await putC(c); saveUser(u); renderChrome();
   }
 
@@ -139,6 +142,7 @@
       top.innerHTML = `<a class="btn ghost" href="#login" id="top-login">Log in</a><a class="btn primary" href="#signup">Sign up</a>`;
       top.querySelector('#top-login').onclick = () => { loginTarget = null; };
       document.getElementById('sideUser').innerHTML = '';
+      document.getElementById('sideStart').innerHTML = '';
       return;
     }
     top.innerHTML = `<details class="menu user-menu"><summary class="user-chip">${avatarHTML(u, 'sm')}<span>${esc(u.name)}</span>${I('chevronDown', 'chev')}</summary>
@@ -152,6 +156,8 @@
     menu.querySelectorAll('a').forEach(a => a.onclick = () => { menu.open = false; });
     top.querySelector('#logout').onclick = () => { menu.open = false; logout(false); };
     top.querySelector('#switch-acc').onclick = () => { menu.open = false; logout(true); };
+    syncSteps(u);
+    sideStartHTML(u);
     const xp = u.stats.xp, lv = level(xp);
     document.getElementById('sideUser').innerHTML = `<a href="#home" class="side-user-link">${avatarHTML(u, 'md')}<div><b>${esc(u.name)}</b><small>Level ${lv} · ${xp} XP</small></div></a>`;
   }
@@ -188,14 +194,14 @@
       case 'signup': return renderAuth('signup');
       case 'creations': setNav('creations'); return renderCreations();
       case 'create': setNav('create'); return renderCreate();
-      case 'settings': setNav('settings'); return renderSettings();
+      case 'settings': setNav('settings'); renderSettings(); if (id === 'key') focusKey(); return;
       case 'roadmap': setNav(''); return renderPlay(id, 'roadmap', sub);
       case 'notemon': setNav(''); return renderPlay(id, 'notemon');
       case 'lecture': setNav(''); return renderPlay(id, 'lecture');
       // Links from before the roadmap: Study opened the set's game mode, Quiz the quiz. Both lead to the roadmap now.
       case 'study': return studyLink(id);
       case 'quiz': location.replace(`#roadmap/${id}`); return;
-      default: setNav('home'); return renderHome();
+      default: setNav('home'); return renderHome(id === 'start');
     }
   }
   window.addEventListener('hashchange', route);
@@ -377,7 +383,7 @@
   }
 
   function renderSignup(list) {
-    let avatar = { kind: rnd(Icons.KINDS.length) };
+    let avatar = { kind: rnd(Icons.KINDS.length) }, picked = false;
     app.innerHTML = authShell(`
       <div class="auth-logo"><img class="logo-img" src="img/logo.png" alt="" width="56" height="56"></div>
       <h1>Create your account</h1>
@@ -396,7 +402,7 @@
       ${list.length ? '<p class="hint">Already have an account? <a href="#login" id="to-login">Log in</a></p>' : ''}`);
     wireEyes(app); wireStrength(app.querySelector('#new'), app.querySelector('#str'));
     const nameEl = app.querySelector('#uname'); nameEl.focus();
-    app.querySelector('#pick').onclick = async () => { const a = await pickAvatar(avatar); if (a) { avatar = a; app.querySelector('#av').innerHTML = Icons.avatar(avatar, 'xl'); } };
+    app.querySelector('#pick').onclick = async () => { const a = await pickAvatar(avatar); if (a) { avatar = a; picked = true; app.querySelector('#av').innerHTML = Icons.avatar(avatar, 'xl'); } };
     const toLogin = app.querySelector('#to-login'); if (toLogin) toLogin.onclick = () => { loginTarget = null; };
     app.querySelector('#f').onsubmit = async e => {
       e.preventDefault();
@@ -406,6 +412,7 @@
       const bad = checkPasswords(app, 'new', 'conf'); if (bad) return showErr(app, bad);
       const ans = app.querySelector('#ans').value.trim(); if (ans.length < 2) return showErr(app, 'Answer your security question (at least 2 characters).');
       const u = newUser(name, avatar);
+      if (picked) markStep(u, 'avatar');
       await Auth.setPassword(u, app.querySelector('#new').value);
       await Auth.setRecovery(u, app.querySelector('#q').value, ans);
       finishLogin(u, app.querySelector('#stay').checked, `Welcome to Notely, ${u.name}.`);
@@ -447,7 +454,7 @@
   }
 
   function renderCloudSignup() {
-    let avatar = { kind: rnd(Icons.KINDS.length) };
+    let avatar = { kind: rnd(Icons.KINDS.length) }, picked = false;
     app.innerHTML = authShell(`
       <div class="auth-logo"><img class="logo-img" src="img/logo.png" alt="" width="56" height="56"></div>
       <h1>Create your account</h1>
@@ -466,7 +473,7 @@
       <p class="hint">Already have an account? <a href="#login">Log in</a></p>`);
     wireEyes(app); wireStrength(app.querySelector('#new'), app.querySelector('#str'));
     app.querySelector('#uname').focus();
-    app.querySelector('#pick').onclick = async () => { const a = await pickAvatar(avatar); if (a) { avatar = a; app.querySelector('#av').innerHTML = Icons.avatar(avatar, 'xl'); } };
+    app.querySelector('#pick').onclick = async () => { const a = await pickAvatar(avatar); if (a) { avatar = a; picked = true; app.querySelector('#av').innerHTML = Icons.avatar(avatar, 'xl'); } };
     app.querySelector('#f').onsubmit = async e => {
       e.preventDefault();
       const name = app.querySelector('#uname').value.trim();
@@ -475,7 +482,8 @@
       const ans = app.querySelector('#ans').value.trim(); if (ans.length < 2) return showErr(app, 'Answer your security question (at least 2 characters).');
       const btn = app.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Creating…';
       try {
-        const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
+        const fresh = (n, a) => { const x = newUser(n, a); if (picked) markStep(x, 'avatar'); return x; };
+        const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser: fresh });
         await adoptLocalSets(p);
         toast(`Welcome to Notely, ${p.name}.`); location.hash = '#home'; route();
       } catch (err) { btn.disabled = false; btn.innerHTML = 'Create account'; showErr(app, err.message); }
@@ -553,6 +561,7 @@
       const btn = app.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Moving…';
       try {
         const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar: lu.avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
+        delete p.getStarted; // an existing account moving to the cloud, not a new one: no getting-started checklist
         p.stats = Object.assign({}, p.stats, lu.stats || {}); p.activeDays = (lu.activeDays || []).slice(); p.createdAt = lu.createdAt || p.createdAt;
         await Cloud.saveProfile(p, true);
         for (const c of await Store.all()) if (c.owner === lu.id) { c.owner = p.id; c.updatedAt = Date.now(); await Store.put(c); try { await Cloud.pushNow(c); } catch (err) { toast('Could not upload ' + c.name + ': ' + err.message); } }
@@ -680,10 +689,123 @@
     });
   }
 
+  // ---------- getting started: a checklist for new accounts ----------
+  // Accounts made since this checklist existed carry u.getStarted = { done: { step: time }, seen: [step], collapsed?, hidden?, rewardedAt? }.
+  // Older accounts have no such field and never see it. Steps tick themselves off: most are recorded where they
+  // happen (markStep), and syncSteps also catches ones done another way, such as a key that was already on this device.
+  const GS_XP = 50;
+  const GS_STEPS = [
+    { id: 'avatar', icon: 'user', title: 'Choose your avatar', desc: 'Pick the picture that shows next to your name.', action: 'Choose' },
+    { id: 'key', icon: 'key', title: 'Add your Claude API key', desc: 'Notely makes your sets with your own key. A set usually costs a few cents.', action: 'Add key', href: '#settings/key' },
+    { id: 'set', icon: 'sparkles', title: 'Create your first set', desc: 'Snap photos of your notes and Claude turns them into cards and questions.', action: 'Create', href: '#create' },
+    { id: 'roadmap', icon: 'route', title: 'Finish a roadmap step', desc: 'Study the cards, then take quizzes that keep coming back to what you miss.', action: 'Open roadmap', go: 'roadmap' },
+    { id: 'notemon', icon: 'swords', title: 'Play a Notemon battle', desc: 'Answer questions to battle monsters and catch them.', action: 'Start battle', go: 'notemon' },
+    { id: 'lecture', icon: 'lecture', title: 'Listen to a lecture', desc: 'Hear your notes explained out loud while the words light up.', action: 'Listen', go: 'lecture' },
+  ];
+  const gsOf = u => (u && u.getStarted && !u.getStarted.hidden ? u.getStarted : null);
+  const gsCount = g => GS_STEPS.filter(x => g.done && g.done[x.id]).length;
+  const isSample = c => String(c.id).startsWith('sample-');
+  // Tick one step. Returns true if it was new, so the caller knows to save the account.
+  function markStep(u, id) {
+    const g = gsOf(u); if (!g) return false;
+    g.done = g.done || {};
+    if (g.done[id]) return false;
+    g.done[id] = Date.now(); return true;
+  }
+  // Catch steps done some other way, and give the reward once every step is done.
+  function syncSteps(u) {
+    const g = gsOf(u); if (!g) return;
+    const s = u.stats || {};
+    let changed = false;
+    const tick = (cond, id) => { if (cond && markStep(u, id)) changed = true; };
+    tick(!!settings().apiKey, 'key');
+    tick(s.flashRuns || s.quizzes, 'roadmap');
+    tick(s.monstersCaught || s.notemonWins, 'notemon');
+    tick(s.lectures, 'lecture');
+    if (gsCount(g) === GS_STEPS.length && !g.rewardedAt) {
+      g.rewardedAt = Date.now(); s.xp = (s.xp || 0) + GS_XP; changed = true;
+      toast(`Getting started complete · +${GS_XP} XP`, 4000);
+    }
+    if (changed) saveUser(u);
+  }
+  // A progress ring: the share of steps done, drawn as an arc.
+  function ringSVG(n, total) {
+    const r = 15.5, len = 2 * Math.PI * r;
+    return `<svg class="gs-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="${r}"/>${n ? `<circle class="fill" cx="18" cy="18" r="${r}" stroke-dasharray="${len.toFixed(2)}" stroke-dashoffset="${(len * (1 - n / total)).toFixed(2)}"/>` : ''}</svg>`;
+  }
+  function sideStartHTML(u) {
+    const el = document.getElementById('sideStart'), g = gsOf(u);
+    if (!g) { el.innerHTML = ''; return; }
+    const n = gsCount(g), total = GS_STEPS.length, all = n === total;
+    el.innerHTML = `<a href="#home/start" class="side-start-link ${all ? 'complete' : ''}">
+      <span class="gs-mini">${ringSVG(n, total)}${all ? I('check') : ''}</span>
+      <span><b>Get started</b><small>${all ? 'All done' : `${n} of ${total} done`}</small></span></a>`;
+    el.querySelector('a').onclick = e => { if (location.hash === '#home/start') { e.preventDefault(); route(); } };
+  }
+  function getStartedHTML(u) {
+    const g = gsOf(u); if (!g) return '';
+    const total = GS_STEPS.length, n = gsCount(g);
+    if (n === total) return `<section class="gs complete" id="getStarted" aria-labelledby="gs-title">
+      <div class="gs-head">
+        <span class="gs-ring-wrap">${ringSVG(n, total)}${I('trophy')}</span>
+        <div class="gs-titles"><h2 id="gs-title">You're all set</h2><p>You've tried everything Notely does. +${GS_XP} XP added to your level.</p></div>
+        <button type="button" class="btn secondary" id="gs-hide">Dismiss</button>
+      </div></section>`;
+    const seen = new Set(g.seen || []), next = GS_STEPS.find(x => !g.done[x.id]);
+    return `<section class="gs ${g.collapsed ? 'collapsed' : ''}" id="getStarted" aria-labelledby="gs-title">
+      <div class="gs-head">
+        <span class="gs-ring-wrap">${ringSVG(n, total)}<b>${n}/${total}</b></span>
+        <div class="gs-titles"><h2 id="gs-title">Get started with Notely</h2><p>${n} of ${total} done · Finish them all for +${GS_XP} XP</p></div>
+        <div class="gs-tools">
+          <button type="button" class="icon-btn" id="gs-toggle" aria-expanded="${!g.collapsed}" aria-controls="gs-list" title="${g.collapsed ? 'Show steps' : 'Hide steps'}">${I('chevronDown')}</button>
+          <button type="button" class="icon-btn" id="gs-hide" title="Hide checklist">${I('x')}</button>
+        </div>
+      </div>
+      <ol class="gs-list" id="gs-list" ${g.collapsed ? 'hidden' : ''}>${GS_STEPS.map(x => {
+        const done = !!g.done[x.id], cls = [done ? 'done' : '', x === next ? 'next' : '', done && !seen.has(x.id) ? 'fresh' : ''].join(' ');
+        return `<li class="gs-step ${cls}">
+          <span class="gs-check">${done ? I('check') : I(x.icon)}</span>
+          <span class="gs-text"><b>${esc(x.title)}</b><small>${esc(x.desc)}</small></span>
+          ${done ? `<span class="gs-done">Done</span>` : `<button type="button" class="btn ${x === next ? 'primary' : 'secondary'} small" data-gs="${x.id}">${esc(x.action)}</button>`}
+        </li>`;
+      }).join('')}</ol>
+    </section>`;
+  }
+  function wireGetStarted(u, list, scrollTo) {
+    const box = app.querySelector('#getStarted'), g = gsOf(u); if (!box || !g) return;
+    // Remember which ticks have been shown, so a newly done step animates once.
+    const doneIds = GS_STEPS.filter(x => g.done[x.id]).map(x => x.id);
+    if (doneIds.some(id => !(g.seen || []).includes(id))) { g.seen = doneIds; saveUser(u); }
+    if (scrollTo) box.scrollIntoView({ block: 'center' });
+    const toggle = box.querySelector('#gs-toggle');
+    if (toggle) toggle.onclick = () => { g.collapsed = !g.collapsed; saveUser(u); renderHome(); };
+    box.querySelector('#gs-hide').onclick = async () => {
+      if (gsCount(g) < GS_STEPS.length && !(await modal({ title: 'Hide the checklist?', okText: 'Hide', body: '<p>It won\'t come back, but everything on it stays in the menu and on your sets.</p>' }))) return;
+      g.hidden = Date.now(); saveUser(u); renderChrome(); renderHome();
+    };
+    box.querySelectorAll('[data-gs]').forEach(b => b.onclick = async () => {
+      const step = GS_STEPS.find(x => x.id === b.dataset.gs);
+      if (step.id === 'avatar') return chooseAvatar(u);
+      if (step.href) { location.hash = step.href; return; }
+      // Roadmap, Notemon and Lecture open your newest set (for a lecture, one written in English).
+      // With no set yet, the sample set lets you try them before adding a key.
+      let c = step.go === 'lecture' ? list.find(x => I18N.lectureOK(x)) : list[0];
+      if (!c) { b.disabled = true; c = await sampleCreation(u); await putC(c); toast('Sample added'); }
+      location.hash = `#${step.go}/${c.id}`;
+    });
+  }
+  async function chooseAvatar(u) {
+    const a = await pickAvatar(u.avatar); if (!a) return;
+    u.avatar = a; markStep(u, 'avatar'); saveUser(u); renderChrome(); renderHome();
+  }
+
   // ---------- Home ----------
-  async function renderHome() {
+  async function renderHome(scrollToStart) {
     const u = currentUser();
     const list = mine(await Store.all(), u);
+    if (list.some(c => !isSample(c)) && markStep(u, 'set')) { saveUser(u); syncSteps(u); renderChrome(); }
+    // From the sidebar's "Get started": open the checklist if it was folded away.
+    if (scrollToStart && u.getStarted && u.getStarted.collapsed) { u.getStarted.collapsed = false; saveUser(u); }
     const s = u.stats, xp = s.xp, lv = level(xp), lo = xpForLevel(lv), hi = xpForLevel(lv + 1);
     const avg = s.quizzes ? Math.round(s.quizPctTotal / s.quizzes) : null;
     const st = streak(u);
@@ -707,6 +829,8 @@
         <a class="btn primary big" href="#create">${I('sparkles')} New set</a>
       </div>
 
+      ${getStartedHTML(u)}
+
       <h2 class="section-label">Your stats</h2>
       <dl class="stat-list">${stats.map(([i, v, l]) => `<div><dt>${I(i, i === 'flame' && v > 0 ? 'gold' : '')} ${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 
@@ -714,7 +838,8 @@
       ${list.length ? `<div class="grid">${list.slice(0, 4).map(tileHTML).join('')}</div>`
         : `<div class="empty small"><p>No notes yet. Snap photos of your notes and Claude will turn them into a game.</p><div class="row center"><a class="btn primary" href="#create">${I('plus')} Create your first set</a><button class="btn ghost" id="sample">Load a sample</button></div></div>`}
     </section>`;
-    app.querySelector('#avatarBtn').onclick = async () => { const a = await pickAvatar(u.avatar); if (a) { u.avatar = a; saveUser(u); renderChrome(); renderHome(); } };
+    app.querySelector('#avatarBtn').onclick = () => chooseAvatar(u);
+    wireGetStarted(u, list, scrollToStart);
     app.querySelector('#editName').onclick = () => renameFlow(u, renderHome);
     const smp = app.querySelector('#sample'); if (smp) smp.onclick = async () => { await putC(await sampleCreation(u)); toast('Sample added'); renderHome(); };
     wireTiles();
@@ -899,7 +1024,7 @@
       st.ctrl = null;
       const c = sanitize(r, { name: st.name.trim(), cover, owner: u.id });
       await putC(c);
-      u.stats.xp += 25; saveUser(u);
+      u.stats.xp += 25; markStep(u, 'set'); saveUser(u); renderChrome();
       st.files = []; st.name = ''; st.instructions = ''; st.busy = false; st.status = '';
       toast(`Created "${c.name}" · ${c.cards.length} cards, ${c.questions.length + c.written.length} questions`, 4000);
       location.hash = '#creations';
@@ -961,6 +1086,12 @@
   }
 
   // ---------- Settings ----------
+  // #settings/key (from the getting-started checklist) jumps to the API key field.
+  function focusKey() {
+    const k = app.querySelector('#key'); if (!k) return;
+    app.querySelector('#api-key').scrollIntoView({ block: 'start' });
+    k.focus({ preventScroll: true });
+  }
   // One list per topic, each row a label on the left and its control on the right. Every control saves the
   // moment it changes (there is no Save button). Rarely needed things sit under "More options".
   const VOICES = [
@@ -987,7 +1118,7 @@
         <button class="btn ghost" id="acc-logout" aria-label="Log out">${I('logout')} <span class="set-logout-text">Log out</span></button>
       </div>
 
-      <h2 class="section-label">Claude API key</h2>
+      <h2 class="section-label" id="api-key">Claude API key</h2>
       <div class="set-group"><div class="set-block">
         <p class="hint">Notely makes your sets with your own key. Anthropic bills you directly, usually a few cents per set. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a key</a></p>
         <div class="row nowrap"><input class="input" id="key" type="password" placeholder="sk-ant-…" value="${esc(s.apiKey || '')}" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn secondary" id="show" type="button">Show</button></div>
@@ -1038,7 +1169,7 @@
 
     const save = patch => Store.settings.update(patch);
     // Account
-    app.querySelector('#acc-avatar').onclick = async () => { const a = await pickAvatar(u.avatar); if (a) { u.avatar = a; saveUser(u); renderChrome(); renderSettings(); } };
+    app.querySelector('#acc-avatar').onclick = async () => { const a = await pickAvatar(u.avatar); if (a) { u.avatar = a; markStep(u, 'avatar'); saveUser(u); renderChrome(); renderSettings(); } };
     app.querySelector('#acc-name').onclick = () => renameFlow(u, renderSettings);
     app.querySelector('#acc-logout').onclick = () => logout(false);
     app.querySelector('#acc-pass').onclick = async () => {
@@ -1067,8 +1198,10 @@
     const showKeyStatus = () => { keyStatus.textContent = key.value.trim() ? 'Saved. It stays in this browser and is only sent to Anthropic.' : 'No key yet. Notely needs one to make sets.'; };
     showKeyStatus();
     let keyTimer = null;
-    key.oninput = () => { clearTimeout(keyTimer); keyTimer = setTimeout(() => { save({ apiKey: key.value.trim() }); showKeyStatus(); }, 300); };
-    key.onchange = () => { clearTimeout(keyTimer); save({ apiKey: key.value.trim() }); showKeyStatus(); };
+    // A newly added key also ticks "Add your Claude API key" on the getting-started checklist (renderChrome).
+    const saveKey = () => { save({ apiKey: key.value.trim() }); showKeyStatus(); if (key.value.trim()) renderChrome(); };
+    key.oninput = () => { clearTimeout(keyTimer); keyTimer = setTimeout(saveKey, 300); };
+    key.onchange = () => { clearTimeout(keyTimer); saveKey(); };
     app.querySelector('#show').onclick = e => { key.type = key.type === 'password' ? 'text' : 'password'; e.currentTarget.textContent = key.type === 'password' ? 'Show' : 'Hide'; };
 
     // Preferences. Light/Dark applies and is remembered right away (localStorage notely.appearance, see index.html).
@@ -1138,6 +1271,7 @@
         generate: () => API.lecture({ creation: c, apiKey: s.apiKey, model: s.model }),
         save: cc => putC(cc),
         done: r => onDone(c, r),
+        started: () => { const me = currentUser(); if (me && markStep(me, 'lecture')) { saveUser(me); renderChrome(); } },
         confirm: (title, text) => modal({ title, okText: 'Rewrite', body: `<p>${esc(text)}</p>` }),
         exportForAudio: cc => {
           const blob = new Blob([JSON.stringify({ notely: 2, creations: [{ id: cc.id, name: cc.name, lecture: cc.lecture }] })], { type: 'application/json' });
