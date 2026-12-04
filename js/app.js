@@ -785,13 +785,13 @@
     </article>`;
   }
 
-  // The set's main button follows its roadmap: blue "Roadmap" while learning, a shiny blue "Check" once every
+  // The set's main button follows its roadmap: green "Roadmap" while learning, a shiny blue "Check" once every
   // topic is mastered and the final check is next, and a shiny gold "Mastered" after passing it.
   function roadmapButton(c) {
     const r = Roadmap.summary(c), st = r ? r.status : 'new';
     if (st === 'check') return `<a class="btn primary shine" href="#roadmap/${c.id}/check">${I('shield')} Check</a>`;
     if (st === 'mastered') return `<a class="btn gold shine" href="#roadmap/${c.id}">${I('trophy')} Mastered</a>`;
-    return `<a class="btn primary" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
+    return `<a class="btn primary go" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
   }
 
   // Where the set's roadmap stands: not started, how many topics are mastered, or all of them.

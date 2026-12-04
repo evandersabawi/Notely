@@ -367,7 +367,7 @@ const Roadmap = (() => {
       const node = (s, i) => {
         const tx = textFor(s), isNow = s === now, num = i + 1;
         const topicsLine = s.topics && s.topics.length ? `<p class="rm-topics-line">${namesHTML(c, s.topics)}</p>` : '';
-        const cls = `rm-node ${s.state} ${isNow ? 'now' : ''} ${s.id === freshStep ? 'fresh' : ''}`;
+        const cls = `rm-node ${s.state} ${isNow ? 'now' : ''} ${s.final ? 'final' : ''} ${s.id === freshStep ? 'fresh' : ''}`;
         if (isNow) {
           const n = s.kind === 'study' ? (c.cards || []).length : s.kind === 'review' ? stepTopics(c, s).length : quizItemsCount(s);
           const desc = s.final ? (s.retake ? 'A fresh mixed quiz on every topic, to make sure it has stuck. Score at least 80% overall, with at least half of each topic right, to stay Mastered.'
@@ -380,7 +380,7 @@ const Roadmap = (() => {
           return `<li class="${cls}" id="rm-now"><span class="rm-dot">${I(tx.icon)}</span>
             <div class="rm-card"><span class="rm-kicker">Step ${num}</span><h3>${tx.title}</h3>${topicsLine}<p class="hint">${desc}</p>
               <div class="row">${s.final ? `<a class="btn primary shine" href="#roadmap/${c.id}/${s.id}">${I('shield')} Start the check</a>`
-                : `<a class="btn primary" href="#roadmap/${c.id}/${s.id}">${I(s.kind === 'quiz' ? 'quiz' : 'play')} ${s.kind === 'quiz' ? 'Start quiz' : 'Start'}</a>`}
+                : `<a class="btn primary go" href="#roadmap/${c.id}/${s.id}">${I(s.kind === 'quiz' ? 'quiz' : 'play')} ${s.kind === 'quiz' ? 'Start quiz' : 'Start'}</a>`}
               ${s.kind === 'study' ? `<button class="btn ghost" id="rm-skip-study">Skip to the quiz</button>` : ''}</div></div></li>`;
         }
         const res = s.state === 'skipped' ? '<span class="rm-res">Skipped</span>'
@@ -461,8 +461,8 @@ const Roadmap = (() => {
       endScreen(root, {
         title, icon: 'award', stats: [['cards', r.cards], ['repeats', r.repeats]],
         extra: next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p>` : '',
-        actions: next ? `<a class="btn primary" href="#roadmap/${c.id}/${next.id}">${I('quiz')} Start the quiz</a><a class="btn ghost" href="#roadmap/${c.id}">See your roadmap</a>`
-          : `<a class="btn primary" href="#roadmap/${c.id}">See your roadmap</a>`,
+        actions: next ? `<a class="btn primary go" href="#roadmap/${c.id}/${next.id}">${I('quiz')} Start the quiz</a><a class="btn ghost" href="#roadmap/${c.id}">See your roadmap</a>`
+          : `<a class="btn primary go" href="#roadmap/${c.id}">See your roadmap</a>`,
       });
     }
 
@@ -493,8 +493,8 @@ const Roadmap = (() => {
         <p class="rm-topics-line big">${namesHTML(c, step.topics)}</p>
         ${status}
         ${step.topics.map(section).join('')}
-        <div class="row">${rereading ? `<a class="btn primary" href="#roadmap/${c.id}">${I('arrowLeft')} Back to your roadmap</a>`
-          : `<button class="btn primary big" id="rm-cards">${I('cards')} Practice these cards (${cards.length})</button>`}</div>
+        <div class="row">${rereading ? `<a class="btn primary go" href="#roadmap/${c.id}">${I('arrowLeft')} Back to your roadmap</a>`
+          : `<button class="btn primary go big" id="rm-cards">${I('cards')} Practice these cards (${cards.length})</button>`}</div>
       </div>`;
       const retry = root.querySelector('#rm-retry'); if (retry) retry.onclick = () => { startLesson(c, step, ctx); reviewView(step, rereading); };
       if (waiting) onJob = () => { if (!disposed) reviewView(step, rereading); };
@@ -548,8 +548,8 @@ const Roadmap = (() => {
           ${checkNext ? `<p class="rm-next"><span>Next:</span> <b>Final check</b></p><p class="hint">One last mixed quiz on every topic. Pass it to master this set.</p>`
           : next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p><p class="rm-topics-line">${namesHTML(c, next.topics)}</p>` : ''}</div>`,
         actions: checkNext ? `<a class="btn primary shine" href="#roadmap/${c.id}/${next.id}">${I('shield')} Take the final check</a>${mapLinkHTML()}`
-          : next ? `<a class="btn primary" href="#roadmap/${c.id}/${next.id}">${I('target')} Start the review</a>${mapLinkHTML()}`
-          : `<a class="btn primary" href="#roadmap/${c.id}">${I('trophy')} See your roadmap</a>`,
+          : next ? `<a class="btn primary go" href="#roadmap/${c.id}/${next.id}">${I('target')} Start the review</a>${mapLinkHTML()}`
+          : `<a class="btn primary go" href="#roadmap/${c.id}">${I('trophy')} See your roadmap</a>`,
         after: Games.missedHTML(res.answers),
       });
     }
@@ -570,7 +570,7 @@ const Roadmap = (() => {
           title: 'Set mastered', icon: 'trophy', stats,
           extra: `<div class="rm-check-pass"><span class="mastered-seal big shine">${I('trophy')} Mastered</span>
             <p class="hint">You passed the final check. Every topic in this set is mastered.</p></div><div class="rm-result">${rows}</div>`,
-          actions: `<a class="btn primary" href="#roadmap/${c.id}">${I('route')} See your roadmap</a><a class="btn ghost" href="#creations">Back to creations</a>`,
+          actions: `<a class="btn primary go" href="#roadmap/${c.id}">${I('route')} See your roadmap</a><a class="btn ghost" href="#creations">Back to creations</a>`,
           after: Games.missedHTML(res.answers),
         });
         const end = root.querySelector('.end'); if (end) end.classList.add('end-mastered');
@@ -580,7 +580,7 @@ const Roadmap = (() => {
         title: 'Not quite yet', icon: 'target', stats,
         extra: `<div class="rm-result"><p class="rm-check-rule">To pass, you need at least 80% overall and at least half of each topic right. The topics under 80% go back on your roadmap for a short review, then the final check comes back.</p>
           ${rows}${next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p><p class="rm-topics-line">${namesHTML(c, next.topics)}</p>` : ''}</div>`,
-        actions: next ? `<a class="btn primary" href="#roadmap/${c.id}/${next.id}">${I('target')} Start the review</a>${mapLinkHTML()}` : `<a class="btn primary" href="#roadmap/${c.id}">See your roadmap</a>`,
+        actions: next ? `<a class="btn primary go" href="#roadmap/${c.id}/${next.id}">${I('target')} Start the review</a>${mapLinkHTML()}` : `<a class="btn primary go" href="#roadmap/${c.id}">See your roadmap</a>`,
         after: Games.missedHTML(res.answers),
       });
     }
