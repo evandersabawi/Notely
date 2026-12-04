@@ -5,19 +5,21 @@
   const SCHEMA = {
     type: 'object',
     additionalProperties: false,
-    required: ['title', 'subject', 'summary', 'cards', 'questions', 'written', 'monsters'],
+    required: ['title', 'subject', 'summary', 'topics', 'cards', 'questions', 'written', 'monsters'],
     properties: {
       title: { type: 'string', description: 'Short title for this set of notes (2-6 words).' },
       subject: { type: 'string', description: 'Subject area, e.g. "Biology - Cell Division".' },
       summary: { type: 'string', description: 'Two or three sentences summarizing the notes.' },
+      topics: { type: 'array', items: { type: 'string' }, description: 'The 3-8 topics the notes cover, as short names (2-5 words), in the order the notes teach them. Every card and question belongs to exactly one of them.' },
       cards: {
         type: 'array',
         description: 'Flash cards covering every important fact, term, formula, date, or concept in the notes.',
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['front', 'back'],
+          required: ['topic', 'front', 'back'],
           properties: {
+            topic: { type: 'string', description: 'Which topic this belongs to: one of the names in topics, written exactly the same.' },
             front: { type: 'string', description: 'Term, question, or prompt. Keep it short.' },
             back: { type: 'string', description: 'The answer. Concise: ideally under 15 words.' },
           },
@@ -29,8 +31,9 @@
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['question', 'choices', 'answer', 'explanation'],
+          required: ['topic', 'question', 'choices', 'answer', 'explanation'],
           properties: {
+            topic: { type: 'string', description: 'Which topic this belongs to: one of the names in topics, written exactly the same.' },
             question: { type: 'string' },
             choices: { type: 'array', items: { type: 'string' }, description: 'Exactly 4 plausible choices.' },
             answer: { type: 'integer', description: 'Index (0-3) of the correct choice.' },
@@ -44,8 +47,9 @@
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['question', 'answer', 'accepted', 'explanation'],
+          required: ['topic', 'question', 'answer', 'accepted', 'explanation'],
           properties: {
+            topic: { type: 'string', description: 'Which topic this belongs to: one of the names in topics, written exactly the same.' },
             question: { type: 'string', description: 'A question with one short, unambiguous answer.' },
             answer: { type: 'string', description: 'The model answer, 1-4 words (a term, name, number, or short phrase).' },
             accepted: { type: 'array', items: { type: 'string' }, description: 'Other answers that should also count as correct: synonyms, abbreviations, alternate spellings, with or without units. May be empty.' },
@@ -73,6 +77,7 @@
 Read every photo carefully, including margins, diagrams, tables, and small annotations. Transcribe accurately: do not invent facts that are not in the notes, but you may use general knowledge to make definitions clearer or to write plausible wrong answers.
 
 Guidelines:
+- topics: split the material into 3-8 topics (fewer for short notes), each a coherent idea the student can master on its own, such as "The Calvin cycle" or "Causes of the war". Name them in plain words, not "Topic 1". The student's study roadmap tracks how well they know each topic and sends them back to the ones they get wrong, so give every topic at least 2 multiple-choice questions and spread the cards and questions across all topics.
 - cards: cover ALL important content. Typically 15-40 cards depending on how dense the notes are. Fronts are short prompts; backs are concise answers (under 15 words when possible).
 - questions: 12-25 multiple-choice questions. Each has exactly 4 choices, exactly one correct, and the wrong choices must be plausible (common misconceptions, similar terms). Vary which index is correct. Include some questions that require applying or connecting ideas, not just recall.
 - written: 5-10 short written-answer questions, where the student types the answer from memory. Use them for key terms, names, numbers, and short facts whose answer is 1-4 words and that only one answer fits (not "Name one example of..." or anything with several valid answers). Put the main answer in "answer", and list in "accepted" every other wording that should count as correct (synonyms, abbreviations, singular/plural, with and without units). Do not repeat a multiple-choice question as a written one.
@@ -112,7 +117,6 @@ Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence ho
 
   function modeHint(mode) {
     return {
-      flash: 'The student chose Flash Cards, so prioritize a complete, well-ordered card set.',
       notemon: 'The student chose Notemon (a monster battle game), so make questions fun and varied, and make the monster names extra creative.',
     }[mode] || '';
   }
@@ -136,6 +140,7 @@ Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence ho
   function lectureContent(c) {
     const lines = [
       `Set title: ${c.name}`, `Subject: ${c.subject || 'unknown'}`, `Summary: ${c.summary || ''}`, '',
+      ...(c.topics && c.topics.length ? ['Topics, in teaching order: ' + c.topics.map(t => t.name).join('; '), ''] : []),
       'Flash cards (front -> back):',
       ...(c.cards || []).map(k => `- ${k.front} -> ${k.back}`), '',
       'Quiz questions the student will face (use them to decide what to emphasise):',
@@ -146,7 +151,131 @@ Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence ho
     return [{ type: 'text', text: lines.join('\n') }];
   }
 
-  const Prompts = { SCHEMA, SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, modeHint, setContent, lectureContent };
+
+  // ---------- Roadmap ----------
+  // Sorting an older set (made before topics existed) into topics. Items are referred to by index.
+  const TOPICS_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['topics'],
+    properties: {
+      topics: {
+        type: 'array',
+        description: '3-8 topics in teaching order.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['name', 'cards', 'questions', 'written'],
+          properties: {
+            name: { type: 'string', description: 'Short topic name, 2-5 words, in the language of the set.' },
+            cards: { type: 'array', items: { type: 'integer' }, description: 'Indexes of the C items in this topic.' },
+            questions: { type: 'array', items: { type: 'integer' }, description: 'Indexes of the Q items in this topic.' },
+            written: { type: 'array', items: { type: 'integer' }, description: 'Indexes of the W items in this topic.' },
+          },
+        },
+      },
+    },
+  };
+  const TOPICS_SYSTEM = `You organise a student's study set into topics for a study roadmap that tracks how well the student knows each topic.
+
+Group the items into 3-8 topics (fewer for small sets). Each topic is one coherent idea the student can master on its own, named in plain words in the same language as the set (for example "The Calvin cycle", not "Topic 1" or "Miscellaneous"). Put every item in exactly one topic, and give each topic at least two items if you can. Keep the topics in the order the material is naturally taught.`;
+
+  function topicsContent(c) {
+    const lines = [
+      `Set title: ${c.name}`, `Subject: ${c.subject || 'unknown'}`, '',
+      'Flash cards:', ...(c.cards || []).map((k, i) => `C${i}: ${k.front} -> ${k.back}`), '',
+      'Multiple-choice questions:', ...(c.questions || []).map((q, i) => `Q${i}: ${q.question} (answer: ${q.choices[q.answer]})`), '',
+      'Written questions:', ...(c.written || []).map((q, i) => `W${i}: ${q.question} (answer: ${q.answer})`), '',
+      'Group every item into topics now. Use the numbers only (C3 is 3 in "cards").',
+    ];
+    return [{ type: 'text', text: lines.join('\n') }];
+  }
+
+  // The study step that follows a quiz: a short lesson on each weak topic that targets the mistakes the
+  // student made, plus new questions on those topics for the quiz that comes next.
+  const REVIEW_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['lessons', 'questions', 'written'],
+    properties: {
+      lessons: {
+        type: 'array',
+        description: 'One lesson per topic, in the order given.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['topic', 'paragraphs', 'keyPoints', 'tip'],
+          properties: {
+            topic: { type: 'string', description: 'The topic name, exactly as given.' },
+            paragraphs: { type: 'array', items: { type: 'string' }, description: '2-3 short paragraphs (2-4 sentences each) that teach the topic again, aimed at what the student got wrong.' },
+            keyPoints: { type: 'array', items: { type: 'string' }, description: '3-5 key facts to remember, each under 15 words.' },
+            tip: { type: 'string', description: 'One memory trick or way to tell easily confused ideas apart. Empty if nothing fits.' },
+          },
+        },
+      },
+      questions: {
+        type: 'array',
+        description: 'New multiple-choice questions: 3 or 4 per topic.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['topic', 'question', 'choices', 'answer', 'explanation'],
+          properties: {
+            topic: { type: 'string', description: 'The topic name, exactly as given.' },
+            question: { type: 'string' },
+            choices: { type: 'array', items: { type: 'string' }, description: 'Exactly 4 plausible choices.' },
+            answer: { type: 'integer', description: 'Index (0-3) of the correct choice.' },
+            explanation: { type: 'string', description: 'One sentence explaining why the answer is right.' },
+          },
+        },
+      },
+      written: {
+        type: 'array',
+        description: 'New short written-answer questions: 1 per topic where a short, unambiguous answer exists.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['topic', 'question', 'answer', 'accepted', 'explanation'],
+          properties: {
+            topic: { type: 'string', description: 'The topic name, exactly as given.' },
+            question: { type: 'string', description: 'A question with one short, unambiguous answer.' },
+            answer: { type: 'string', description: 'The model answer, 1-4 words.' },
+            accepted: { type: 'array', items: { type: 'string' }, description: 'Other wordings that should also count as correct. May be empty.' },
+            explanation: { type: 'string', description: 'One sentence explaining the answer.' },
+          },
+        },
+      },
+    },
+  };
+  const REVIEW_SYSTEM = `You are a patient tutor. A student has just taken a quiz on their own study set and struggled with some topics. Help them master those topics before their next quiz.
+
+For each topic, write a short lesson that teaches it again in clear, simple words. Start from the student's actual mistakes: if a wrong answer shows a specific misunderstanding (two terms mixed up, a step in the wrong place), name it gently and explain the difference. Use a concrete example or comparison where it helps. Then list the key facts, and add a memory tip if a good one exists.
+
+Then write new questions on each topic for the next quiz. They must be different from the questions listed (do not reword the same question) and should check that the student now understands the ideas they got wrong, not only recall the same fact. Each multiple-choice question has exactly 4 choices, one correct, with plausible wrong choices; vary which index is correct. Every question must stand on its own: the student sees only its text. Stay within the material of the set: do not introduce facts the set does not support.
+
+Write in the same language as the study set. Plain text only, no markdown.`;
+
+  // focus: [{ name, accuracy, cards: [{front, back}], missed: [{ question, answer, studentAnswer }], asked: [question text] }]
+  function reviewContent(c, focus) {
+    const lines = [`Set title: ${c.name}`, `Subject: ${c.subject || 'unknown'}`, `Summary: ${c.summary || ''}`, ''];
+    for (const f of focus) {
+      lines.push(`=== Topic: ${f.name} (the student got ${f.accuracy}% right on it last time) ===`, 'Flash cards on this topic:');
+      lines.push(...f.cards.slice(0, 20).map(k => `- ${k.front} -> ${k.back}`));
+      if (f.missed.length) {
+        lines.push('Questions the student got wrong:');
+        lines.push(...f.missed.map(m => `- ${m.question} | correct answer: ${m.answer} | student answered: ${m.studentAnswer || '(no answer)'}`));
+      }
+      if (f.asked.length) {
+        lines.push('Questions already used on this topic (write different ones):');
+        lines.push(...f.asked.slice(0, 25).map(q => `- ${q}`));
+      }
+      lines.push('');
+    }
+    lines.push('Write the lessons and the new questions now.');
+    return [{ type: 'text', text: lines.join('\n') }];
+  }
+
+  const Prompts = { SCHEMA, SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, lectureContent, topicsContent, reviewContent };
   if (typeof module !== 'undefined' && module.exports) module.exports = Prompts;
   else root.Prompts = Prompts;
 })(typeof self !== 'undefined' ? self : this);

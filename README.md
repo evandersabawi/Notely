@@ -1,6 +1,6 @@
 # Notely
 
-A personal study app: photograph your notes, pick a game mode and a theme, and Claude turns them into flash cards, a monster-battle game, and a quiz. Everything runs in the browser; there is no server.
+A personal study app: photograph your notes and Claude turns them into a study roadmap that adapts to what you get wrong, a monster-battle game, and a spoken lecture. Everything runs in the browser; there is no server.
 
 Layout: a top bar with log in / sign up / log out, a sidebar with Home, Your creations, Create and a settings gear, and a Home screen showing your avatar, username, level/XP, stats and recent notes. Accounts come in two flavours. With Firebase configured (see below) they are **cloud accounts**: username + password (email optional), one account on every device, study sets synced. Without it they are **device-only accounts**: username, password (salted PBKDF2 hash), security question, and an export/import file to move an account to another device.
 
@@ -12,7 +12,8 @@ Layout: a top bar with log in / sign up / log out, a sidebar with Home, Your cre
 - `js/api.js` – the Claude API call and image compression
 - `js/cloud.js`, `js/firebase-config.js` – Firebase cloud accounts and set sync
 - `js/audiogen.js`, `js/kokoro-worker.js` – lecture audio generation (in-browser Kokoro or the local helper)
-- `js/games.js` – Flash Cards and Quiz
+- `js/games.js` – the flash card deck and quiz runner the roadmap is built from
+- `js/roadmap.js` – the Roadmap: study, quiz, then a review of your weakest topics (a short lesson Claude writes about your mistakes, plus their cards) and a quiz on them, repeating until every topic is mastered (80% of its questions right in one quiz). Progress is saved on the set
 - `js/notemon.js` – Notemon, the monster battle: moves, combos, monster personalities and wild events. Its rules run in Node too, for balance checks (see the top of the file)
 - `js/lecture.js` – Lecture mode: Claude writes a spoken lecture; pre-generated Kokoro audio plays while the transcript highlights each word
 - `audio/` – pre-generated lecture clips (`<sha256 of sentence>.opus`, 32 kbps) plus `manifest.json` and the sample lecture text
@@ -41,8 +42,8 @@ Run it from the repository root, then open http://localhost:8765. Use a server r
 
 1. Sign up with a username, password, security question and an avatar (all stored on this device only). Untick "Stay signed in" to be logged out when the tab closes.
 2. Open Settings (gear icon at the bottom of the sidebar) and paste a Claude API key from https://console.anthropic.com. The key is stored only in your browser's localStorage and is sent only to `api.anthropic.com`. It is never in the repo.
-3. Go to Create, add photos of your notes, choose a game mode and theme, and press Generate.
-4. Your new set appears on the Creations page with Study, Quiz and Lecture buttons. Lecture writes a spoken lecture the first time you open it (text only, a few cents) and then reads it aloud with word-by-word highlighting; you can change speed and voice, click any sentence to jump, or have Claude rewrite it.
+3. Go to Create, add photos of your notes and press Generate.
+4. Your new set appears on the Creations page with Roadmap, Notemon and Lecture buttons. The roadmap starts with every flash card and a quiz on everything, then keeps adding a review and a quiz for your weakest topics until you master them all. Each review asks Claude for a short lesson and new questions (a few cents); without a key it uses the cards and the questions you missed. Lecture writes a spoken lecture the first time you open it (text only, a few cents) and then reads it aloud with word-by-word highlighting; you can change speed and voice, click any sentence to jump, or have Claude rewrite it.
 
 Use "Load a sample" on the Home screen (or in Settings) to try the games without an API key.
 
