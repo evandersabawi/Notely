@@ -36,7 +36,7 @@ const API = (() => {
   }
 
   // One structured-output request to Claude. Returns the parsed JSON object.
-  async function request({ apiKey, model: m, system, content, schema, maxTokens = 16000, effort = 'high' }) {
+  async function request({ apiKey, model: m, system, content, schema, maxTokens = 16000, effort = 'high', signal }) {
     if (!apiKey) throw new Error('No API key set. Add one in Settings.');
     const body = {
       model: model(m),
@@ -59,8 +59,9 @@ const API = (() => {
     }
     let res;
     try {
-      res = await fetch(ENDPOINT, { method: 'POST', headers, body: JSON.stringify(body) });
+      res = await fetch(ENDPOINT, { method: 'POST', headers, body: JSON.stringify(body), signal });
     } catch (e) {
+      if (signal && signal.aborted) throw e;
       const err = new Error('Could not reach the Claude API. Check your internet connection.'); err.kind = 'network'; throw err;
     }
     if (!res.ok) {
@@ -83,10 +84,10 @@ const API = (() => {
   }
 
   // Photos of notes -> study set.
-  async function generate({ images, name, mode, instructions, apiKey, model: m, onStatus }) {
+  async function generate({ images, name, mode, instructions, apiKey, model: m, onStatus, signal }) {
     if (!images.length) throw new Error('Add at least one photo of your notes.');
     onStatus && onStatus('Reading your notes with Claude…');
-    return request({ apiKey, model: m, system: SYSTEM, content: Prompts.setContent(images, name, mode, instructions), schema: SCHEMA });
+    return request({ apiKey, model: m, system: SYSTEM, content: Prompts.setContent(images, name, mode, instructions), schema: SCHEMA, signal });
   }
 
   // Study set -> spoken lecture script (text only, no photos needed).
