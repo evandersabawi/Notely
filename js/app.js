@@ -796,7 +796,7 @@
         <p class="tile-meta">${c.cards.length} cards · ${c.questions.length + (c.written || []).length} questions${best.length ? ' · ' + best.join(' · ') : ''}</p>
         ${lectureNote}
         <div class="row tile-actions">
-          <a class="btn primary" href="#roadmap/${c.id}">${I('route')} Roadmap</a>
+          ${roadmapButton(c)}
           <a class="btn secondary" href="#notemon/${c.id}">${I('swords')} Notemon</a>
           ${I18N.lectureOK(c) ? `<a class="btn secondary" href="#lecture/${c.id}">${I('lecture')} Lecture</a>` : `<span class="btn secondary" aria-disabled="true" title="Lectures are English-only for now">${I('lecture')} Lecture</span>`}
         </div>
@@ -804,10 +804,20 @@
     </article>`;
   }
 
+  // The set's main button follows its roadmap: blue "Roadmap" while learning, a shiny blue "Check" once every
+  // topic is mastered and the final check is next, and a shiny gold "Mastered" after passing it.
+  function roadmapButton(c) {
+    const r = Roadmap.summary(c), st = r ? r.status : 'new';
+    if (st === 'check') return `<a class="btn primary shine" href="#roadmap/${c.id}/check">${I('shield')} Check</a>`;
+    if (st === 'mastered') return `<a class="btn gold shine" href="#roadmap/${c.id}">${I('trophy')} Mastered</a>`;
+    return `<a class="btn primary" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
+  }
+
   // Where the set's roadmap stands: not started, how many topics are mastered, or all of them.
   function kickerHTML(c) {
     const r = Roadmap.summary(c);
     if (r && r.complete) return `<span class="tile-kicker done">${I('award', 'gold')} All ${r.total} topics mastered</span>`;
+    if (r && r.allMastered) return `<span class="tile-kicker next">${I('shield')} All ${r.total} topics mastered · final check next</span>`;
     if (r && r.started) return `<span class="tile-kicker">${I('route')} ${r.mastered} of ${r.total} topics mastered</span>`;
     return `<span class="tile-kicker">${I('route')} Roadmap not started</span>`;
   }

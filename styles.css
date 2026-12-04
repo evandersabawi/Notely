@@ -27,19 +27,20 @@
 /* One Notely colour scheme, matching the logo: sky blue is the accent, gold is a small second note.
    Blue (--accent) is spent on: the primary action, the active nav item, focus rings, progress fills, links.
    Gold (--gold) is only for reward moments: the XP bar, the end-of-game icon, the flash card answer edge.
+   The one place for shine (a moving highlight) is a set's roadmap milestones: the blue "Check" and gold "Mastered".
    Light/Dark is chosen in Settings > Appearance and set as data-mode on <html> (see the script in index.html). */
 :root {
   color-scheme: dark;
   --bg: #0f141c; --surface: #161d28; --raised: #1d2633; --line: #283344;
   --text: #e7ecf3; --muted: #94a1b3; --accent: #6cb6f5; --on-accent: #06192c; --accent-soft: rgba(108, 182, 245, .14);
-  --gold: #f2c14e; --gold-soft: rgba(242, 193, 78, .14);
+  --gold: #f2c14e; --gold-soft: rgba(242, 193, 78, .14); --gold-fill: #f2c14e; --on-gold: #2b1d00;
   --ok: #7fc79a; --bad: #e58a7f;
 }
 :root[data-mode="light"] {
   color-scheme: light;
   --bg: #f5f7fa; --surface: #ffffff; --raised: #edf1f6; --line: #dce3ec;
   --text: #15202f; --muted: #5c697c; --accent: #1f6fc2; --on-accent: #ffffff; --accent-soft: rgba(31, 111, 194, .09);
-  --gold: #c99510; --gold-soft: rgba(201, 149, 16, .12);
+  --gold: #c99510; --gold-soft: rgba(201, 149, 16, .12); --gold-fill: #e8b53a; --on-gold: #2b1d00;
   --ok: #2f7d4f; --bad: #b3372c;
   --elev: 0 1px 2px rgba(15, 30, 50, .06), 0 8px 24px rgba(15, 30, 50, .1);
 }
@@ -275,7 +276,7 @@ select.input { cursor: pointer; }
 .tile-meta { margin: 0; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .tile-actions { margin-top: auto; padding-top: var(--s3); flex-wrap: wrap; }
 .tile-actions .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--s2); white-space: nowrap; }
-.tile-actions .btn.primary { flex-basis: 100%; }
+.tile-actions .btn.primary, .tile-actions .btn.gold { flex-basis: 100%; }
 .tile-prep { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); }
 .tile-prep .spinner { width: 12px; height: 12px; }
 .tile-prep .ico { width: 14px; height: 14px; }
@@ -702,4 +703,48 @@ img.avatar.xl { width: 80px; height: 80px; }
 .rm-next b { color: var(--text); font-weight: 600; }
 .rm-result .rm-topics-line { margin-top: 0; }
 .tile-kicker.done { color: var(--text); }
+.tile-kicker.next { color: var(--text); }
+.tile-kicker.next .ico { color: var(--accent); }
+
+/* ---------- roadmap milestones: the shiny "Check" and "Mastered" ----------
+   .shine adds a glossy face and a highlight that sweeps across every few seconds (once, with reduced motion). */
+.shine { position: relative; overflow: hidden; isolation: isolate; }
+.shine::after {
+  content: ""; position: absolute; inset: -1px; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, .55) 48%, rgba(255, 255, 255, .15) 56%, rgba(255, 255, 255, 0) 70%);
+  transform: translateX(-130%); animation: shine 3.6s var(--ease) .4s infinite;
+}
+@keyframes shine { 0% { transform: translateX(-130%); } 42%, 100% { transform: translateX(130%); } }
+.btn.primary.shine {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, #fff) 0%, var(--accent) 52%, color-mix(in srgb, var(--accent) 88%, #000) 100%);
+  border-color: color-mix(in srgb, var(--accent) 80%, #000);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 6px 16px -8px var(--accent);
+}
+.btn.gold, .mastered-seal {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-fill) 62%, #fff) 0%, var(--gold-fill) 48%, color-mix(in srgb, var(--gold-fill) 80%, #6b3f00) 100%);
+  color: var(--on-gold); border: 1px solid color-mix(in srgb, var(--gold-fill) 70%, #6b3f00);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 6px 16px -8px var(--gold-fill);
+}
+.btn.gold:hover { filter: brightness(1.05); border-color: color-mix(in srgb, var(--gold-fill) 70%, #6b3f00); }
+.btn.gold .ico, .mastered-seal .ico { color: var(--on-gold); }
+.mastered-seal {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: var(--r-pill);
+  font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); letter-spacing: .01em;
+}
+.mastered-seal .ico { width: 16px; height: 16px; }
+.mastered-seal.big { padding: 10px 22px; font-size: var(--fs-xl); gap: 10px; }
+.mastered-seal.big .ico { width: 24px; height: 24px; }
+.rm-node.goal.reached .mastered-seal { margin: 2px 0 var(--s2); }
+.rm-node.passed .rm-dot { background: var(--gold-fill); border-color: var(--gold-fill); color: var(--on-gold); }
+.pill.gold { border-color: var(--gold); color: var(--gold); }
+.pill.accent { border-color: var(--accent); color: var(--accent); }
+.pill .ico { width: 12px; height: 12px; vertical-align: -2px; }
+.rm-count .pill { margin-inline-start: var(--s2); }
+.rm-meta .pill { font-size: 11px; padding: 0 7px; }
+.rm-check-pass { margin: 0 auto var(--s5); }
+.end-mastered .end-ico { display: none; } /* the gold seal below is the reward here */
+.rm-check-pass .mastered-seal { animation: seal-in .6s var(--ease) both; }
+.rm-check-pass .hint { margin: var(--s3) 0 0; }
+@keyframes seal-in { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+.rm-check-rule { margin: 0 0 var(--s4); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
 .rm-review .banner p { margin: 0 0 var(--s1); }
