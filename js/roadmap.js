@@ -1,0 +1,514 @@
+// Roadmap: one adaptive study path per set, replacing the separate Flash Cards and Quiz modes.
+//
+// The path starts with a study step (every flash card) and a quiz on everything. Each quiz records how many
+// questions of each topic the student got right. A topic is mastered when at least 80% of its questions are
+// right in one quiz. While any topic is not mastered, the roadmap adds a review step for the weakest ones
+// (up to 3): a short lesson Claude writes about the mistakes the student actually made, then the flash
+// cards for those topics. A quiz on just those topics follows, using the new questions Claude wrote with the
+// lesson. That repeats until every topic is mastered, so the path grows with the student's progress.
+//
+// Without an API key (or if Claude fails) a review step falls back to the questions that were missed and
+// the topic's own flash cards, and its quiz uses the set's existing questions, least-asked first.
+//
+// Saved on the set (so it syncs with cloud accounts):
+//   c.topics  = [{ id: 't0', name, auto? }]           auto = a "Part N" fallback name (translated in the UI)
+//   c.cards[i].topic, c.questions[i].topic, c.written[i].topic = topic id
+//   c.roadmap = { v: 1, steps: [step], topics: { [id]: topicStats }, seen: { [question]: n }, completedAt? }
+//   step      = { id, kind: 'study' | 'quiz' | 'review', topics: [ids] (empty = all), state: 'todo' | 'done' | 'skipped',
+//                 recheck?, missed?: [missedItem], lesson?: { lessons: [{ topic, paragraphs, keyPoints, tip }] }, result? }
+const Roadmap = (() => {
+  const I = Icons.icon;
+  const { buildMC, buildWritten, endScreen, shuffle, esc, pct } = Games._kit;
+  const MASTERY = 80;   // % of a topic's questions right in one quiz
+  const FOCUS_MAX = 3;  // weak topics per review step
+  const FOCUS_QUIZ_MAX = 12;
+
+  // ---------------- topics ----------------
+  const KINDS = ['cards', 'questions', 'written'];
+  const itemText = (kind, it) => kind === 'cards' ? `${it.front} ${it.back}`
+    : kind === 'questions' ? `${it.question} ${(it.choices || [])[it.answer] || ''}` : `${it.question} ${it.answer}`;
+  const words = s => (String(s || '').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []);
+  // Short stable key for a question (how often it was asked is kept per key; Firestore map keys stay small).
+  const qkey = q => { let h = 5381; const t = String(q); for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) >>> 0; return 'q' + h.toString(36); };
+  const normName = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  function hasTopics(c) {
+    if (!Array.isArray(c.topics) || !c.topics.length) return false;
+    const ids = new Set(c.topics.map(t => t.id));
+    return (c.cards || []).every(k => ids.has(k.topic));
+  }
+
+  // names: topic names in order. assign: { cards: [index into names or -1], questions: [...], written: [...] }.
+  // Items without a topic go to the topic whose text they share most words with.
+  function setTopics(c, names, assign, auto = false) {
+    const topics = names.map((n, i) => ({ id: 't' + i, name: String(n || '').trim().slice(0, 60) || `Part ${i + 1}`, ...(auto ? { auto: true } : {}) }));
+    if (!topics.length) return fallbackTopics(c);
+    const profile = topics.map(t => { const m = new Map(); words(t.name).forEach(w => m.set(w, (m.get(w) || 0) + 3)); return m; });
+    const count = topics.map(() => 0);
+    const add = (ti, text) => { words(text).forEach(w => profile[ti].set(w, (profile[ti].get(w) || 0) + 1)); count[ti]++; };
+    const valid = ti => Number.isInteger(ti) && ti >= 0 && ti < topics.length;
+    KINDS.forEach(k => (c[k] || []).forEach((it, i) => { const ti = (assign[k] || [])[i]; if (valid(ti)) add(ti, itemText(k, it)); }));
+    KINDS.forEach(k => (c[k] || []).forEach((it, i) => {
+      let ti = (assign[k] || [])[i];
+      if (!valid(ti)) {
+        const ws = words(itemText(k, it));
+        let best = -1, bestScore = 0;
+        profile.forEach((p, j) => { const sc = ws.reduce((a, w) => a + (p.get(w) || 0), 0); if (sc > bestScore || (sc === bestScore && best >= 0 && count[j] < count[best])) { best = j; bestScore = sc; } });
+        ti = bestScore > 0 ? best : count.indexOf(Math.min(...count));
+        add(ti, itemText(k, it));
+      }
+      it.topic = topics[ti].id;
+    }));
+    const used = new Set(KINDS.flatMap(k => (c[k] || []).map(it => it.topic)));
+    c.topics = topics.filter(t => used.has(t.id));
+    return c.topics;
+  }
+
+  // Claude's generation gives each item a topic *name*; turn those into ids.
+  function fromNames(c, names) {
+    names = (names || []).map(n => String(n || '').trim()).filter(Boolean);
+    const keys = names.map(normName);
+    const find = n => {
+      const k = normName(n); if (!k) return -1;
+      let i = keys.indexOf(k); if (i >= 0) return i;
+      i = keys.findIndex(x => x && (x.includes(k) || k.includes(x)));
+      return i;
+    };
+    const assign = {};
+    KINDS.forEach(k => { assign[k] = (c[k] || []).map(it => find(it.topic)); });
+    if (!names.length || assign.cards.every(i => i < 0)) return fallbackTopics(c);
+    return setTopics(c, names, assign);
+  }
+
+  // No Claude: split the cards, in the order the notes taught them, into parts of about five.
+  function fallbackTopics(c) {
+    const n = (c.cards || []).length;
+    const parts = Math.max(1, Math.min(6, Math.round(n / 5)));
+    const size = Math.ceil(n / parts);
+    const names = Array.from({ length: parts }, (_, i) => `Part ${i + 1}`);
+    const assign = { cards: (c.cards || []).map((_, i) => Math.floor(i / size)), questions: [], written: [] };
+    return setTopics(c, names, assign, true);
+  }
+
+  function fromGroups(c, groups) {
+    const assign = { cards: [], questions: [], written: [] };
+    (groups || []).forEach((g, ti) => KINDS.forEach(k => (g[k] || []).forEach(i => { if (Number.isInteger(i) && i >= 0 && i < (c[k] || []).length && assign[k][i] == null) assign[k][i] = ti; })));
+    KINDS.forEach(k => { assign[k] = (c[k] || []).map((_, i) => assign[k][i] ?? -1); });
+    return setTopics(c, (groups || []).map(g => g.name), assign);
+  }
+
+  const topicById = (c, id) => (c.topics || []).find(t => t.id === id);
+  // A topic name inside markup: Claude's names are the user's content (never translated); "Part 2" is ours.
+  const nameHTML = t => t ? (t.auto ? `<span>${esc(t.name)}</span>` : `<span data-no-i18n>${esc(t.name)}</span>`) : '';
+  const namesHTML = (c, ids) => ids.map(id => nameHTML(topicById(c, id))).filter(Boolean).join('<span class="sep">, </span>');
+
+  // ---------------- state ----------------
+  function state(c) {
+    if (!c.roadmap || !Array.isArray(c.roadmap.steps)) c.roadmap = { v: 1, steps: [], topics: {}, seen: {}, startedAt: Date.now() };
+    const rm = c.roadmap; rm.topics = rm.topics || {}; rm.seen = rm.seen || {};
+    return rm;
+  }
+  const allIds = c => (c.topics || []).map(t => t.id);
+  const stepTopics = (c, step) => step.topics && step.topics.length ? step.topics : allIds(c);
+  function topicLevel(c, id) {
+    const t = state(c).topics[id];
+    if (!t || !t.last) return 'new';
+    if (t.mastered) return 'mastered';
+    return pct(t.last.correct, t.last.total) >= 50 ? 'close' : 'weak';
+  }
+  const lastPct = (c, id) => { const t = state(c).topics[id]; return t && t.last ? pct(t.last.correct, t.last.total) : null; };
+  function weakTopics(c) {
+    return allIds(c).filter(id => topicLevel(c, id) !== 'mastered')
+      .sort((a, b) => (lastPct(c, a) ?? 101) - (lastPct(c, b) ?? 101));
+  }
+  function summary(c) {
+    if (!hasTopics(c)) return null;
+    const rm = c.roadmap;
+    const total = c.topics.length, mastered = allIds(c).filter(id => topicLevel(c, id) === 'mastered').length;
+    return { total, mastered, started: !!(rm && rm.steps && rm.steps.some(s => s.state !== 'todo')), complete: total > 0 && mastered === total };
+  }
+  const nextId = rm => 's' + (rm.steps.reduce((m, s) => Math.max(m, +String(s.id).slice(1) || 0), 0) + 1);
+
+  // The step to do now, adding the next one to the path when the last is finished. Null = all mastered.
+  let freshStep = null; // id of a step just added, so the overview can animate it in
+  function current(c) {
+    const rm = state(c), steps = rm.steps, last = steps[steps.length - 1];
+    const push = s => { const step = Object.assign({ id: nextId(rm), topics: [], state: 'todo', createdAt: Date.now() }, s); steps.push(step); freshStep = step.id; return step; };
+    if (!last) return push({ kind: 'study' });
+    if (last.state === 'todo') return last;
+    if (last.kind !== 'quiz') return push({ kind: 'quiz', topics: last.topics || [] });
+    const weak = weakTopics(c);
+    if (!weak.length) return null;
+    const focus = weak.slice(0, FOCUS_MAX);
+    return push({ kind: 'review', topics: focus, missed: missedFor(c, focus) });
+  }
+  // Questions the student got wrong on these topics, most recent quiz first, a few per topic.
+  function missedFor(c, ids) {
+    const out = [], seen = new Set(), per = {};
+    for (const s of state(c).steps.slice().reverse()) {
+      if (s.kind !== 'quiz' || !s.result) continue;
+      for (const m of s.result.missed || []) {
+        if (!ids.includes(m.topic) || seen.has(m.q) || (per[m.topic] || 0) >= 5) continue;
+        seen.add(m.q); per[m.topic] = (per[m.topic] || 0) + 1; out.push(m);
+      }
+    }
+    return out;
+  }
+
+  // ---------------- building a quiz ----------------
+  function quizItems(c, step) {
+    const rm = state(c);
+    const ids = stepTopics(c, step), focus = !!(step.topics && step.topics.length);
+    const mc = buildMC(c).filter(i => i.choices.length >= 3);
+    const written = buildWritten(c, 999);
+    // The questions Claude wrote for the review step just before this quiz.
+    const prev = rm.steps[rm.steps.indexOf(step) - 1];
+    const freshFrom = prev && prev.kind === 'review' ? prev.id : null;
+    const missedQ = new Set(focus ? missedFor(c, ids).map(m => m.q) : []);
+    const origin = new Map([...(c.questions || []), ...(c.written || [])].map(q => [q.question, q.origin]));
+    const per = focus ? Math.max(3, Math.min(5, Math.floor(FOCUS_QUIZ_MAX / ids.length))) : ids.length <= 6 ? 3 : 2;
+    const out = [];
+    for (const id of ids) {
+      const pool = [...mc, ...written].filter(i => i.topic === id);
+      const score = i => (rm.seen[qkey(i.q)] || 0) * 3 + (i.fromCard ? 1.5 : 0) - (missedQ.has(i.q) ? 2 : 0)
+        - (freshFrom && origin.get(i.q) === freshFrom ? 5 : 0) + Math.random();
+      const ranked = pool.map(i => [score(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+      const picked = [], usedQ = new Set();
+      let nWritten = 0;
+      for (const i of ranked) {
+        if (picked.length >= per) break;
+        if (usedQ.has(i.q)) continue; // the same card can't be asked twice
+        if (i.kind === 'written' && nWritten >= Math.ceil(per / 3)) continue;
+        picked.push(i); usedQ.add(i.q); if (i.kind === 'written') nWritten++;
+      }
+      out.push(...picked);
+    }
+    // Different topics may share a card: drop repeats across topics too.
+    const seenQ = new Set();
+    return shuffle(out.filter(i => !seenQ.has(i.q) && seenQ.add(i.q)));
+  }
+
+  // Record a finished quiz on the roadmap. Returns the topics mastered for the first time in it.
+  function recordQuiz(c, step, res) {
+    const rm = state(c), by = {};
+    for (const a of res.answers) {
+      const id = a.item.topic; if (!id) continue;
+      const b = by[id] || (by[id] = { correct: 0, total: 0 });
+      b.total++; if (a.correct) b.correct++;
+      rm.seen[qkey(a.item.q)] = (rm.seen[qkey(a.item.q)] || 0) + 1;
+    }
+    const newly = [];
+    for (const [id, b] of Object.entries(by)) {
+      const t = rm.topics[id] || (rm.topics[id] = { asked: 0, correct: 0, rounds: 0 });
+      t.asked += b.total; t.correct += b.correct; t.rounds++;
+      t.last = { correct: b.correct, total: b.total, at: Date.now() };
+      const was = !!t.mastered;
+      t.mastered = pct(b.correct, b.total) >= MASTERY;
+      if (t.mastered && !was) { t.masteredAt = Date.now(); if (!t.everMastered) { t.everMastered = true; newly.push(id); } }
+    }
+    // A topic with nothing to ask can't be quizzed; count it as mastered once it has been studied.
+    for (const id of stepTopics(c, step)) if (!by[id] && !rm.topics[id]) rm.topics[id] = { asked: 0, correct: 0, rounds: 1, mastered: true, untestable: true, last: { correct: 0, total: 0, at: Date.now() } };
+    const answerText = a => a.item.kind === 'written' ? (a.typed || '') : (a.item.choices[a.picked] ?? '');
+    step.state = 'done'; step.doneAt = Date.now();
+    step.result = {
+      score: res.score, total: res.total, pct: res.pct, byTopic: by, newlyMastered: newly,
+      missed: res.answers.filter(a => !a.correct).map(a => ({
+        q: a.item.q, topic: a.item.topic, explanation: a.item.explanation || '', yours: answerText(a),
+        answer: a.item.kind === 'written' ? a.item.answer : a.item.choices[a.item.answer],
+      })),
+    };
+    return newly;
+  }
+
+  // ---------------- Claude: topics for older sets, lessons for review steps ----------------
+  let live = null; // the set on screen, so background work updates the same object the page uses
+  let onJob = null; // redraw hook for the page waiting on a lesson
+  const jobs = new Map(), jobErrors = new Map();
+  const jobKey = (c, step) => c.id + '/' + step.id;
+
+  function reviewFocus(c, step) {
+    return step.topics.map(id => ({
+      name: (topicById(c, id) || {}).name || id,
+      accuracy: lastPct(c, id) ?? 0,
+      cards: (c.cards || []).filter(k => k.topic === id),
+      missed: (step.missed || []).filter(m => m.topic === id).map(m => ({ question: m.q, answer: m.answer, studentAnswer: m.yours })),
+      asked: [...(c.questions || []), ...(c.written || [])].filter(q => q.topic === id).map(q => q.question),
+    }));
+  }
+  function startLesson(c, step, ctx) {
+    const key = jobKey(c, step), s = ctx.settings();
+    if (step.lesson || jobs.has(key) || !s.apiKey) return;
+    jobErrors.delete(key);
+    const p = API.review({ creation: c, focus: reviewFocus(c, step), apiKey: s.apiKey, model: s.model })
+      .then(r => applyLesson(c.id, step.id, r, ctx))
+      .catch(e => { jobErrors.set(key, e.message || String(e)); })
+      .finally(() => { jobs.delete(key); if (onJob) onJob(); });
+    jobs.set(key, p);
+  }
+  async function applyLesson(id, stepId, r, ctx) {
+    const c = live && live.id === id ? live : await Store.get(id);
+    if (!c) return;
+    const step = state(c).steps.find(s => s.id === stepId);
+    if (!step || step.lesson) return;
+    const byName = new Map(step.topics.map(tid => [normName((topicById(c, tid) || {}).name), tid]));
+    const tidFor = n => { const k = normName(n); if (byName.has(k)) return byName.get(k); for (const [name, tid] of byName) if (name && (name.includes(k) || k.includes(name))) return tid; return step.topics.length === 1 ? step.topics[0] : null; };
+    const str = x => String(x || '').trim();
+    step.lesson = {
+      lessons: (r.lessons || []).map(l => ({ topic: tidFor(l.topic), paragraphs: (l.paragraphs || []).map(str).filter(Boolean), keyPoints: (l.keyPoints || []).map(str).filter(Boolean), tip: str(l.tip) }))
+        .filter(l => l.topic && l.paragraphs.length),
+      model: r._model, createdAt: Date.now(),
+    };
+    const known = new Set([...(c.questions || []), ...(c.written || [])].map(q => normName(q.question)));
+    for (const q of r.questions || []) {
+      const topic = tidFor(q.topic);
+      if (!topic || !q.question || !Array.isArray(q.choices) || q.choices.length !== 4 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3 || known.has(normName(q.question))) continue;
+      known.add(normName(q.question));
+      c.questions.push({ question: str(q.question), choices: q.choices.map(str), answer: q.answer, explanation: str(q.explanation), topic, origin: stepId });
+    }
+    c.written = c.written || [];
+    for (const q of r.written || []) {
+      const topic = tidFor(q.topic);
+      if (!topic || !q.question || !q.answer || known.has(normName(q.question))) continue;
+      known.add(normName(q.question));
+      c.written.push({ question: str(q.question), answer: str(q.answer), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(str).filter(Boolean), explanation: str(q.explanation), topic, origin: stepId });
+    }
+    await ctx.save(c);
+  }
+
+  // ---------------- views ----------------
+  const STEP_TEXT = {
+    study: { icon: 'book', title: 'Study the whole set', short: 'Study' },
+    quiz: { icon: 'quiz', title: 'Quiz on everything', short: 'Quiz' },
+    focusQuiz: { icon: 'quiz', title: 'Quiz on these topics', short: 'Quiz' },
+    recheck: { icon: 'quiz', title: 'Check everything again', short: 'Quiz' },
+    review: { icon: 'target', title: 'Review your weakest topics', short: 'Review' },
+  };
+  const textFor = s => s.kind === 'review' ? STEP_TEXT.review : s.kind === 'study' ? STEP_TEXT.study
+    : s.recheck ? STEP_TEXT.recheck : s.topics && s.topics.length ? STEP_TEXT.focusQuiz : STEP_TEXT.quiz;
+  const levelText = { mastered: 'Mastered', close: 'Almost there', weak: 'Needs work', new: 'Not tested yet' };
+
+  function render(root, c, ctx, sub) {
+    live = c;
+    let disposed = false;
+    const cleanup = () => { disposed = true; onJob = null; if (live === c) live = null; if (abort) abort.abort(); };
+    let abort = null;
+    if (!hasTopics(c)) { prepareTopics(); return cleanup; }
+    draw();
+    return cleanup;
+
+    function draw() {
+      if (disposed) return;
+      onJob = null;
+      const step = sub && state(c).steps.find(s => s.id === sub);
+      if (sub && !step) { location.hash = `#roadmap/${c.id}`; return; }
+      if (!step) return overview();
+      if (step.state !== 'todo') return step.kind === 'review' ? reviewView(step, true) : overview();
+      if (step.kind === 'study') return studyView(step);
+      if (step.kind === 'review') return reviewView(step, false);
+      return quizView(step);
+    }
+
+    // Older sets have no topics yet: let Claude sort them (a few seconds), or split them into parts.
+    function prepareTopics() {
+      const s = ctx.settings();
+      const fallback = () => { abort = null; fallbackTopics(c); ctx.save(c); draw(); };
+      if (!s.apiKey || !(c.cards || []).length) return fallback();
+      root.innerHTML = `<div class="rm-prep"><span class="spinner"></span><h2>Building your roadmap</h2>
+        <p class="hint">Claude is sorting this set into topics, so the roadmap can track how well you know each one.</p>
+        <button class="btn ghost" id="rm-skip">Skip and split it into parts</button></div>`;
+      abort = new AbortController();
+      const signal = abort.signal;
+      root.querySelector('#rm-skip').onclick = () => { abort.abort(); fallback(); };
+      API.topics({ creation: c, apiKey: s.apiKey, model: s.model, signal })
+        .then(r => { if (disposed || signal.aborted) return; abort = null; fromGroups(c, r.topics); ctx.save(c); draw(); })
+        .catch(e => { if (disposed || signal.aborted) return; ctx.toast('Could not sort into topics: ' + (e.message || e), 5000); fallback(); });
+    }
+
+    // ----- the map -----
+    function overview() {
+      const rm = state(c), before = rm.steps.length, now = current(c);
+      if (rm.steps.length !== before) ctx.save(c);
+      if (now === null && !rm.completedAt) completeReward();
+      const ids = allIds(c), sum = summary(c);
+      const steps = rm.steps;
+      const node = (s, i) => {
+        const tx = textFor(s), isNow = s === now, num = i + 1;
+        const topicsLine = s.topics && s.topics.length ? `<p class="rm-topics-line">${namesHTML(c, s.topics)}</p>` : '';
+        const cls = `rm-node ${s.state} ${isNow ? 'now' : ''} ${s.id === freshStep ? 'fresh' : ''}`;
+        if (isNow) {
+          const n = s.kind === 'study' ? (c.cards || []).length : s.kind === 'review' ? stepTopics(c, s).length : quizItemsCount(s);
+          const desc = s.kind === 'study' ? `Go through all ${n} flash cards. Cards you mark "Again" come back until you know them.`
+            : s.kind === 'review' ? 'A short lesson on what you got wrong, then the flash cards for these topics.'
+            : s.topics && s.topics.length ? 'New questions on the topics you just reviewed. Get 80% of a topic right to master it.'
+            : s.recheck ? 'A fresh mixed quiz. Any topic that slips goes back on your roadmap.'
+            : `About ${n} questions across every topic. Your answers show which topics need more work.`;
+          return `<li class="${cls}" id="rm-now"><span class="rm-dot">${I(tx.icon)}</span>
+            <div class="rm-card"><span class="rm-kicker">Step ${num}</span><h3>${tx.title}</h3>${topicsLine}<p class="hint">${desc}</p>
+              <div class="row"><a class="btn primary" href="#roadmap/${c.id}/${s.id}">${I(s.kind === 'quiz' ? 'quiz' : 'play')} ${s.kind === 'quiz' ? 'Start quiz' : 'Start'}</a>
+              ${s.kind === 'study' ? `<button class="btn ghost" id="rm-skip-study">Skip to the quiz</button>` : ''}</div></div></li>`;
+        }
+        const res = s.state === 'skipped' ? '<span class="rm-res">Skipped</span>'
+          : s.kind === 'quiz' && s.result ? `<span class="rm-res">${s.result.score}/${s.result.total} · ${s.result.pct}%</span>`
+          : s.kind === 'study' && s.result ? `<span class="rm-res">${s.result.cards} cards</span>` : '';
+        const reread = s.kind === 'review' && s.lesson && s.lesson.lessons && s.lesson.lessons.length ? `<a class="rm-link" href="#roadmap/${c.id}/${s.id}">Read again</a>` : '';
+        return `<li class="${cls}"><span class="rm-dot">${s.state === 'done' ? I('check') : I(tx.icon)}</span>
+          <div class="rm-body"><span class="rm-kicker">Step ${num}</span><b>${tx.title}</b>${topicsLine}<div class="rm-meta">${res}${reread}</div></div></li>`;
+      };
+      // What comes after the current step, drawn faintly so the path visibly continues.
+      const ahead = now ? (now.kind === 'quiz'
+          ? `<li class="rm-node ahead"><span class="rm-dot">${I('target')}</span><div class="rm-body"><b>Then</b><p class="hint">A review of any topic you get less than 80% on, and a quiz on it.</p></div></li>`
+          : `<li class="rm-node ahead"><span class="rm-dot">${I('quiz')}</span><div class="rm-body"><b>Then</b><p class="hint">${now.topics && now.topics.length ? 'A quiz on these topics.' : 'A quiz on everything.'}</p></div></li>`)
+        : '';
+      const goal = `<li class="rm-node goal ${now === null ? 'reached' : ''}"><span class="rm-dot">${I('trophy')}</span><div class="rm-body">
+        <b>${now === null ? 'Every topic mastered' : 'Master every topic'}</b>
+        ${now === null ? `<p class="hint">Well done. Come back now and then to check it has stuck.</p><div class="row"><button class="btn primary" id="rm-recheck">${I('quiz')} Check everything again</button></div>` : ''}</div></li>`;
+
+      root.innerHTML = `<div class="rm">
+        <div class="rm-head">
+          <h2>Your roadmap</h2>
+          <p class="rm-count"><b>${sum.mastered} of ${sum.total} topics mastered</b></p>
+          <div class="rm-meter" role="img" aria-label="${sum.mastered} of ${sum.total} topics mastered">${ids.map(id => `<i class="${topicLevel(c, id)}"></i>`).join('')}</div>
+        </div>
+        <div class="rm-cols">
+          <ol class="rm-path">${steps.map(node).join('')}${ahead}${goal}</ol>
+          <aside class="rm-side">
+            <h3 class="section-label">Topics</h3>
+            <ul class="rm-topic-list">${ids.map(id => {
+              const lv = topicLevel(c, id), p = lastPct(c, id);
+              return `<li class="${lv}"><div class="rm-topic-top">${nameHTML(topicById(c, id))}${lv === 'mastered' ? I('award', 'gold') : ''}</div>
+                <div class="rm-bar"><i style="width:${p ?? 0}%"></i></div>
+                <small>${levelText[lv]}</small>${p == null || lv === 'mastered' && state(c).topics[id].untestable ? '' : `<small class="rm-pct">${p}%</small>`}</li>`;
+            }).join('')}</ul>
+            <p class="hint rm-rule">A topic is mastered when you get at least 80% of its questions right in one quiz.</p>
+            <button class="btn ghost small" id="rm-reset">${I('repeat')} Start the roadmap over</button>
+          </aside>
+        </div>
+      </div>`;
+      freshStep = null;
+      const skip = root.querySelector('#rm-skip-study');
+      if (skip) skip.onclick = () => { now.state = 'skipped'; now.doneAt = Date.now(); current(c); ctx.save(c); overview(); };
+      const re = root.querySelector('#rm-recheck');
+      if (re) re.onclick = () => { const rm2 = state(c); const s = { id: nextId(rm2), kind: 'quiz', topics: [], recheck: true, state: 'todo', createdAt: Date.now() }; rm2.steps.push(s); ctx.save(c); location.hash = `#roadmap/${c.id}/${s.id}`; };
+      root.querySelector('#rm-reset').onclick = async () => {
+        if (!(await ctx.confirm('Start the roadmap over?', 'Your steps and topic scores for this set are cleared. Your cards, questions and XP stay.', 'Start over'))) return;
+        c.roadmap = null; ctx.save(c); draw();
+      };
+      const nowEl = root.querySelector('#rm-now, .rm-node.goal.reached');
+      if (nowEl && steps.length > 3) requestAnimationFrame(() => { const r = nowEl.getBoundingClientRect(); if (r.bottom > innerHeight) nowEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+      // Prepare the lesson for an upcoming review in the background.
+      if (now && now.kind === 'review') startLesson(c, now, ctx);
+    }
+    function quizItemsCount(s) { const ids = stepTopics(c, s); return ids.length * (ids.length <= 6 ? 3 : 2); }
+
+    function completeReward() {
+      const rm = state(c);
+      rm.completedAt = Date.now();
+      ctx.done({ type: 'mastery', topics: 0, complete: true });
+    }
+
+    // ----- study: every flash card -----
+    function studyView(step) {
+      const top = `<div class="rm-steptop"><span>${I('book')} Study the whole set</span><button class="btn ghost small" data-skip>Skip to the quiz</button></div>`;
+      root.onclick = e => { if (e.target.closest('[data-skip]')) { root.onclick = null; step.state = 'skipped'; step.doneAt = Date.now(); const next = current(c); ctx.save(c); location.hash = `#roadmap/${c.id}/${next.id}`; } };
+      Games.flashDeck(root, c.cards, {
+        top,
+        onFinish: r => { root.onclick = null; finishStudy(step, r, 'Study step done'); },
+      });
+    }
+    function finishStudy(step, r, title) {
+      step.state = 'done'; step.doneAt = Date.now(); step.result = { cards: r.cards, repeats: r.repeats };
+      const next = current(c);
+      ctx.save(c);
+      ctx.done({ type: 'flash', cards: r.cards, repeats: r.repeats });
+      endScreen(root, {
+        title, icon: 'award', stats: [['cards', r.cards], ['repeats', r.repeats]],
+        extra: next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p>` : '',
+        actions: next ? `<a class="btn primary" href="#roadmap/${c.id}/${next.id}">${I('quiz')} Start the quiz</a><a class="btn ghost" href="#roadmap/${c.id}">See your roadmap</a>`
+          : `<a class="btn primary" href="#roadmap/${c.id}">See your roadmap</a>`,
+      });
+    }
+
+    // ----- review: lesson on weak topics, then their flash cards -----
+    function reviewView(step, rereading) {
+      const key = jobKey(c, step), s = ctx.settings();
+      if (!rereading) startLesson(c, step, ctx);
+      const waiting = !step.lesson && jobs.has(key);
+      const err = jobErrors.get(key);
+      const lessons = step.lesson ? step.lesson.lessons : [];
+      const cards = (c.cards || []).filter(k => step.topics.includes(k.topic));
+      const section = id => {
+        const t = topicById(c, id), l = lessons.find(x => x.topic === id), p = lastPct(c, id);
+        const missed = (step.missed || []).filter(m => m.topic === id);
+        return `<section class="rm-lesson">
+          <div class="rm-lesson-head"><h3>${nameHTML(t)}</h3>${p != null ? `<small>Last quiz: ${p}%</small>` : ''}</div>
+          ${l ? `<div class="rm-lesson-text" data-no-i18n>${l.paragraphs.map(x => `<p>${esc(x)}</p>`).join('')}</div>
+            ${l.keyPoints.length ? `<h4>Key points</h4><ul class="rm-points" data-no-i18n>${l.keyPoints.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+            ${l.tip ? `<p class="rm-tip"><b>Memory tip</b> <span data-no-i18n>${esc(l.tip)}</span></p>` : ''}` : ''}
+          ${missed.length ? `<h4>What you missed</h4><div class="rm-missed">${missed.map(m => `<div class="review-item"><p>${esc(m.q)}</p><div>${m.yours ? `<span class="pill bad">You: ${esc(m.yours)}</span> ` : ''}<span class="pill good">Answer: ${esc(m.answer)}</span></div>${m.explanation ? `<small>${esc(m.explanation)}</small>` : ''}</div>`).join('')}</div>` : ''}
+        </section>`;
+      };
+      const status = waiting ? `<div class="rm-wait"><span class="spinner"></span><div><b>Claude is writing a short lesson on these topics</b><small>It also writes new questions for your next quiz. This takes about half a minute.</small></div></div>`
+        : !step.lesson && !s.apiKey ? `<div class="banner">${I('key')}<div><p>Without a Claude API key there is no lesson or new questions for this step. Go over what you missed and the cards instead.</p><a href="#settings">Add a key in Settings</a></div></div>`
+        : !step.lesson && err ? `<div class="error"><div>The lesson could not be written: ${esc(err)} <button class="btn ghost small" id="rm-retry">${I('repeat')} Try again</button></div></div>` : '';
+      root.innerHTML = `<div class="rm-review">
+        <div class="rm-steptop"><span>${I('target')} ${rereading ? 'Review' : 'Review your weakest topics'}</span></div>
+        <p class="rm-topics-line big">${namesHTML(c, step.topics)}</p>
+        ${status}
+        ${step.topics.map(section).join('')}
+        <div class="row">${rereading ? `<a class="btn primary" href="#roadmap/${c.id}">${I('arrowLeft')} Back to your roadmap</a>`
+          : `<button class="btn primary big" id="rm-cards">${I('cards')} Practice these cards (${cards.length})</button>`}</div>
+      </div>`;
+      const retry = root.querySelector('#rm-retry'); if (retry) retry.onclick = () => { startLesson(c, step, ctx); reviewView(step, rereading); };
+      if (waiting) onJob = () => { if (!disposed) reviewView(step, rereading); };
+      const go = root.querySelector('#rm-cards');
+      if (go) go.onclick = () => {
+        onJob = null; window.scrollTo(0, 0);
+        if (!cards.length) return finishStudy(step, { cards: 0, repeats: 0 }, 'Review done');
+        Games.flashDeck(root, cards, {
+          top: `<div class="rm-steptop"><span>${I('cards')} Cards for these topics</span></div>`,
+          onFinish: r => finishStudy(step, r, 'Review done'),
+        });
+      };
+    }
+
+    // ----- quiz -----
+    function quizView(step) {
+      const items = quizItems(c, step);
+      if (!items.length) { recordQuiz(c, step, { score: 0, total: 0, pct: 0, answers: [] }); current(c); ctx.save(c); return overview(); }
+      const tx = textFor(step);
+      Games.quizRun(root, items, {
+        top: `<div class="rm-steptop"><span>${I('quiz')} ${tx.title}</span></div>`,
+        onFinish: res => quizDone(step, res),
+      });
+    }
+    function quizDone(step, res) {
+      const newly = recordQuiz(c, step, res);
+      const next = current(c);
+      ctx.save(c);
+      ctx.done({ type: 'quiz', score: res.score, total: res.total, pct: res.pct });
+      if (newly.length) ctx.done({ type: 'mastery', topics: newly.length });
+      if (next && next.kind === 'review') startLesson(c, next, ctx); // have the lesson ready by the time they open it
+      const complete = next === null;
+      if (complete && !state(c).completedAt) completeReward();
+      const by = step.result.byTopic;
+      const rows = Object.keys(by).sort((a, b) => allIds(c).indexOf(a) - allIds(c).indexOf(b)).map(id => {
+        const b = by[id], p = pct(b.correct, b.total), m = p >= MASTERY;
+        return `<li class="${m ? 'mastered' : p >= 50 ? 'close' : 'weak'}"><div class="rm-topic-top">${nameHTML(topicById(c, id))}${m ? I('award', 'gold') : ''}</div>
+          <div class="rm-bar"><i style="width:${p}%"></i></div><small>${b.correct}/${b.total} right</small><small class="rm-pct">${m ? (newly.includes(id) ? 'Mastered!' : 'Mastered') : 'Needs review'}</small></li>`;
+      }).join('');
+      const p = res.pct;
+      endScreen(root, {
+        title: complete ? 'Every topic mastered' : p >= 90 ? 'Outstanding' : p >= 70 ? 'Nice work' : 'Keep going',
+        icon: complete ? 'trophy' : p >= 70 ? 'award' : 'target',
+        stats: [['score', `${res.score}/${res.total}`], ['percent', p + '%'], ['topics mastered', `${summary(c).mastered}/${c.topics.length}`]],
+        extra: `<div class="rm-result"><h3 class="section-label">By topic</h3><ul class="rm-topic-list">${rows}</ul>
+          ${next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p><p class="rm-topics-line">${namesHTML(c, next.topics)}</p>` : ''}</div>`,
+        actions: next ? `<a class="btn primary" href="#roadmap/${c.id}/${next.id}">${I('target')} Start the review</a><a class="btn ghost" href="#roadmap/${c.id}">See your roadmap</a>`
+          : `<a class="btn primary" href="#roadmap/${c.id}">${I('trophy')} See your roadmap</a>`,
+        after: Games.missedHTML(res.answers),
+      });
+    }
+  }
+
+  return { render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, _state: state };
+})();

@@ -23,9 +23,9 @@
     if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (!saved()) apply(current()); });
   })();
 </script>
-<meta name="description" content="Notely turns photos of your notes into flash cards, study games, quizzes and spoken lectures.">
+<meta name="description" content="Notely turns photos of your notes into a study roadmap that adapts to what you get wrong, a monster-battle game and spoken lectures.">
 <meta property="og:title" content="Notely">
-<meta property="og:description" content="Turn photos of your notes into flash cards, study games, quizzes and spoken lectures.">
+<meta property="og:description" content="Turn photos of your notes into a study roadmap that adapts to you, a monster-battle game and spoken lectures.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://evandersabawi.github.io/Notely/img/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -41,7 +41,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
-<link rel="stylesheet" href="styles.css?v=28">
+<link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body>
 <header class="topbar">
@@ -76,17 +76,18 @@
     if (el) el.innerHTML = '<div class="error" style="margin:1rem">Something went wrong while loading Notely:<br><code>' + (e.message || e) + '</code><br><small>Make sure the <b>js/</b> folder sits next to index.html.</small></div>';
   });
 </script>
-<script src="js/i18n.js?v=7"></script>
-<script src="js/icons.js?v=23"></script>
+<script src="js/i18n.js?v=8"></script>
+<script src="js/icons.js?v=24"></script>
 <script src="js/store.js?v=20"></script>
-<script src="js/prompts.js?v=24"></script>
-<script src="js/api.js?v=22"></script>
-<script src="js/games.js?v=22"></script>
+<script src="js/prompts.js?v=25"></script>
+<script src="js/api.js?v=23"></script>
+<script src="js/games.js?v=23"></script>
 <script src="js/notemon.js?v=1"></script>
+<script src="js/roadmap.js?v=1"></script>
 <script src="js/audiogen.js?v=19"></script>
 <script src="js/lecture.js?v=20"></script>
 <script src="js/firebase-config.js?v=19"></script>
 <script src="js/cloud.js?v=19"></script>
-<script src="js/app.js?v=27"></script>
+<script src="js/app.js?v=28"></script>
 </body>
 </html>

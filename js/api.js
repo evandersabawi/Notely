@@ -95,6 +95,16 @@ const API = (() => {
     return request({ apiKey, model: m, system: LECTURE_SYSTEM, content: Prompts.lectureContent(creation), schema: LECTURE_SCHEMA, maxTokens: 8000, effort: 'medium' });
   }
 
+  // Older set without topics -> topic groups (by item index). Small, text only.
+  async function topics({ creation, apiKey, model: m, signal }) {
+    return request({ apiKey, model: m, system: Prompts.TOPICS_SYSTEM, content: Prompts.topicsContent(creation), schema: Prompts.TOPICS_SCHEMA, maxTokens: 6000, effort: 'low', signal });
+  }
+
+  // Weak topics after a roadmap quiz -> a short lesson per topic and new questions for the next quiz.
+  async function review({ creation, focus, apiKey, model: m, signal }) {
+    return request({ apiKey, model: m, system: Prompts.REVIEW_SYSTEM, content: Prompts.reviewContent(creation, focus), schema: Prompts.REVIEW_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
+  }
+
   // Can this user generate at all? Needs their own Claude API key.
   const canGenerate = apiKey => !!apiKey;
 
@@ -134,5 +144,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { generate, lecture, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { generate, lecture, topics, review, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();

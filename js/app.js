@@ -4,10 +4,6 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const I = Icons.icon;
 
-  const MODES = {
-    flash:   { name: 'Flash Cards', icon: 'cards',  desc: 'Flip through cards and mark what you know.' },
-    notemon: { name: 'Notemon',     icon: 'swords', desc: 'Battle and catch monsters by answering questions.' },
-  };
   const MODELS = API.MODELS; // models for people who bring their own key (js/api.js)
 
   const settings = () => Object.assign({ model: API.DEFAULT_MODEL }, Store.settings.get());
@@ -52,7 +48,7 @@
   }
   function newUser(name, avatar) {
     return { id: uid(), name, avatar, createdAt: Date.now(), activeDays: [],
-      stats: { quizzes: 0, quizPctTotal: 0, quizBest: 0, cardsStudied: 0, flashRuns: 0, monstersCaught: 0, notemonWins: 0, xp: 0 } };
+      stats: { quizzes: 0, quizPctTotal: 0, quizBest: 0, cardsStudied: 0, flashRuns: 0, monstersCaught: 0, notemonWins: 0, topicsMastered: 0, xp: 0 } };
   }
   function streak(u) {
     const set = new Set(u.activeDays || []); let n = 0; const d = new Date();
@@ -74,6 +70,7 @@
       case 'flash': c.stats.flashRuns = (c.stats.flashRuns || 0) + 1; s.flashRuns++; s.cardsStudied += r.cards; s.xp += r.cards * 2; break;
       case 'notemon': c.stats.notemonBest = Math.max(c.stats.notemonBest || 0, r.caught); s.monstersCaught += r.caught; if (r.won) s.notemonWins++; s.xp += r.caught * 15 + (r.won ? 50 : 0); break;
       case 'quiz': c.stats.quizBest = Math.max(c.stats.quizBest || 0, r.pct); s.quizzes++; s.quizPctTotal += r.pct; s.quizBest = Math.max(s.quizBest, r.pct); s.xp += r.score * 10; break;
+      case 'mastery': s.topicsMastered = (s.topicsMastered || 0) + r.topics; s.xp += r.topics * 30 + (r.complete ? 100 : 0); if (r.complete) c.stats.mastered = true; break;
       case 'lecture': c.stats.lectures = (c.stats.lectures || 0) + 1; s.lectures = (s.lectures || 0) + 1; s.xp += 20; break;
     }
     await putC(c); saveUser(u); renderChrome();
@@ -177,7 +174,7 @@
   let cleanup = null;
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
-    const [path, id] = location.hash.replace(/^#\/?/, '').split('/');
+    const [path, id, sub] = location.hash.replace(/^#\/?/, '').split('/');
     window.scrollTo(0, 0);
     openDrawer(false);
     renderChrome();
@@ -192,13 +189,17 @@
       case 'creations': setNav('creations'); return renderCreations();
       case 'create': setNav('create'); return renderCreate();
       case 'settings': setNav('settings'); return renderSettings();
-      case 'study': setNav(''); return renderPlay(id, null);
-      case 'quiz': setNav(''); return renderPlay(id, 'quiz');
+      case 'roadmap': setNav(''); return renderPlay(id, 'roadmap', sub);
+      case 'notemon': setNav(''); return renderPlay(id, 'notemon');
       case 'lecture': setNav(''); return renderPlay(id, 'lecture');
+      // Links from before the roadmap: Study opened the set's game mode, Quiz the quiz. Both lead to the roadmap now.
+      case 'study': return studyLink(id);
+      case 'quiz': location.replace(`#roadmap/${id}`); return;
       default: setNav('home'); return renderHome();
     }
   }
   window.addEventListener('hashchange', route);
+  async function studyLink(id) { const c = await Store.get(id); location.replace(`#${c && c.mode === 'notemon' ? 'notemon' : 'roadmap'}/${id}`); }
 
   // ---------- auth helpers (local accounts, passwords stored as salted PBKDF2 hashes) ----------
   const enc = s => new TextEncoder().encode(s);
@@ -710,6 +711,7 @@
       ['quiz', s.quizzes, 'quizzes taken'],
       ['target', avg == null ? '–' : avg + '%', 'avg quiz score'],
       ['cards', s.cardsStudied, 'cards studied'],
+      ['award', s.topicsMastered || 0, 'topics mastered'],
       ['swords', s.monstersCaught, 'monsters caught'],
       ['lecture', s.lectures || 0, 'lectures heard'],
       ['flame', st, 'day streak'],
@@ -771,10 +773,8 @@
   function wireTiles() { app.querySelectorAll('[data-action]').forEach(b => b.onclick = e => tileAction(b.dataset.action, b.dataset.id, e)); }
 
   function tileHTML(c) {
-    const m = MODES[c.mode] || MODES.flash;
     const st = c.stats || {};
     const best = [];
-    if (st.quizBest != null) best.push(`Quiz best ${st.quizBest}%`);
     if (st.notemonBest) best.push(`Notemon ${st.notemonBest}/5`);
     if (st.lectures) best.push(`Lecture heard ${st.lectures}x`);
     const prepping = prep.get(c.id);
@@ -783,11 +783,10 @@
     return `<article class="tile">
       <div class="tile-cover" ${cover}>${c.cover ? '' : I('book')}</div>
       <div class="tile-body">
-        <span class="tile-kicker">${I(m.icon)} ${esc(m.name)}</span>
+        ${kickerHTML(c)}
         <div class="tile-title-row">
           <h2>${esc(c.name)}</h2>
           <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
-            <button data-action="mode" data-id="${c.id}">${I('gamepad')} Change game mode</button>
             <button data-action="rename" data-id="${c.id}">${I('pencil')} Rename</button>
             <button data-action="view" data-id="${c.id}">${I('layers')} View cards</button>
             <button data-action="delete" data-id="${c.id}" class="danger">${I('trash')} Delete</button>
@@ -797,22 +796,27 @@
         <p class="tile-meta">${c.cards.length} cards · ${c.questions.length + (c.written || []).length} questions${best.length ? ' · ' + best.join(' · ') : ''}</p>
         ${lectureNote}
         <div class="row tile-actions">
-          <a class="btn primary" href="#study/${c.id}">${I(m.icon)} Study</a>
-          <a class="btn secondary" href="#quiz/${c.id}">${I('quiz')} Quiz</a>
+          <a class="btn primary" href="#roadmap/${c.id}">${I('route')} Roadmap</a>
+          <a class="btn secondary" href="#notemon/${c.id}">${I('swords')} Notemon</a>
           ${I18N.lectureOK(c) ? `<a class="btn secondary" href="#lecture/${c.id}">${I('lecture')} Lecture</a>` : `<span class="btn secondary" aria-disabled="true" title="Lectures are English-only for now">${I('lecture')} Lecture</span>`}
         </div>
       </div>
     </article>`;
   }
 
+  // Where the set's roadmap stands: not started, how many topics are mastered, or all of them.
+  function kickerHTML(c) {
+    const r = Roadmap.summary(c);
+    if (r && r.complete) return `<span class="tile-kicker done">${I('award', 'gold')} All ${r.total} topics mastered</span>`;
+    if (r && r.started) return `<span class="tile-kicker">${I('route')} ${r.mastered} of ${r.total} topics mastered</span>`;
+    return `<span class="tile-kicker">${I('route')} Roadmap not started</span>`;
+  }
+
   async function tileAction(action, id, e) {
     const details = e.target.closest('details'); if (details) details.open = false;
     const c = await Store.get(id); if (!c) return;
     const refresh = () => route();
-    if (action === 'mode') {
-      const v = await modal({ title: 'Game mode', current: c.mode, options: Object.entries(MODES).map(([k, m]) => ({ value: k, label: m.name, desc: m.desc, icon: I(m.icon) })) });
-      if (v) { c.mode = v; await putC(c); refresh(); }
-    } else if (action === 'rename') {
+    if (action === 'rename') {
       const v = await modal({ title: 'Rename', okText: 'Save', body: `<input class="input" value="${esc(c.name)}" maxlength="80">` });
       if (v && v.trim()) { c.name = v.trim(); await putC(c); refresh(); }
     } else if (action === 'view') {
@@ -824,7 +828,7 @@
   }
 
   // ---------- Create ----------
-  const createState = { name: '', instructions: '', files: [], mode: 'flash', busy: false, ctrl: null, status: '', error: '', errorKind: '', errorLink: null };
+  const createState = { name: '', instructions: '', files: [], busy: false, ctrl: null, status: '', error: '', errorKind: '', errorLink: null };
 
   function renderCreate() {
     const s = settings();
@@ -843,11 +847,6 @@
           <div><b>Tap to add photos</b><br><small>or drag &amp; drop · several pages at once is fine</small></div>
         </label>
         <div class="previews" id="previews"></div>
-      </div>
-
-      <div class="field"><span>Game mode</span>
-        <div class="mode-grid">${Object.entries(MODES).map(([k, m]) => `
-          <button type="button" class="mode-card ${st.mode === k ? 'active' : ''}" data-mode="${k}"><span class="mode-icon">${I(m.icon)}</span><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>
       </div>
 
       <label class="field"><span>Special instructions <small>(optional)</small></span>
@@ -873,7 +872,6 @@
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
     drop.ondragleave = () => drop.classList.remove('over');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
-    app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { st.mode = b.dataset.mode; app.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x === b)); });
     app.querySelector('#go').onclick = generate;
     const cancelBtn = app.querySelector('#cancel-gen');
     if (cancelBtn) cancelBtn.onclick = cancelGenerate;
@@ -905,10 +903,10 @@
       const cover = await API.thumbnail(st.files[0]);
       if (!live()) return;
       show('Reading your notes with Claude… (this can take a minute)');
-      const r = await API.generate({ images, name: st.name.trim(), mode: st.mode, instructions: st.instructions.trim(), apiKey: s.apiKey, model: s.model, signal, onStatus: show });
+      const r = await API.generate({ images, name: st.name.trim(), instructions: st.instructions.trim(), apiKey: s.apiKey, model: s.model, signal, onStatus: show });
       if (!live()) return;
       st.ctrl = null;
-      const c = sanitize(r, { name: st.name.trim(), mode: st.mode, cover, owner: u.id });
+      const c = sanitize(r, { name: st.name.trim(), cover, owner: u.id });
       await putC(c);
       u.stats.xp += 25; saveUser(u);
       st.files = []; st.name = ''; st.instructions = ''; st.busy = false; st.status = '';
@@ -930,20 +928,23 @@
     renderCreate();
   }
   function sanitize(r, meta) {
-    const cards = (r.cards || []).filter(k => k && k.front && k.back).map(k => ({ front: String(k.front).trim(), back: String(k.back).trim() }));
+    const topic = x => String(x.topic || '').trim(); // a topic name here; Roadmap.fromNames turns it into an id
+    const cards = (r.cards || []).filter(k => k && k.front && k.back).map(k => ({ front: String(k.front).trim(), back: String(k.back).trim(), topic: topic(k) }));
     const questions = (r.questions || []).filter(q => q && q.question && Array.isArray(q.choices) && q.choices.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4)
-      .map(q => ({ question: String(q.question).trim(), choices: q.choices.map(x => String(x).trim()), answer: q.answer, explanation: String(q.explanation || '').trim() }));
+      .map(q => ({ question: String(q.question).trim(), choices: q.choices.map(x => String(x).trim()), answer: q.answer, explanation: String(q.explanation || '').trim(), topic: topic(q) }));
     const written = (r.written || []).filter(q => q && q.question && q.answer)
-      .map(q => ({ question: String(q.question).trim(), answer: String(q.answer).trim(), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(x => String(x).trim()).filter(Boolean), explanation: String(q.explanation || '').trim() }));
+      .map(q => ({ question: String(q.question).trim(), answer: String(q.answer).trim(), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(x => String(x).trim()).filter(Boolean), explanation: String(q.explanation || '').trim(), topic: topic(q) }));
     const monsters = (r.monsters || []).filter(m => m && m.name).slice(0, 5).map(m => ({ name: String(m.name).trim() }));
     if (cards.length < 2) throw new Error('Claude could not find enough content in these photos. Try clearer or closer photos.');
-    return {
+    const c = {
       id: uid(), createdAt: Date.now(), owner: meta.owner,
       name: meta.name || r.title || 'Untitled notes',
       subject: r.subject || '', summary: r.summary || '',
-      mode: meta.mode, cover: meta.cover,
+      cover: meta.cover,
       cards, questions, written, monsters, stats: {}, model: r._model,
     };
+    Roadmap.fromNames(c, r.topics);
+    return c;
   }
 
   // Background: write the lecture with Claude, then generate its audio, right after a set is created.
@@ -1084,29 +1085,30 @@
     };
   }
 
-  // ---------- Study / Quiz ----------
-  async function renderPlay(id, forceMode) {
+  // ---------- Roadmap / Notemon / Lecture ----------
+  const PLAY = {
+    roadmap: { name: 'Roadmap', icon: 'route' },
+    notemon: { name: 'Notemon', icon: 'swords' },
+    lecture: { name: 'Lecture', icon: 'lecture' },
+  };
+  async function renderPlay(id, kind, sub) {
     const c = await Store.get(id);
     if (!c) { app.innerHTML = `<section class="empty"><p>That set no longer exists.</p><a class="btn primary" href="#creations">Back</a></section>`; return; }
-    const modeKey = forceMode || (Games[c.mode] ? c.mode : 'flash');
-    const m = forceMode === 'quiz' ? { name: 'Quiz', icon: 'quiz' } : forceMode === 'lecture' ? { name: 'Lecture', icon: 'lecture' } : MODES[modeKey];
-    app.innerHTML = `<section class="play">
+    const m = PLAY[kind];
+    // Inside a roadmap step, Back leads to the roadmap; elsewhere to the set list.
+    const back = kind === 'roadmap' && sub ? `<a class="btn ghost" href="#roadmap/${c.id}">${I('arrowLeft')} Roadmap</a>` : `<a class="btn ghost" href="#creations">${I('arrowLeft')} Back</a>`;
+    const other = kind === 'roadmap' ? `<a class="btn ghost" href="#notemon/${c.id}">${I('swords')} Notemon</a>` : `<a class="btn ghost" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
+    app.innerHTML = `<section class="play ${kind === 'roadmap' && !sub ? 'wide' : ''}">
       <div class="play-head">
-        <a class="btn ghost" href="#creations">${I('arrowLeft')} Back</a>
+        ${back}
         <div class="play-title"><b>${esc(c.name)}</b><span>${I(m.icon)} ${esc(m.name)}</span></div>
-        ${forceMode ? `<a class="btn ghost" href="#study/${c.id}">${I(MODES[c.mode]?.icon || 'gamepad')} Study</a>`
-                    : `<button class="btn ghost" id="switch">${I('gamepad')} Mode</button>`}
+        ${sub ? '<span></span>' : other}
       </div>
       <div class="game" id="game"></div>
     </section>`;
-    const sw = app.querySelector('#switch');
-    if (sw) sw.onclick = async () => {
-      const v = await modal({ title: 'Game mode', current: c.mode, options: Object.entries(MODES).map(([k, mm]) => ({ value: k, label: mm.name, desc: mm.desc, icon: I(mm.icon) })) });
-      if (v && v !== c.mode) { c.mode = v; await putC(c); route(); }
-    };
     const root = app.querySelector('#game');
     const u = currentUser();
-    if (forceMode === 'lecture') {
+    if (kind === 'lecture') {
       if (!I18N.lectureOK(c)) { root.innerHTML = '<div class="empty small"><p>Lectures are only available for notes written in English for now. Flash cards, games and quizzes work in every language.</p></div>'; return; }
       const s = settings();
       cleanup = Lecture.render(root, c, {
@@ -1125,12 +1127,22 @@
       });
       return;
     }
+    if (kind === 'roadmap') {
+      cleanup = Roadmap.render(root, c, {
+        settings,
+        save: cc => putC(cc),
+        done: r => onDone(c, r),
+        toast,
+        confirm: (title, text, okText) => modal({ title, okText, body: `<p>${esc(text)}</p>` }),
+      }, sub);
+      return;
+    }
     const ctx = {
       done: r => onDone(c, r),
       player: () => avatarHTML(u, 'sprite-avatar'),
-      restart: () => { if (cleanup) cleanup(); cleanup = Games[modeKey](root, c, ctx); },
+      restart: () => { if (cleanup) cleanup(); cleanup = Games.notemon(root, c, ctx); },
     };
-    cleanup = Games[modeKey](root, c, ctx);
+    cleanup = Games.notemon(root, c, ctx);
   }
 
   // ---------- sample ----------
@@ -1141,41 +1153,45 @@
       lecture,
       id: 'sample-' + uid(), createdAt: Date.now(), owner: u ? u.id : undefined, name: 'Photosynthesis (sample)', subject: 'Biology – Plant Processes',
       summary: 'Photosynthesis converts light energy into chemical energy stored in glucose. It happens in chloroplasts and has two stages: the light-dependent reactions and the Calvin cycle.',
-      mode: 'notemon', cover: null, stats: {},
+      cover: null, stats: {},
+      topics: [
+        { id: 't0', name: 'Chloroplasts and the equation' }, { id: 't1', name: 'Light-dependent reactions' },
+        { id: 't2', name: 'The Calvin cycle' }, { id: 't3', name: 'Light and pigments' }, { id: 't4', name: 'Leaves and limiting factors' },
+      ],
       cards: [
-        { front: 'Where does photosynthesis take place?', back: 'In the chloroplasts' },
-        { front: 'Overall equation for photosynthesis', back: '6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂' },
-        { front: 'Pigment that absorbs light', back: 'Chlorophyll' },
-        { front: 'Where do light-dependent reactions occur?', back: 'Thylakoid membranes' },
-        { front: 'Where does the Calvin cycle occur?', back: 'The stroma' },
-        { front: 'Products of the light-dependent reactions', back: 'ATP, NADPH and O₂' },
-        { front: 'Source of the oxygen released', back: 'Splitting of water (photolysis)' },
-        { front: 'Enzyme that fixes CO₂ in the Calvin cycle', back: 'RuBisCO' },
-        { front: 'Molecule that CO₂ combines with in carbon fixation', back: 'RuBP (ribulose bisphosphate)' },
-        { front: 'Colours of light chlorophyll absorbs best', back: 'Red and blue' },
-        { front: 'Why do leaves look green?', back: 'Green light is reflected, not absorbed' },
-        { front: 'Openings in leaves that let CO₂ in', back: 'Stomata' },
-        { front: 'Three limiting factors of photosynthesis', back: 'Light intensity, CO₂ concentration, temperature' },
-        { front: 'Stack of thylakoids', back: 'Granum (plural grana)' },
+        { front: 'Where does photosynthesis take place?', back: 'In the chloroplasts', topic: 't0' },
+        { front: 'Overall equation for photosynthesis', back: '6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂', topic: 't0' },
+        { front: 'Pigment that absorbs light', back: 'Chlorophyll', topic: 't3' },
+        { front: 'Where do light-dependent reactions occur?', back: 'Thylakoid membranes', topic: 't1' },
+        { front: 'Where does the Calvin cycle occur?', back: 'The stroma', topic: 't2' },
+        { front: 'Products of the light-dependent reactions', back: 'ATP, NADPH and O₂', topic: 't1' },
+        { front: 'Source of the oxygen released', back: 'Splitting of water (photolysis)', topic: 't1' },
+        { front: 'Enzyme that fixes CO₂ in the Calvin cycle', back: 'RuBisCO', topic: 't2' },
+        { front: 'Molecule that CO₂ combines with in carbon fixation', back: 'RuBP (ribulose bisphosphate)', topic: 't2' },
+        { front: 'Colours of light chlorophyll absorbs best', back: 'Red and blue', topic: 't3' },
+        { front: 'Why do leaves look green?', back: 'Green light is reflected, not absorbed', topic: 't3' },
+        { front: 'Openings in leaves that let CO₂ in', back: 'Stomata', topic: 't4' },
+        { front: 'Three limiting factors of photosynthesis', back: 'Light intensity, CO₂ concentration, temperature', topic: 't4' },
+        { front: 'Stack of thylakoids', back: 'Granum (plural grana)', topic: 't0' },
       ],
       questions: [
-        { question: 'Which stage of photosynthesis produces ATP and NADPH?', choices: ['Calvin cycle', 'Light-dependent reactions', 'Glycolysis', 'Krebs cycle'], answer: 1, explanation: 'The light-dependent reactions in the thylakoids convert light energy into ATP and NADPH used by the Calvin cycle.' },
-        { question: 'The oxygen released during photosynthesis comes from…', choices: ['Carbon dioxide', 'Glucose', 'Water', 'Chlorophyll'], answer: 2, explanation: 'Photolysis splits water molecules, releasing O₂ as a by-product.' },
-        { question: 'Where does the Calvin cycle take place?', choices: ['Thylakoid membrane', 'Stroma', 'Cytoplasm', 'Mitochondrial matrix'], answer: 1, explanation: 'The Calvin cycle runs in the stroma, the fluid inside the chloroplast.' },
-        { question: 'Which enzyme catalyses carbon fixation?', choices: ['ATP synthase', 'Amylase', 'RuBisCO', 'Catalase'], answer: 2, explanation: 'RuBisCO attaches CO₂ to RuBP, the first step of the Calvin cycle.' },
-        { question: 'A plant is given plenty of light and water but photosynthesis stays slow. The most likely limiting factor is…', choices: ['Chlorophyll colour', 'CO₂ concentration', 'Leaf size', 'Oxygen level'], answer: 1, explanation: 'With light and water abundant, CO₂ availability is the remaining limiting factor.' },
-        { question: 'Why do most leaves appear green?', choices: ['They absorb green light', 'They reflect green light', 'They produce green glucose', 'Green light is the most energetic'], answer: 1, explanation: 'Chlorophyll absorbs red and blue light and reflects green.' },
-        { question: 'CO₂ enters the leaf through the…', choices: ['Cuticle', 'Xylem', 'Stomata', 'Phloem'], answer: 2, explanation: 'Stomata are pores, mostly on the underside of the leaf, that allow gas exchange.' },
-        { question: 'Which of these is a product, not a reactant, of photosynthesis?', choices: ['Carbon dioxide', 'Water', 'Light', 'Glucose'], answer: 3, explanation: 'Glucose and oxygen are the products; CO₂, water and light are inputs.' },
-        { question: 'A stack of thylakoids is called a…', choices: ['Stroma', 'Granum', 'Lamella', 'Cristae'], answer: 1, explanation: 'Grana are stacks of thylakoid discs inside the chloroplast.' },
-        { question: 'Which colours of light drive photosynthesis most effectively?', choices: ['Green and yellow', 'Red and blue', 'Orange and green', 'Ultraviolet only'], answer: 1, explanation: 'Chlorophyll absorbs red and blue wavelengths most strongly.' },
+        { question: 'Which stage of photosynthesis produces ATP and NADPH?', choices: ['Calvin cycle', 'Light-dependent reactions', 'Glycolysis', 'Krebs cycle'], answer: 1, explanation: 'The light-dependent reactions in the thylakoids convert light energy into ATP and NADPH used by the Calvin cycle.', topic: 't1' },
+        { question: 'The oxygen released during photosynthesis comes from…', choices: ['Carbon dioxide', 'Glucose', 'Water', 'Chlorophyll'], answer: 2, explanation: 'Photolysis splits water molecules, releasing O₂ as a by-product.', topic: 't1' },
+        { question: 'Where does the Calvin cycle take place?', choices: ['Thylakoid membrane', 'Stroma', 'Cytoplasm', 'Mitochondrial matrix'], answer: 1, explanation: 'The Calvin cycle runs in the stroma, the fluid inside the chloroplast.', topic: 't2' },
+        { question: 'Which enzyme catalyses carbon fixation?', choices: ['ATP synthase', 'Amylase', 'RuBisCO', 'Catalase'], answer: 2, explanation: 'RuBisCO attaches CO₂ to RuBP, the first step of the Calvin cycle.', topic: 't2' },
+        { question: 'A plant is given plenty of light and water but photosynthesis stays slow. The most likely limiting factor is…', choices: ['Chlorophyll colour', 'CO₂ concentration', 'Leaf size', 'Oxygen level'], answer: 1, explanation: 'With light and water abundant, CO₂ availability is the remaining limiting factor.', topic: 't4' },
+        { question: 'Why do most leaves appear green?', choices: ['They absorb green light', 'They reflect green light', 'They produce green glucose', 'Green light is the most energetic'], answer: 1, explanation: 'Chlorophyll absorbs red and blue light and reflects green.', topic: 't3' },
+        { question: 'CO₂ enters the leaf through the…', choices: ['Cuticle', 'Xylem', 'Stomata', 'Phloem'], answer: 2, explanation: 'Stomata are pores, mostly on the underside of the leaf, that allow gas exchange.', topic: 't4' },
+        { question: 'Which of these is a product, not a reactant, of photosynthesis?', choices: ['Carbon dioxide', 'Water', 'Light', 'Glucose'], answer: 3, explanation: 'Glucose and oxygen are the products; CO₂, water and light are inputs.', topic: 't0' },
+        { question: 'A stack of thylakoids is called a…', choices: ['Stroma', 'Granum', 'Lamella', 'Cristae'], answer: 1, explanation: 'Grana are stacks of thylakoid discs inside the chloroplast.', topic: 't0' },
+        { question: 'Which colours of light drive photosynthesis most effectively?', choices: ['Green and yellow', 'Red and blue', 'Orange and green', 'Ultraviolet only'], answer: 1, explanation: 'Chlorophyll absorbs red and blue wavelengths most strongly.', topic: 't3' },
       ],
       written: [
-        { question: 'What green pigment in chloroplasts absorbs light energy?', answer: 'Chlorophyll', accepted: [], explanation: 'Chlorophyll absorbs mostly red and blue light.' },
-        { question: 'Which enzyme attaches CO₂ to RuBP in the Calvin cycle?', answer: 'RuBisCO', accepted: ['Rubisco', 'ribulose bisphosphate carboxylase'], explanation: 'RuBisCO catalyses carbon fixation, the first step of the Calvin cycle.' },
-        { question: 'What are the pores in a leaf that let carbon dioxide in called?', answer: 'Stomata', accepted: ['Stoma', 'Stomates'], explanation: 'Stomata, mostly on the underside of the leaf, allow gas exchange.' },
-        { question: 'What is the splitting of water by light energy called?', answer: 'Photolysis', accepted: [], explanation: 'Photolysis releases oxygen, protons and electrons from water.' },
-        { question: 'In which part of the chloroplast does the Calvin cycle take place?', answer: 'Stroma', accepted: ['The stroma'], explanation: 'The stroma is the fluid around the thylakoids.' },
+        { question: 'What green pigment in chloroplasts absorbs light energy?', answer: 'Chlorophyll', accepted: [], explanation: 'Chlorophyll absorbs mostly red and blue light.', topic: 't3' },
+        { question: 'Which enzyme attaches CO₂ to RuBP in the Calvin cycle?', answer: 'RuBisCO', accepted: ['Rubisco', 'ribulose bisphosphate carboxylase'], explanation: 'RuBisCO catalyses carbon fixation, the first step of the Calvin cycle.', topic: 't2' },
+        { question: 'What are the pores in a leaf that let carbon dioxide in called?', answer: 'Stomata', accepted: ['Stoma', 'Stomates'], explanation: 'Stomata, mostly on the underside of the leaf, allow gas exchange.', topic: 't4' },
+        { question: 'What is the splitting of water by light energy called?', answer: 'Photolysis', accepted: [], explanation: 'Photolysis releases oxygen, protons and electrons from water.', topic: 't1' },
+        { question: 'In which part of the chloroplast does the Calvin cycle take place?', answer: 'Stroma', accepted: ['The stroma'], explanation: 'The stroma is the fluid around the thylakoids.', topic: 't2' },
       ],
       monsters: [{ name: 'Chlorophyllis' }, { name: 'Stomatron' }, { name: 'Thylakoid Kid' }, { name: 'RuBisCOlossus' }, { name: 'Photon Phantom' }],
     };

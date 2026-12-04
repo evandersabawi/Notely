@@ -1,5 +1,6 @@
-// Game modes + quiz. Each game is a function (root, creation, ctx) that renders
-// into `root` and returns a cleanup function. ctx = { done(result), player(), restart() }.
+// Shared study pieces: the flash card deck and the quiz runner that the Roadmap (js/roadmap.js) is built from,
+// plus question helpers used by Notemon (js/notemon.js). Game modes are functions (root, creation, ctx) that
+// render into `root` and return a cleanup function; ctx = { done(result), player(), restart() }.
 const Games = (() => {
   const I = Icons.icon;
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -11,13 +12,13 @@ const Games = (() => {
   function buildMC(c) {
     const fromQ = (c.questions || [])
       .filter(q => Array.isArray(q.choices) && q.choices.length >= 2 && q.answer >= 0 && q.answer < q.choices.length)
-      .map(q => ({ q: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation || '' }));
+      .map(q => ({ q: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation || '', topic: q.topic }));
     const backs = [...new Set((c.cards || []).map(k => k.back))];
     const fromCards = (c.cards || []).map(k => {
       const distractors = shuffle(backs.filter(b => b !== k.back)).slice(0, 3);
       if (distractors.length < 2) return null;
       const choices = shuffle([k.back, ...distractors]);
-      return { q: k.front, choices, answer: choices.indexOf(k.back), explanation: '' };
+      return { q: k.front, choices, answer: choices.indexOf(k.back), explanation: '', topic: k.topic, fromCard: true };
     }).filter(Boolean);
     return shuffle([...fromQ, ...fromCards]);
   }
@@ -107,31 +108,34 @@ const Games = (() => {
   // answer is short enough to type (older sets have no written questions).
   function buildWritten(c, want) {
     const authored = (c.written || []).filter(q => q && q.question && q.answer)
-      .map(q => ({ kind: 'written', q: q.question, answer: q.answer, accepted: q.accepted || [], explanation: q.explanation || '' }));
+      .map(q => ({ kind: 'written', q: q.question, answer: q.answer, accepted: q.accepted || [], explanation: q.explanation || '', topic: q.topic }));
     if (authored.length) return shuffle(authored).slice(0, want);
     const short = (c.cards || []).filter(k => k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back))
-      .map(k => ({ kind: 'written', q: k.front, answer: k.back, accepted: [], explanation: '' }));
+      .map(k => ({ kind: 'written', q: k.front, answer: k.back, accepted: [], explanation: '', topic: k.topic, fromCard: true }));
     return shuffle(short).slice(0, want);
   }
 
-  function endScreen(root, { title, icon, stats, again, extra = '' }) {
+  function endScreen(root, { title, icon, stats, again, extra = '', actions = '', after = '' }) {
     root.innerHTML = `<div class="end">
       <div class="end-ico">${I(icon)}</div>
       <h2>${esc(title)}</h2>
       <div class="stat-row">${stats.map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
       ${extra}
-      <div class="row center"><button class="btn primary" id="again">${I('repeat')} Play again</button><a class="btn ghost" href="#creations">Back to creations</a></div>
+      ${actions ? `<div class="row center">${actions}</div>` : `<div class="row center"><button class="btn primary" id="again">${I('repeat')} Play again</button><a class="btn ghost" href="#creations">Back to creations</a></div>`}
+      ${after}
     </div>`;
-    root.querySelector('#again').onclick = again;
+    const a = root.querySelector('#again'); if (a && again) a.onclick = again;
   }
 
-  // ---------------- Flash Cards ----------------
-  function flash(root, c, ctx) {
-    let queue = shuffle(c.cards), total = queue.length, done = 0, again = 0, flipped = false;
+  // ---------------- Flash cards ----------------
+  // Flip through `cards` ({front, back}); "Again" sends a card to the back of the pile. Calls onFinish
+  // with { cards, repeats } once every card is marked "Got it". The roadmap uses it for its study steps.
+  function flashDeck(root, cards, { onFinish, top = '' } = {}) {
+    let queue = shuffle(cards), total = queue.length, done = 0, again = 0, flipped = false;
     function render() {
-      if (!queue.length) return end();
+      if (!queue.length) return onFinish && onFinish({ cards: total, repeats: again });
       const card = queue[0];
-      root.innerHTML = `
+      root.innerHTML = `${top}
         <div class="game-top"><span>${done}/${total} learned</span><span>${again} repeat${again === 1 ? '' : 's'}</span></div>
         <div class="progress"><i style="width:${pct(done, total)}%"></i></div>
         <div class="flashcard ${flipped ? 'flipped' : ''}" id="fc" role="button" tabindex="0">
@@ -148,34 +152,23 @@ const Games = (() => {
       root.querySelector('#again').onclick = () => { queue.push(queue.shift()); again++; flipped = false; render(); };
       root.querySelector('#got').onclick = () => { queue.shift(); done++; flipped = false; render(); };
     }
-    function end() {
-      ctx.done({ type: 'flash', cards: total, repeats: again });
-      endScreen(root, { title: 'Deck complete', icon: 'award', stats: [['cards', total], ['repeats', again]], again: ctx.restart });
-    }
     render();
-    return () => {};
   }
 
   // Notemon (the battle game) lives in js/notemon.js and adds itself as Games.notemon.
 
-  // ---------------- Quiz (normal) ----------------
-  function quiz(root, c, ctx) {
-    let items = buildMC(c).filter(i => i.choices.length === 4);
-    // Prefer Claude-written questions (they have explanations); top up with card questions to at least 10.
-    const authored = items.filter(i => i.explanation);
-    const extra = items.filter(i => !i.explanation);
-    items = [...authored, ...extra.slice(0, Math.max(0, 10 - authored.length))];
-    if (!items.length) items = buildMC(c);
-    // Mix in short written answers: about one question in four.
-    const written = buildWritten(c, Math.max(2, Math.round(items.length / 3)));
-    const usedQ = new Set(written.map(w => w.q));
-    items = shuffle([...items.filter(i => !usedQ.has(i.q)), ...written]);
+  // ---------------- Quiz ----------------
+  // Ask `items` in order: multiple choice ({q, choices, answer, explanation}) or written ({kind: 'written',
+  // q, answer, accepted, explanation}). Items may carry a `topic`. Calls onFinish with
+  // { score, total, pct, answers: [{ item, correct, picked?, typed? }] } (one entry per question, in order).
+  function quizRun(root, items, { onFinish, top = '' } = {}) {
     const total = items.length;
-    let idx = 0, score = 0, missed = [];
+    let idx = 0, score = 0;
+    const answers = [];
     function render() {
-      if (idx >= total) return end();
+      if (idx >= total) return onFinish && onFinish({ score, total, pct: pct(score, total), answers });
       const item = items[idx], isWritten = item.kind === 'written';
-      root.innerHTML = `
+      root.innerHTML = `${top}
         <div class="game-top"><span>Question ${idx + 1}/${total}</span><span>${I('check')} ${score}</span></div>
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
         <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item)}
@@ -184,8 +177,9 @@ const Games = (() => {
         </div>`;
       const asked = isWritten ? askWritten(root, item) : askChoices(root, item);
       asked.then(({ correct, picked, typed }) => {
-        const miss = isWritten ? { ...item, typed } : { ...item, picked };
-        if (correct) score++; else missed.push(miss);
+        const entry = isWritten ? { item, correct, typed } : { item, correct, picked };
+        answers.push(entry);
+        if (correct) score++;
         const fb = root.querySelector('#fb');
         const answerText = isWritten ? item.answer : item.choices[item.answer];
         fb.hidden = false;
@@ -201,7 +195,7 @@ const Games = (() => {
         if (isWritten && !correct && typed) {
           o.hidden = false;
           o.onclick = () => {
-            score++; missed.splice(missed.indexOf(miss), 1);
+            score++; entry.correct = true; entry.overruled = true;
             fb.className = 'feedback good';
             fb.innerHTML = `<b>Counted as correct.</b> The answer is <b class="ans">${esc(answerText)}</b>. ` + esc(item.explanation || '');
             root.querySelector('#typed').classList.replace('wrong', 'correct');
@@ -211,25 +205,20 @@ const Games = (() => {
         }
       });
     }
-    function end() {
-      const p = pct(score, total);
-      ctx.done({ type: 'quiz', score, total, pct: p });
-      const yours = m => m.kind === 'written' ? (m.typed ? `You: ${esc(m.typed)}` : 'No answer') : `You: ${esc(m.choices[m.picked])}`;
-      const right = m => esc(m.kind === 'written' ? m.answer : m.choices[m.answer]);
-      const review = missed.length ? `<div class="review"><h3>Review (${missed.length})</h3>${missed.map(m =>
-        `<div class="review-item"><p>${esc(m.q)}</p><div><span class="pill bad">${yours(m)}</span> <span class="pill good">Answer: ${right(m)}</span></div>${m.explanation ? `<small>${esc(m.explanation)}</small>` : ''}</div>`).join('')}</div>` : '';
-      endScreen(root, {
-        title: p >= 90 ? 'Outstanding' : p >= 70 ? 'Nice work' : 'Keep studying',
-        icon: p >= 90 ? 'trophy' : p >= 70 ? 'award' : 'book',
-        stats: [['score', `${score}/${total}`], ['percent', p + '%']],
-        again: ctx.restart, extra: review,
-      });
-    }
     render();
-    return () => {};
+  }
+
+  // The "Review" list of missed questions shown after a quiz.
+  function missedHTML(answers) {
+    const missed = answers.filter(a => !a.correct);
+    if (!missed.length) return '';
+    const yours = m => m.item.kind === 'written' ? (m.typed ? `You: ${esc(m.typed)}` : 'No answer') : `You: ${esc(m.item.choices[m.picked])}`;
+    const right = m => esc(m.item.kind === 'written' ? m.item.answer : m.item.choices[m.item.answer]);
+    return `<div class="review"><h3>Review (${missed.length})</h3>${missed.map(m =>
+      `<div class="review-item"><p>${esc(m.item.q)}</p><div><span class="pill bad">${yours(m)}</span> <span class="pill good">Answer: ${right(m)}</span></div>${m.item.explanation ? `<small>${esc(m.item.explanation)}</small>` : ''}</div>`).join('')}</div>`;
   }
 
   // Shared pieces for game modes kept in their own files (js/notemon.js).
-  const _kit = { buildMC, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct };
-  return { flash, quiz, _kit };
+  const _kit = { buildMC, buildWritten, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct, norm, markWritten };
+  return { flashDeck, quizRun, missedHTML, _kit };
 })();
