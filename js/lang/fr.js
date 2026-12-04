@@ -633,4 +633,5 @@ I18N.register('fr', {
   "Clear": "Vider",
   "Voice saved. New lectures will use it.": "Voix enregistrée. Les nouveaux cours l'utiliseront.",
   "On your other device: Settings → Your data →": "Sur votre autre appareil : Paramètres → Vos données →",
+  "One account for all your devices. Your security question resets a forgotten password.": "Un seul compte pour tous vos appareils. Votre question de sécurité permet de réinitialiser un mot de passe oublié.",
 });

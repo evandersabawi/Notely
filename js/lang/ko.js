@@ -633,4 +633,5 @@ I18N.register('ko', {
   "Clear": "비우기",
   "Voice saved. New lectures will use it.": "음성을 저장했습니다. 새 강의부터 적용됩니다.",
   "On your other device: Settings → Your data →": "다른 기기에서: 설정 → 내 데이터 →",
+  "One account for all your devices. Your security question resets a forgotten password.": "모든 기기에서 쓰는 하나의 계정. 보안 질문으로 잊은 비밀번호를 재설정할 수 있습니다.",
 });

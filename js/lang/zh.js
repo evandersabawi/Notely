@@ -633,4 +633,5 @@ I18N.register('zh', {
   "Clear": "清空",
   "Voice saved. New lectures will use it.": "语音已保存。新的讲解将使用它。",
   "On your other device: Settings → Your data →": "在另一台设备上：设置 → 你的数据 →",
+  "One account for all your devices. Your security question resets a forgotten password.": "一个账户通用所有设备。安全问题可用于重置忘记的密码。",
 });

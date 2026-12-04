@@ -451,7 +451,7 @@
     app.innerHTML = authShell(`
       <div class="auth-logo"><img class="logo-img" src="img/logo.png" alt="" width="56" height="56"></div>
       <h1>Create your account</h1>
-      <p class="hint">One account for all your devices. Your security question resets a forgotten password; email is optional.</p>
+      <p class="hint">One account for all your devices. Your security question resets a forgotten password.</p>
       <button type="button" class="avatar-btn" id="pick"><span id="av">${Icons.avatar(avatar, 'xl')}</span><small>Tap to change avatar</small></button>
       <form class="auth-form" id="f">
         <label class="field"><span>Username</span><input class="input" id="uname" placeholder="2–24 letters, numbers, . _ -" maxlength="24" autocomplete="username"></label>
@@ -459,7 +459,6 @@
         ${pwField('conf', 'Confirm password')}
         ${questionHTML('q')}
         <label class="field"><span>Answer</span><input class="input" id="ans" autocomplete="off" maxlength="60"></label>
-        <label class="field"><span>Email <small>(optional, for reset links)</small></span><input class="input" id="email" type="email" autocomplete="email"></label>
         <label class="check"><input type="checkbox" id="stay" checked> Stay signed in on this device</label>
         <div class="error" hidden></div>
         <button class="btn primary big wide" type="submit">Create account</button>
@@ -470,14 +469,13 @@
     app.querySelector('#pick').onclick = async () => { const a = await pickAvatar(avatar); if (a) { avatar = a; app.querySelector('#av').innerHTML = Icons.avatar(avatar, 'xl'); } };
     app.querySelector('#f').onsubmit = async e => {
       e.preventDefault();
-      const name = app.querySelector('#uname').value.trim(), email = app.querySelector('#email').value.trim();
+      const name = app.querySelector('#uname').value.trim();
       if (!/^[\w.-]{2,24}$/.test(name)) return showErr(app, 'Username must be 2–24 characters: letters, numbers, dots, dashes or underscores.');
-      if (email && !Cloud.isEmail(email)) return showErr(app, 'That email address does not look right (or leave it empty).');
       const bad = checkPasswords(app, 'new', 'conf'); if (bad) return showErr(app, bad);
       const ans = app.querySelector('#ans').value.trim(); if (ans.length < 2) return showErr(app, 'Answer your security question (at least 2 characters).');
       const btn = app.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Creating…';
       try {
-        const p = await Cloud.signUp({ username: name, email, password: app.querySelector('#new').value, avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
+        const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
         await adoptLocalSets(p);
         toast(`Welcome to Notely, ${p.name}.`); location.hash = '#home'; route();
       } catch (err) { btn.disabled = false; btn.innerHTML = 'Create account'; showErr(app, err.message); }
@@ -537,7 +535,6 @@
         ${pwField('conf', 'Confirm cloud password')}
         ${questionHTML('q', lu.recoveryQ)}
         <label class="field"><span>Answer</span><input class="input" id="ans" autocomplete="off" maxlength="60"></label>
-        <label class="field"><span>Email <small>(optional, for reset links)</small></span><input class="input" id="email" type="email" autocomplete="email"></label>
         <label class="check"><input type="checkbox" id="stay" checked> Stay signed in on this device</label>
         <div class="error" hidden></div>
         <button class="btn primary big wide" type="submit">Move to cloud</button>
@@ -549,14 +546,13 @@
     app.querySelector('#f').onsubmit = async e => {
       e.preventDefault();
       if (lu.passHash && !(await Auth.verify(lu, app.querySelector('#pw').value))) return showErr(app, `Wrong password for ${lu.name}.`);
-      const name = app.querySelector('#uname').value.trim(), email = app.querySelector('#email').value.trim();
+      const name = app.querySelector('#uname').value.trim();
       if (!/^[\w.-]{2,24}$/.test(name)) return showErr(app, 'Username must be 2–24 characters: letters, numbers, dots, dashes or underscores.');
-      if (email && !Cloud.isEmail(email)) return showErr(app, 'That email address does not look right (or leave it empty).');
       const bad = checkPasswords(app, 'new', 'conf'); if (bad) return showErr(app, bad);
       const ans = app.querySelector('#ans').value.trim(); if (ans.length < 2) return showErr(app, 'Answer your security question (at least 2 characters).');
       const btn = app.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Moving…';
       try {
-        const p = await Cloud.signUp({ username: name, email, password: app.querySelector('#new').value, avatar: lu.avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
+        const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar: lu.avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
         p.stats = Object.assign({}, p.stats, lu.stats || {}); p.activeDays = (lu.activeDays || []).slice(); p.createdAt = lu.createdAt || p.createdAt;
         await Cloud.saveProfile(p, true);
         for (const c of await Store.all()) if (c.owner === lu.id) { c.owner = p.id; c.updatedAt = Date.now(); await Store.put(c); try { await Cloud.pushNow(c); } catch (err) { toast('Could not upload ' + c.name + ': ' + err.message); } }

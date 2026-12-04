@@ -633,4 +633,5 @@ I18N.register('ja', {
   "Clear": "初期化",
   "Voice saved. New lectures will use it.": "音声を保存しました。新しい講義で使われます。",
   "On your other device: Settings → Your data →": "別の端末で：設定 → データ →",
+  "One account for all your devices. Your security question resets a forgotten password.": "1つのアカウントですべての端末に対応。秘密の質問で忘れたパスワードをリセットできます。",
 });
