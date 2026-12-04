@@ -85,7 +85,7 @@ const Games = (() => {
   function writtenHTML() {
     return `<form class="written" autocomplete="off">
       <input class="input" id="typed" type="text" placeholder="Type your answer" aria-label="Your answer" autocapitalize="off" spellcheck="false" enterkeyhint="done">
-      <div class="row"><button class="btn primary" type="submit">${I('check')} Check</button><button class="btn ghost" type="button" id="idk">I don't know</button></div>
+      <div class="row"><button class="btn primary go" type="submit">${I('check')} Check</button><button class="btn ghost" type="button" id="idk">I don't know</button></div>
     </form>`;
   }
   // Wire the answer box; resolves with {correct, typed}.
@@ -173,7 +173,7 @@ const Games = (() => {
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
         <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item)}
           <div class="feedback" id="fb" hidden></div>
-          <div class="row right"><button class="btn ghost" id="override" hidden>${I('check')} I was right</button><button class="btn primary" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
+          <div class="row right"><button class="btn ghost" id="override" hidden>${I('check')} I was right</button><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;
       const asked = isWritten ? askWritten(root, item) : askChoices(root, item);
       asked.then(({ correct, picked, typed }) => {

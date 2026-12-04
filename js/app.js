@@ -458,7 +458,7 @@
     app.innerHTML = authShell(`
       <div class="auth-logo"><img class="logo-img" src="img/logo.png" alt="" width="56" height="56"></div>
       <h1>Create your account</h1>
-      <p class="hint">One account for all your devices. Your security question resets a forgotten password; email is optional.</p>
+      <p class="hint">One account for all your devices. Your security question resets a forgotten password.</p>
       <button type="button" class="avatar-btn" id="pick"><span id="av">${Icons.avatar(avatar, 'xl')}</span><small>Tap to change avatar</small></button>
       <form class="auth-form" id="f">
         <label class="field"><span>Username</span><input class="input" id="uname" placeholder="2–24 letters, numbers, . _ -" maxlength="24" autocomplete="username"></label>
@@ -466,7 +466,6 @@
         ${pwField('conf', 'Confirm password')}
         ${questionHTML('q')}
         <label class="field"><span>Answer</span><input class="input" id="ans" autocomplete="off" maxlength="60"></label>
-        <label class="field"><span>Email <small>(optional, for reset links)</small></span><input class="input" id="email" type="email" autocomplete="email"></label>
         <label class="check"><input type="checkbox" id="stay" checked> Stay signed in on this device</label>
         <div class="error" hidden></div>
         <button class="btn primary big wide" type="submit">Create account</button>
@@ -477,15 +476,14 @@
     app.querySelector('#pick').onclick = async () => { const a = await pickAvatar(avatar); if (a) { avatar = a; picked = true; app.querySelector('#av').innerHTML = Icons.avatar(avatar, 'xl'); } };
     app.querySelector('#f').onsubmit = async e => {
       e.preventDefault();
-      const name = app.querySelector('#uname').value.trim(), email = app.querySelector('#email').value.trim();
+      const name = app.querySelector('#uname').value.trim();
       if (!/^[\w.-]{2,24}$/.test(name)) return showErr(app, 'Username must be 2–24 characters: letters, numbers, dots, dashes or underscores.');
-      if (email && !Cloud.isEmail(email)) return showErr(app, 'That email address does not look right (or leave it empty).');
       const bad = checkPasswords(app, 'new', 'conf'); if (bad) return showErr(app, bad);
       const ans = app.querySelector('#ans').value.trim(); if (ans.length < 2) return showErr(app, 'Answer your security question (at least 2 characters).');
       const btn = app.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Creating…';
       try {
         const fresh = (n, a) => { const x = newUser(n, a); if (picked) markStep(x, 'avatar'); return x; };
-        const p = await Cloud.signUp({ username: name, email, password: app.querySelector('#new').value, avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser: fresh });
+        const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser: fresh });
         await adoptLocalSets(p);
         toast(`Welcome to Notely, ${p.name}.`); location.hash = '#home'; route();
       } catch (err) { btn.disabled = false; btn.innerHTML = 'Create account'; showErr(app, err.message); }
@@ -545,7 +543,6 @@
         ${pwField('conf', 'Confirm cloud password')}
         ${questionHTML('q', lu.recoveryQ)}
         <label class="field"><span>Answer</span><input class="input" id="ans" autocomplete="off" maxlength="60"></label>
-        <label class="field"><span>Email <small>(optional, for reset links)</small></span><input class="input" id="email" type="email" autocomplete="email"></label>
         <label class="check"><input type="checkbox" id="stay" checked> Stay signed in on this device</label>
         <div class="error" hidden></div>
         <button class="btn primary big wide" type="submit">Move to cloud</button>
@@ -557,14 +554,13 @@
     app.querySelector('#f').onsubmit = async e => {
       e.preventDefault();
       if (lu.passHash && !(await Auth.verify(lu, app.querySelector('#pw').value))) return showErr(app, `Wrong password for ${lu.name}.`);
-      const name = app.querySelector('#uname').value.trim(), email = app.querySelector('#email').value.trim();
+      const name = app.querySelector('#uname').value.trim();
       if (!/^[\w.-]{2,24}$/.test(name)) return showErr(app, 'Username must be 2–24 characters: letters, numbers, dots, dashes or underscores.');
-      if (email && !Cloud.isEmail(email)) return showErr(app, 'That email address does not look right (or leave it empty).');
       const bad = checkPasswords(app, 'new', 'conf'); if (bad) return showErr(app, bad);
       const ans = app.querySelector('#ans').value.trim(); if (ans.length < 2) return showErr(app, 'Answer your security question (at least 2 characters).');
       const btn = app.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Moving…';
       try {
-        const p = await Cloud.signUp({ username: name, email, password: app.querySelector('#new').value, avatar: lu.avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
+        const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar: lu.avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser });
         delete p.getStarted; // an existing account moving to the cloud, not a new one: no getting-started checklist
         p.stats = Object.assign({}, p.stats, lu.stats || {}); p.activeDays = (lu.activeDays || []).slice(); p.createdAt = lu.createdAt || p.createdAt;
         await Cloud.saveProfile(p, true);
@@ -608,21 +604,6 @@
       },
     });
   }
-  function cloudEmailFlow(u) {
-    return modal({
-      title: u.email ? 'Change email' : 'Add an email', okText: 'Save',
-      body: `<p class="hint">${u.email ? `Current: ${esc(u.email)}. ` : ''}A confirmation link is sent to the new address; the change applies when you open it.</p><label class="field"><span>New email</span><input class="input" id="email" type="email" autocomplete="email"></label>${pwField('cur', 'Confirm with your password')}<div class="error" hidden></div>`,
-      onOpen(m, close) {
-        wireEyes(m);
-        const ok = m.querySelector('#m-ok');
-        ok.onclick = async () => {
-          ok.disabled = true;
-          try { await Cloud.changeEmail(m.querySelector('#cur').value, m.querySelector('#email').value.trim()); close(true); } catch (err) { ok.disabled = false; showErr(m, err.message); }
-        };
-      },
-    });
-  }
-
   // Sets made on this device under a device-only account (or before accounts existed) can move into the cloud account.
   async function adoptLocalSets(p) {
     const all = await Store.all();
@@ -641,7 +622,7 @@
       <h1>No accounts on this device yet</h1>
       <p class="hint">Accounts are stored on the device where they were made. Bring yours over from the other device, or create a new one here.</p>
       <label class="btn secondary big wide">${I('upload')} Import my account file <input type="file" id="imp" accept="application/json" hidden></label>
-      <p class="hint">On your other device: Settings → Account → <b>Export account</b>. The file holds your profile, password (hashed) and study sets.</p>
+      <p class="hint">On your other device: Settings → Your data → <b>Export account</b>. The file holds your profile, password (hashed) and study sets.</p>
       <a class="btn primary big wide" href="#signup">Create a new account</a>`);
     app.querySelector('#imp').onchange = async e => {
       try {
@@ -929,13 +910,13 @@
     </article>`;
   }
 
-  // The set's main button follows its roadmap: blue "Roadmap" while learning, a shiny blue "Check" once every
+  // The set's main button follows its roadmap: green "Roadmap" while learning, a shiny blue "Check" once every
   // topic is mastered and the final check is next, and a shiny gold "Mastered" after passing it.
   function roadmapButton(c) {
     const r = Roadmap.summary(c), st = r ? r.status : 'new';
     if (st === 'check') return `<a class="btn primary shine" href="#roadmap/${c.id}/check">${I('shield')} Check</a>`;
     if (st === 'mastered') return `<a class="btn gold shine" href="#roadmap/${c.id}">${I('trophy')} Mastered</a>`;
-    return `<a class="btn primary" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
+    return `<a class="btn primary go" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
   }
 
   // Where the set's roadmap stands: not started, how many topics are mastered, or all of them.
@@ -1111,78 +1092,95 @@
     app.querySelector('#api-key').scrollIntoView({ block: 'start' });
     k.focus({ preventScroll: true });
   }
+  // One list per topic, each row a label on the left and its control on the right. Every control saves the
+  // moment it changes (there is no Save button). Rarely needed things sit under "More options".
+  const VOICES = [
+    ['af_heart', 'Heart', 'American English, female'], ['af_bella', 'Bella', 'American English, female'],
+    ['af_sky', 'Sky', 'American English, female'], ['af_nicole', 'Nicole', 'American English, female'],
+    ['af_sarah', 'Sarah', 'American English, female'], ['am_michael', 'Michael', 'American English, male'],
+    ['am_adam', 'Adam', 'American English, male'], ['bf_emma', 'Emma', 'British English, female'],
+    ['bm_george', 'George', 'British English, male'], ['bm_lewis', 'Lewis', 'British English, male'],
+  ];
   function renderSettings() {
     const s = settings(), u = currentUser();
+    const row = (label, desc, control, cls = '') => `<div class="set-row ${cls}"><div class="set-text"><b>${label}</b>${desc ? `<small>${desc}</small>` : ''}</div><div class="set-ctl">${control}</div></div>`;
+    const toggle = (id, on, disabled) => `<label class="switch"><input type="checkbox" role="switch" id="${id}" ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span class="sr-only">On</span></label>`;
+    const pwDesc = u.cloud ? 'Use it to log in on any device.' : !u.passHash ? 'Not set' : u.passwordChangedAt ? 'Changed ' + relTime(u.passwordChangedAt) : 'Use it to log in on this device.';
     app.innerHTML = `<section class="settings">
       <h1>Settings</h1>
 
-      <h2>Account</h2>
-      <div class="account-row">${avatarHTML(u, 'md')}
-        <div><b>${esc(u.name)}</b>
-          <small>Level ${level(u.stats.xp)} · ${u.stats.xp} XP · joined ${new Date(u.createdAt).toLocaleDateString()}${u.lastLogin ? ' · last login ' + relTime(u.lastLogin) : ''}</small>
-          <small>${u.cloud ? `${I('shield')} Cloud account · works on every device · email ${u.email ? esc(u.email) : 'not set'} · security question ${u.recoveryQ ? 'set' : 'not set'}` : `${I('lock')} Password ${u.passHash ? (u.passwordChangedAt ? 'changed ' + relTime(u.passwordChangedAt) : 'set') : 'not set'} · ${I('shield')} Security question ${u.recoveryQ ? 'set' : 'not set'} · this device only`}</small>
+      <div class="set-profile">
+        <button type="button" class="avatar-btn" id="acc-avatar" title="Change avatar">${avatarHTML(u, 'lg')}</button>
+        <div class="set-profile-text">
+          <div class="name-row"><b class="set-name" data-no-i18n>${esc(u.name)}</b><button class="icon-btn" id="acc-name" title="Change username">${I('pencil')}</button></div>
+          <small>${u.cloud ? 'Cloud account · works on every device' : 'Saved on this device only'}</small>
         </div>
-      </div>
-      <div class="row">
-        <button class="btn ghost" id="acc-avatar">${I('user')} Change avatar</button>
-        <button class="btn ghost" id="acc-name">${I('pencil')} Change username</button>
-        <button class="btn ghost" id="acc-pass">${I('key')} Change password</button>
-        <button class="btn ghost" id="acc-q">${I('shield')} Security question</button>
-        ${u.cloud ? `<button class="btn ghost" id="acc-email">${I('info')} ${u.email ? 'Change email' : 'Add email'}</button>` : `<button class="btn ghost" id="acc-export">${I('download')} Export account</button>`}
-        <button class="btn ghost" id="acc-logout">${I('logout')} Log out</button>
-        <button class="btn ghost danger" id="acc-delete">${I('trash')} Delete account</button>
+        <button class="btn ghost" id="acc-logout" aria-label="Log out">${I('logout')} <span class="set-logout-text">Log out</span></button>
       </div>
 
-      <h2 id="api-key">Claude API key</h2>
-      <p class="hint">Notely makes sets and lectures with your own key from console.anthropic.com. Anthropic bills you directly, usually a few cents per set.</p>
-      <label class="field"><span>Claude API key</span>
-        <div class="row nowrap"><input class="input" id="key" type="password" placeholder="sk-ant-…" value="${esc(s.apiKey || '')}" autocomplete="off"><button class="btn ghost" id="show" type="button">Show</button></div>
-        <small>Stored only in this browser (localStorage) and sent only to api.anthropic.com. Get one at console.anthropic.com.</small></label>
-      <label class="field"><span>Model</span>
-        <select class="input" id="model">${MODELS.map(([v, l]) => `<option value="${v}" ${s.model === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <h2 class="section-label" id="api-key">Claude API key</h2>
+      <div class="set-group"><div class="set-block">
+        <p class="hint">Notely makes your sets with your own key. Anthropic bills you directly, usually a few cents per set. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a key</a></p>
+        <div class="row nowrap"><input class="input" id="key" type="password" placeholder="sk-ant-…" value="${esc(s.apiKey || '')}" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn secondary" id="show" type="button">Show</button></div>
+        <small id="key-status"></small>
+      </div></div>
 
-      <h2>Lecture audio</h2>
-      <p class="hint">Lectures are read by Kokoro, a free voice model. Audio is generated once per lecture and saved on this device. By default it runs right inside your browser (a 92 MB voice model downloads the first time, then it is cached). Nothing to install.</p>
-      <label class="check"><input type="checkbox" id="autoLecture" ${s.autoLecture === false ? '' : 'checked'}> Write the lecture and its audio automatically when I create a set</label>
-      <label class="check"><input type="checkbox" id="audioGpu" ${s.audioGpu ? 'checked' : ''} ${navigator.gpu ? '' : 'disabled'}> Use the graphics card (faster; downloads the full 326 MB model)${navigator.gpu ? '' : ' <small>· not available in this browser</small>'}</label>
-      <label class="field"><span>Kokoro voice</span>
-        <select class="input" id="kokoroVoice">${['af_heart', 'af_bella', 'af_sky', 'af_nicole', 'af_sarah', 'am_michael', 'am_adam', 'bf_emma', 'bm_george', 'bm_lewis'].map(v => `<option value="${v}" ${(s.kokoroVoice || 'af_heart') === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
-        <small>af/am = American female/male, bf/bm = British. Changing the voice only affects lectures generated from now on.</small></label>
-      <details class="adv"><summary>Advanced: local audio helper</summary>
-        <p class="hint">Optional. On a PC with the Python tools set up, <code>tools\start_audio_helper.bat</code> generates clips faster and with exact word timing. The app uses it automatically when it is running.</p>
-        <label class="field"><span>Engine</span><select class="input" id="audioEngine">${[['auto', 'Auto (helper if running, otherwise in-browser)'], ['browser', 'In-browser only'], ['helper', 'Local helper only']].map(([v, l]) => `<option value="${v}" ${(s.audioEngine || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field"><span>Helper address</span><input class="input" id="helperUrl" value="${esc(s.helperUrl || 'http://localhost:8788')}"></label>
-        <p class="hint" id="helper-status">Checking helper…</p>
+      <h2 class="section-label">Preferences</h2>
+      <div class="set-group">
+        ${row('Color mode', '', `<div class="mode-switch" role="group" aria-label="Color mode">${[['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']].map(([v, ic, l]) => `<button type="button" data-color-mode="${v}" aria-pressed="${NotelyMode.get() === v}">${I(ic)} ${l}</button>`).join('')}</div>`, 'inline')}
+        ${row('Language', '', I18N.selectHTML('boxed'), 'inline')}
+        ${row('Lecture voice', 'Reads your lectures aloud.', `<select class="input" id="kokoroVoice" aria-label="Lecture voice">${VOICES.map(([v, n, d]) => `<option value="${v}" ${(s.kokoroVoice || AudioGen.DEFAULT_VOICE) === v ? 'selected' : ''}>${n} · ${d}</option>`).join('')}</select>`)}
+        ${row('Make lectures automatically', 'Writes a lecture and its audio each time you create a set.', toggle('autoLecture', s.autoLecture !== false), 'inline')}
+      </div>
+
+      <h2 class="section-label">Password and recovery</h2>
+      <div class="set-group">
+        ${row('Password', pwDesc, `<button class="btn secondary" id="acc-pass">Change</button>`, 'inline')}
+        ${row('Security question', u.recoveryQ ? esc(u.recoveryQ) : 'Not set. It lets you reset a forgotten password.', `<button class="btn secondary" id="acc-q">${u.recoveryQ ? 'Change' : 'Set up'}</button>`, 'inline')}
+      </div>
+
+      <h2 class="section-label">Your data</h2>
+      <div class="set-group">
+        ${row('Back up your sets', u.cloud ? 'Your sets sync to your account. Download a copy to keep as well.' : 'Your sets live in this browser. Download a copy to keep them safe.', `<button class="btn secondary" id="export">${I('download')} Download</button>`, 'inline')}
+        ${row('Restore from a backup', 'Adds the sets from a Notely backup file.', `<label class="btn secondary">${I('upload')} Import <input type="file" id="import" accept="application/json" hidden></label>`, 'inline')}
+        ${u.cloud ? '' : row('Move to another device', 'Downloads your account and sets as one file. Import it on the other device from the log-in screen.', `<button class="btn secondary" id="acc-export">${I('download')} Export account</button>`, 'inline')}
+      </div>
+
+      <details class="set-more">
+        <summary>${I('chevronRight', 'chev')} More options</summary>
+        <div class="set-group">
+          ${row('Claude model', 'The model that writes your sets and lectures.', `<select class="input" id="model" aria-label="Claude model">${MODELS.map(([v, l]) => `<option value="${v}" ${s.model === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+          ${row('Faster lecture audio', navigator.gpu ? 'Uses your graphics card. The first time, it downloads a 326 MB voice model instead of 92 MB.' : 'Needs a graphics card this browser can use. Not available here.', toggle('audioGpu', s.audioGpu && navigator.gpu, !navigator.gpu), 'inline')}
+          ${row('Sample set', 'Adds a ready-made set about photosynthesis to try things out.', `<button class="btn secondary" id="sample">Add</button>`, 'inline')}
+        </div>
+        <h3 class="set-sub">Local audio helper</h3>
+        <p class="hint">For PCs with the Python tools set up: <code>tools\\start_audio_helper.bat</code> makes audio faster and with exact word timing. <span id="helper-status">Checking helper…</span></p>
+        <div class="set-group">
+          ${row('Audio engine', '', `<select class="input" id="audioEngine" aria-label="Audio engine">${[['auto', 'Auto (helper if running, otherwise in-browser)'], ['browser', 'In-browser only'], ['helper', 'Local helper only']].map(([v, l]) => `<option value="${v}" ${(s.audioEngine || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+          ${row('Helper address', '', `<input class="input" id="helperUrl" value="${esc(s.helperUrl || 'http://localhost:8788')}" aria-label="Helper address" spellcheck="false">`)}
+        </div>
+        <h3 class="set-sub">Delete</h3>
+        <div class="set-group">
+          ${row('Delete account', u.cloud ? 'Removes your profile and sets from the cloud. This cannot be undone.' : 'Removes your stats. Your sets stay on this device.', `<button class="btn secondary danger" id="acc-delete">${I('trash')} Delete</button>`, 'inline')}
+          ${row('Clear this browser', 'Removes every account, set and setting saved in this browser.', `<button class="btn secondary danger" id="wipe">Clear</button>`, 'inline')}
+        </div>
       </details>
-
-      <h2>Appearance</h2>
-      <div class="field"><span>Language</span>${I18N.selectHTML('boxed')}</div>
-      <div class="field"><span>Color mode</span>
-        <div class="mode-switch" role="group" aria-label="Color mode">${[['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']].map(([v, ic, l]) => `<button type="button" data-color-mode="${v}" aria-pressed="${NotelyMode.get() === v}">${I(ic)} ${l}</button>`).join('')}</div></div>
-      <div class="row"><button class="btn primary" id="save">Save settings</button></div>
-
-      <h2>Data</h2>
-      <p class="hint">Everything lives in this browser. Export to back up or move to another device.</p>
-      <div class="row">
-        <button class="btn secondary" id="export">${I('download')} Export all</button>
-        <label class="btn secondary">${I('upload')} Import <input type="file" id="import" accept="application/json" hidden></label>
-        <button class="btn ghost" id="sample">Load sample set</button>
-        <button class="btn ghost danger" id="wipe">Delete everything</button>
-      </div>
     </section>`;
+
+    const save = patch => Store.settings.update(patch);
+    // Account
     app.querySelector('#acc-avatar').onclick = async () => { const a = await pickAvatar(u.avatar); if (a) { u.avatar = a; markStep(u, 'avatar'); saveUser(u); renderChrome(); renderSettings(); } };
     app.querySelector('#acc-name').onclick = () => renameFlow(u, renderSettings);
+    app.querySelector('#acc-logout').onclick = () => logout(false);
     app.querySelector('#acc-pass').onclick = async () => {
       if (u.cloud) { if (await cloudChangePasswordFlow(u)) toast('Password changed'); return; }
       if (!u.passHash) return toast('Log out and back in to set a password.'); if (await changePasswordFlow(u)) { toast('Password changed'); renderSettings(); }
     };
-    const accE = app.querySelector('#acc-email'); if (accE) accE.onclick = async () => { if (await cloudEmailFlow(u)) toast('Confirmation link sent to the new address. Open it to finish the change.', 6000); };
-    const accQ = app.querySelector('#acc-q'); if (accQ) accQ.onclick = async () => {
+    app.querySelector('#acc-q').onclick = async () => {
       if (u.cloud) { if (await cloudQuestionFlow(u)) { toast('Security question saved'); renderSettings(); } return; }
       if (!u.passHash) return toast('Log out and back in to set a password first.'); if (await securityQuestionFlow(u)) { toast('Security question saved'); renderSettings(); }
     };
     const accX = app.querySelector('#acc-export'); if (accX) accX.onclick = () => exportAccount(u);
-    app.querySelector('#acc-logout').onclick = () => logout(false);
     app.querySelector('#acc-delete').onclick = async () => {
       if (u.cloud) {
         const ok = await modal({ title: `Delete account "${u.name}"?`, okText: 'Delete', body: `<p>Your profile and study sets will be removed from the cloud. This cannot be undone.</p>${pwField('cur', 'Enter your password to confirm')}<div class="error" hidden></div>`,
@@ -1194,18 +1192,32 @@
         : await modal({ title: `Delete account "${u.name}"?`, okText: 'Delete', body: '<p>Your stats will be removed. Your note sets stay on this device.</p>' });
       if (v) { Store.users.save(users().filter(x => x.id !== u.id)); Store.users.setCurrent(null); loginTarget = null; toast('Account deleted'); location.hash = '#login'; route(); }
     };
-    AudioGen.helperHealth(true).then(h => { const el = app.querySelector('#helper-status'); if (el) el.textContent = h ? `Helper is running (voice ${h.voice}, ${h.clips} clips on disk).` : 'Helper not running. That is fine: audio is made in the browser instead.'; });
-    const key = app.querySelector('#key');
-    app.querySelector('#show').onclick = e => { key.type = key.type === 'password' ? 'text' : 'password'; e.target.textContent = key.type === 'password' ? 'Show' : 'Hide'; };
-    // Light/Dark applies and is remembered right away (localStorage notely.appearance, see index.html).
+
+    // API key: saved as you type.
+    const key = app.querySelector('#key'), keyStatus = app.querySelector('#key-status');
+    const showKeyStatus = () => { keyStatus.textContent = key.value.trim() ? 'Saved. It stays in this browser and is only sent to Anthropic.' : 'No key yet. Notely needs one to make sets.'; };
+    showKeyStatus();
+    let keyTimer = null;
+    // A newly added key also ticks "Add your Claude API key" on the getting-started checklist (renderChrome).
+    const saveKey = () => { save({ apiKey: key.value.trim() }); showKeyStatus(); if (key.value.trim()) renderChrome(); };
+    key.oninput = () => { clearTimeout(keyTimer); keyTimer = setTimeout(saveKey, 300); };
+    key.onchange = () => { clearTimeout(keyTimer); saveKey(); };
+    app.querySelector('#show').onclick = e => { key.type = key.type === 'password' ? 'text' : 'password'; e.currentTarget.textContent = key.type === 'password' ? 'Show' : 'Hide'; };
+
+    // Preferences. Light/Dark applies and is remembered right away (localStorage notely.appearance, see index.html).
     app.querySelectorAll('[data-color-mode]').forEach(b => b.onclick = () => { NotelyMode.set(b.dataset.colorMode); app.querySelectorAll('[data-color-mode]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-    app.querySelector('#save').onclick = () => {
-      Store.settings.update({ apiKey: key.value.trim(), model: app.querySelector('#model').value,
-        autoLecture: app.querySelector('#autoLecture').checked, audioGpu: app.querySelector('#audioGpu').checked, kokoroVoice: app.querySelector('#kokoroVoice').value,
-        audioEngine: app.querySelector('#audioEngine').value, helperUrl: app.querySelector('#helperUrl').value.trim() || 'http://localhost:8788' });
-      toast('Settings saved');
-      renderChrome(); // a newly added key ticks "Add your Claude API key"
-    };
+    app.querySelector('#kokoroVoice').onchange = e => { save({ kokoroVoice: e.target.value }); toast('Voice saved. New lectures will use it.'); };
+    app.querySelector('#autoLecture').onchange = e => save({ autoLecture: e.target.checked });
+    app.querySelector('#model').onchange = e => save({ model: e.target.value });
+    app.querySelector('#audioGpu').onchange = e => save({ audioGpu: e.target.checked });
+    app.querySelector('#audioEngine').onchange = e => save({ audioEngine: e.target.value });
+    app.querySelector('#helperUrl').onchange = e => { save({ helperUrl: e.target.value.trim() || 'http://localhost:8788' }); checkHelper(); };
+    const checkHelper = () => AudioGen.helperHealth(true).then(h => { const el = app.querySelector('#helper-status'); if (el) el.textContent = h ? `Helper is running (voice ${h.voice}, ${h.clips} clips on disk).` : 'Helper not running. That is fine: audio is made in the browser instead.'; });
+    // Only look for the helper once someone opens More options.
+    const more = app.querySelector('.set-more');
+    more.addEventListener('toggle', () => { if (more.open && !more.dataset.checked) { more.dataset.checked = '1'; checkHelper(); } });
+
+    // Data
     app.querySelector('#export').onclick = async () => {
       const blob = new Blob([JSON.stringify({ notely: 2, users: users(), creations: await Store.all() })], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `notely-${localDay()}.json`; a.click();
