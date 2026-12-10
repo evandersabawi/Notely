@@ -665,4 +665,15 @@ I18N.register('es', {
   "Listen to a lecture": "Escucha una clase",
   "Hear your notes explained out loud while the words light up.": "Escucha tus apuntes explicados en voz alta mientras se iluminan las palabras.",
   "Listen": "Escuchar",
+  // Not needed (drop a card or question from studying)
+  "Not needed": "No lo necesito",
+  "Remove this from your quizzes and studying for this set": "Quitar esto de tus cuestionarios y tu estudio de este conjunto",
+  "Removed from your studying.": "Quitado de tu estudio.",
+  "Undo": "Deshacer",
+  "Not needed ({n})": "No lo necesito ({n})",
+  "Left out of your studying, quizzes and the final check.": "Fuera de tu estudio, tus cuestionarios y la prueba final.",
+  "Restore": "Recuperar",
+  "Restore all": "Recuperar todo",
+  "Everything in this set is marked Not needed.": "Todo en este conjunto está marcado como No lo necesito.",
+  "Bring back the cards and questions you want to study, and your roadmap picks up where it left off.": "Recupera las tarjetas y preguntas que quieras estudiar y tu ruta de estudio seguirá donde la dejaste.",
 });

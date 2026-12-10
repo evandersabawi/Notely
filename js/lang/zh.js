@@ -665,4 +665,15 @@ I18N.register('zh', {
   "Listen to a lecture": "听一节讲解",
   "Hear your notes explained out loud while the words light up.": "听你的笔记被大声讲解出来，文字会随之高亮。",
   "Listen": "收听",
+  // Not needed (drop a card or question from studying)
+  "Not needed": "不需要",
+  "Remove this from your quizzes and studying for this set": "从本学习集的测验和学习中移除",
+  "Removed from your studying.": "已从学习中移除。",
+  "Undo": "撤销",
+  "Not needed ({n})": "不需要（{n}）",
+  "Left out of your studying, quizzes and the final check.": "已从学习、测验和最终检测中移除。",
+  "Restore": "恢复",
+  "Restore all": "全部恢复",
+  "Everything in this set is marked Not needed.": "此学习集中的所有内容都已标记为不需要。",
+  "Bring back the cards and questions you want to study, and your roadmap picks up where it left off.": "恢复你想学习的卡片和题目，学习路线会从上次停下的地方继续。",
 });
