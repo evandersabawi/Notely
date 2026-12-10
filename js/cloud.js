@@ -7,7 +7,7 @@ const Cloud = (() => {
   const V = '11.10.0';
   const FAKE_DOMAIN = 'users.notequest.app';
   const cfg = () => (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) ? window.FIREBASE_CONFIG : null;
-  let A = null, F = null, auth = null, db = null, user = null, prof = null, readyP = null, failed = null;
+  let AppM = null, A = null, F = null, auth = null, db = null, user = null, prof = null, readyP = null, failed = null;
   const saveTimers = new Map();
   const enabled = () => !!cfg() && !failed;
   const profile = () => (user && prof) ? prof : null;
@@ -25,7 +25,7 @@ const Cloud = (() => {
         import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
         import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`),
       ]);
-      A = authM; F = fsM;
+      AppM = appM; A = authM; F = fsM;
       const app = appM.initializeApp(cfg());
       auth = A.getAuth(app); db = F.getFirestore(app);
       await new Promise(res => { const un = A.onAuthStateChanged(auth, u => { user = u; un(); res(); }); });
@@ -217,15 +217,71 @@ const Cloud = (() => {
     } catch (e) { throw friendly(e); }
   }
 
+  // ---------- sending sets to another account (Settings) ----------
+  // Proves the signed-in person with their password or their security answer, without changing anything.
+  async function verifySelf({ password, answer }) {
+    try {
+      if (password != null) return await reauth(password);
+      const rec = await F.getDoc(D('recovery', lower(prof.name)));
+      if (!rec.exists()) throw new Error('This account has no security question.');
+      await openPassword(answer, rec.data());
+    } catch (e) { throw friendly(e); }
+  }
+  // Usernames that start with the typed text (other accounts only).
+  async function searchUsers(text) {
+    try {
+      const q = lower(text); if (q.length < 2) return [];
+      const snaps = await F.getDocs(F.query(F.collection(db, 'usernames'), F.where(F.documentId(), '>=', q), F.where(F.documentId(), '<', q + '\uf8ff'), F.limit(8)));
+      return snaps.docs.filter(d => d.data().uid !== (user && user.uid)).map(d => ({ id: d.data().uid, name: d.id }));
+    } catch (e) { throw friendly(e); }
+  }
+  async function questionFor(username) {
+    try { const r = await F.getDoc(D('recovery', lower(username))); return r.exists() ? r.data().question : null; } catch (e) { return null; }
+  }
+  // Signs in to the other account in a separate, in-memory Firebase app, so this session stays signed in to
+  // its own account. Returns a handle that can save sets into that account; call close() when finished.
+  async function openOther({ username, password, answer }) {
+    let other = null;
+    try {
+      let pw = password;
+      if (pw == null) {
+        const rec = await F.getDoc(D('recovery', lower(username)));
+        if (!rec.exists()) throw new Error('That account has no security question. Use its password instead.');
+        pw = await openPassword(answer, rec.data());
+      }
+      const mail = await resolveEmail(username);
+      other = AppM.initializeApp(cfg(), 'notely-other-' + Date.now());
+      const oAuth = A.getAuth(other);
+      await A.setPersistence(oAuth, A.inMemoryPersistence);
+      let cred;
+      try { cred = await A.signInWithEmailAndPassword(oAuth, mail, pw); }
+      catch (e) {
+        if (password == null && /invalid-credential|wrong-password/.test(e.code || '')) { const err = new Error('The answer is right, but that account\'s password was changed another way. Use its password instead.'); err.code = 'stale-recovery'; throw err; }
+        if (/invalid-credential|wrong-password/.test(e.code || '')) { const err = new Error('Wrong password for that account.'); err.code = 'wrong-other-password'; throw err; }
+        throw e;
+      }
+      if (cred.user.uid === (user && user.uid)) throw new Error('That is the account you are using now.');
+      const oDb = F.getFirestore(other), oUid = cred.user.uid, app2 = other;
+      return {
+        id: oUid,
+        async save(c) { const data = strip(c); data.updatedAt = Date.now(); await F.setDoc(F.doc(oDb, 'users', oUid, 'creations', c.id), data); },
+        async close() { try { await A.signOut(oAuth); } catch (e) { /* ignore */ } try { await AppM.deleteApp(app2); } catch (e) { /* ignore */ } },
+      };
+    } catch (e) {
+      if (other) AppM.deleteApp(other).catch(() => {});
+      throw friendly(e);
+    }
+  }
+
   // ---------- study sets ----------
   function pushCreation(c) {
     if (!user || !c || c.owner !== user.uid) return;
     clearTimeout(saveTimers.get(c.id));
-    saveTimers.set(c.id, setTimeout(() => { const data = strip(c); data.updatedAt = Date.now(); F.setDoc(D('users', user.uid, 'creations', c.id), data).catch(e => console.warn('Cloud save failed', e)); }, 1200));
+    saveTimers.set(c.id, setTimeout(() => { if (!user || c.owner !== user.uid) return; const data = strip(c); data.updatedAt = Date.now(); F.setDoc(D('users', user.uid, 'creations', c.id), data).catch(e => console.warn('Cloud save failed', e)); }, 1200));
   }
   async function pushNow(c) { if (!user) return; const data = strip(c); data.updatedAt = Date.now(); await F.setDoc(D('users', user.uid, 'creations', c.id), data); }
   async function deleteCreation(id) { if (!user) return; clearTimeout(saveTimers.get(id)); saveTimers.delete(id); try { await F.setDoc(D('users', user.uid, 'creations', id), { id, deleted: true, updatedAt: Date.now() }); } catch (e) { console.warn(e); } }
   async function pullCreations() { if (!user) return []; const snaps = await F.getDocs(F.collection(db, 'users', user.uid, 'creations')); return snaps.docs.map(d => d.data()); }
 
-  return { enabled, init, profile, user: () => user, signUp, signIn, signOut, recoveryInfo, resetByEmail, resetByAnswer, changePassword, setSecurityQuestion, changeUsername, changeEmail, deleteAccount, saveProfile, pushCreation, pushNow, deleteCreation, pullCreations, friendly, isEmail };
+  return { enabled, init, profile, user: () => user, signUp, signIn, signOut, recoveryInfo, resetByEmail, resetByAnswer, changePassword, setSecurityQuestion, changeUsername, changeEmail, deleteAccount, saveProfile, pushCreation, pushNow, deleteCreation, pullCreations, verifySelf, searchUsers, questionFor, openOther, friendly, isEmail };
 })();
