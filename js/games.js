@@ -170,7 +170,8 @@ const Games = (() => {
             <div class="fc-face fc-back"><small>ANSWER</small><p>${esc(card.back)}</p></div>
           </div>
         </div>
-        <div class="row"><button class="btn bad" id="again">${I('repeat')} Again</button><button class="btn ok" id="got">${I('check')} Got it</button>${drop ? dropBtnHTML() : ''}</div>`;
+        <div class="fc-actions"><button class="btn big bad" id="again">${I('repeat')} Again</button><button class="btn big ok" id="got">${I('check')} Got it</button></div>
+        ${drop ? `<div class="fc-drop">${dropBtnHTML()}</div>` : ''}`;
       const fc = root.querySelector('#fc');
       const flip = () => { flipped = !flipped; fc.classList.toggle('flipped', flipped); };
       fc.onclick = flip;

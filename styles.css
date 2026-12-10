@@ -514,6 +514,12 @@ img.avatar.xl { width: 80px; height: 80px; }
 .flashcard { perspective: 1200px; height: 300px; cursor: pointer; margin-bottom: var(--s2); }
 .fc-inner { position: relative; width: 100%; height: 100%; transition: transform .45s var(--ease); transform-style: preserve-3d; }
 .flashcard.flipped .fc-inner { transform: rotateY(180deg); }
+/* Again and Got it sit at opposite ends of the card so one can't be hit for the other; "Not needed" gets
+   its own line underneath, centred, away from both. */
+.fc-actions { display: flex; justify-content: space-between; align-items: center; gap: var(--s6); margin-top: var(--s4); }
+.fc-actions .btn { flex: 0 1 auto; min-width: 150px; }
+.fc-drop { display: flex; justify-content: center; margin-top: var(--s5); }
+.fc-drop .drop-btn { margin-left: 0; }
 .fc-face {
   position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
@@ -738,6 +744,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 @media (max-width: 520px) {
   h1 { font-size: var(--fs-xl); }
   .flashcard { height: 260px; }
+  .fc-actions .btn { flex: 0 1 42%; min-width: 0; }
   .qpanel { padding: var(--s4); }
   .qtext { font-size: var(--fs-lg); }
   .play-head { grid-template-columns: auto 1fr auto; }
