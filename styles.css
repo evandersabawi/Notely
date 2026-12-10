@@ -874,3 +874,25 @@ img.avatar.xl { width: 80px; height: 80px; }
 @keyframes seal-in { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 .rm-check-rule { margin: 0 0 var(--s4); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
 .rm-review .banner p { margin: 0 0 var(--s1); }
+
+/* ---------- "Not needed" (drop a card or question from studying) ---------- */
+.drop-btn { color: var(--muted); margin-left: auto; }
+.drop-btn:hover { color: var(--text); }
+.qpanel .row.right .drop-btn { margin-left: 0; margin-right: auto; }
+.undo-toast { display: flex; align-items: center; gap: var(--s3); padding-right: var(--s2); width: max-content; }
+.undo-toast .btn { flex: 0 0 auto; }
+.undo-toast[hidden] { display: none; }
+.undo-toast .btn { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--bg) 35%, transparent); }
+.undo-toast .btn:hover { background: color-mix(in srgb, var(--bg) 15%, transparent); }
+.rm-dropped { margin: var(--s3) 0; font-size: var(--fs-sm); }
+.rm-dropped summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 500; }
+.rm-dropped summary:hover { color: var(--text); }
+.rm-dropped summary .ico { width: 15px; height: 15px; }
+.rm-dropped .hint { margin: var(--s2) 0; font-size: var(--fs-xs); }
+.rm-dropped ul { list-style: none; margin: 0 0 var(--s2); padding: 0; border-top: 1px solid var(--line); }
+.rm-dropped li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.rm-dropped-text { overflow-wrap: anywhere; color: var(--muted); }
+.rm-dropped li .btn { flex: 0 0 auto; }
+.rm-empty { max-width: 520px; padding: var(--s4) 0; }
+.rm-empty .rm-dropped { margin-top: var(--s4); }
+.rm-dropped > .btn { margin-left: calc(-1 * var(--s3)); }

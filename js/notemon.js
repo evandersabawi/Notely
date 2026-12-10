@@ -271,8 +271,10 @@
   function notemon(root, c, ctx) {
     const names = (c.monsters && c.monsters.length ? c.monsters : []).slice(0, 5).map(m => m.name);
     while (names.length < 5) names.push('Wild Notemon ' + (names.length + 1));
-    let pool = buildMC(c), qi = 0, alive = true;
-    const nextQ = () => { if (qi >= pool.length) { pool = buildMC(c); qi = 0; } return pool[qi++]; };
+    // Questions marked "Not needed" are left out, unless that would leave the battle with none at all.
+    const fresh = () => { const p = buildMC(c); return p.length ? p : buildMC(c, { all: true }); };
+    let pool = fresh(), qi = 0, alive = true;
+    const nextQ = () => { if (qi >= pool.length) { pool = fresh(); qi = 0; } return pool[qi++]; };
     const S = newBattle(names);
 
     const monName = () => names[Math.min(S.mi, names.length - 1)];

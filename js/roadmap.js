@@ -22,11 +22,15 @@
 //   c.roadmap = { v: 1, steps: [step], topics: { [id]: topicStats }, seen: { [question]: n }, completedAt?, checkedAt? }
 //               completedAt = first time the set was mastered (its reward is given once); checkedAt = the final check
 //               was passed and no topic has slipped since
+//   c.cards[i].excluded, c.questions[i].excluded, c.written[i].excluded = true when the student marked it "Not needed":
+//               it is left out of every study step, quiz and the final check (a card takes the quiz and written
+//               questions made from it along). A topic with nothing left in it drops off the roadmap and out of the
+//               mastery count; the side list lets the student bring items back.
 //   step      = { id, kind: 'study' | 'quiz' | 'review', topics: [ids] (empty = all), state: 'todo' | 'done' | 'skipped',
 //                 final?, recheck? (older sets), missed?: [missedItem], lesson?: { lessons: [{ topic, paragraphs, keyPoints, tip }] }, result? }
 const Roadmap = (() => {
   const I = Icons.icon;
-  const { buildMC, buildWritten, endScreen, shuffle, esc, pct } = Games._kit;
+  const { buildMC, buildWritten, endScreen, shuffle, esc, pct, hideUndo } = Games._kit;
   const MASTERY = 80;   // % of a topic's questions right in one quiz
   const FOCUS_MAX = 3;  // weak topics per review step
   const FOCUS_QUIZ_MAX = 12;
@@ -118,8 +122,28 @@ const Roadmap = (() => {
     const rm = c.roadmap; rm.topics = rm.topics || {}; rm.seen = rm.seen || {};
     return rm;
   }
-  const allIds = c => (c.topics || []).map(t => t.id);
-  const stepTopics = (c, step) => step.topics && step.topics.length ? step.topics : allIds(c);
+  // ---------------- Not needed ----------------
+  const isActive = it => it && !it.excluded;
+  const activeCards = c => (c.cards || []).filter(isActive);
+  // Topics that still have something to study: one whose every card and question is marked Not needed leaves
+  // the roadmap, so it can't hold back mastery or the final check.
+  const allIds = c => {
+    const live = new Set(KINDS.flatMap(k => (c[k] || []).filter(isActive).map(it => it.topic)));
+    return (c.topics || []).map(t => t.id).filter(id => live.has(id));
+  };
+  const keepActive = (c, ids) => { const live = new Set(allIds(c)); return (ids || []).filter(id => live.has(id)); };
+  const stepTopics = (c, step) => step.topics && step.topics.length ? keepActive(c, step.topics) : allIds(c);
+  // Question texts the student marked Not needed (a card's front is the question made from it).
+  const droppedTexts = c => new Set([...(c.cards || []).filter(k => k.excluded).map(k => k.front),
+    ...[...(c.questions || []), ...(c.written || [])].filter(q => q.excluded).map(q => q.question)]);
+  function dropped(c) {
+    return KINDS.flatMap(k => (c[k] || []).map((it, i) => it && it.excluded ? { kind: k, i, text: k === 'cards' ? it.front : it.question } : null)).filter(Boolean);
+  }
+  // Mark a card or question Not needed (or bring it back) and save the set.
+  function dropper(c, ctx) {
+    const set = on => item => { const src = item.src || item; if (on) src.excluded = true; else delete src.excluded; ctx.save(c); };
+    return { remove: set(true), restore: set(false) };
+  }
   function topicLevel(c, id) {
     const t = state(c).topics[id];
     if (!t || !t.last) return 'new';
@@ -135,7 +159,7 @@ const Roadmap = (() => {
   function summary(c) {
     if (!hasTopics(c)) return null;
     const rm = c.roadmap;
-    const total = c.topics.length, mastered = allIds(c).filter(id => topicLevel(c, id) === 'mastered').length;
+    const total = allIds(c).length, mastered = allIds(c).filter(id => topicLevel(c, id) === 'mastered').length;
     const started = !!(rm && rm.steps && rm.steps.some(s => s.state !== 'todo'));
     const allMastered = total > 0 && mastered === total, complete = allMastered && !!(rm && rm.checkedAt);
     const status = complete ? 'mastered' : allMastered ? 'check' : started ? 'learning' : 'new';
@@ -150,8 +174,11 @@ const Roadmap = (() => {
     const rm = state(c), steps = rm.steps, last = steps[steps.length - 1];
     const push = s => { const step = Object.assign({ id: nextId(rm), topics: [], state: 'todo', createdAt: Date.now() }, s); steps.push(step); freshStep = step.id; return step; };
     if (!last) return push({ kind: 'study' });
+    // A review or topic quiz whose topics were all marked Not needed has nothing left to do: skip it.
+    const gone = s => !!(s.topics && s.topics.length) && !keepActive(c, s.topics).length;
+    if (last.state === 'todo' && gone(last)) { last.state = 'skipped'; last.doneAt = Date.now(); }
     if (last.state === 'todo') return last;
-    if (last.kind !== 'quiz') return push({ kind: 'quiz', topics: last.topics || [] });
+    if (last.kind !== 'quiz' && !gone(last)) return push({ kind: 'quiz', topics: keepActive(c, last.topics) });
     const weak = weakTopics(c);
     if (!weak.length) return rm.checkedAt ? null : push({ kind: 'quiz', final: true });
     const focus = weak.slice(0, FOCUS_MAX);
@@ -159,7 +186,7 @@ const Roadmap = (() => {
   }
   // Questions the student got wrong on these topics, most recent quiz first, a few per topic.
   function missedFor(c, ids) {
-    const out = [], seen = new Set(), per = {};
+    const out = [], seen = new Set(droppedTexts(c)), per = {};
     for (const s of state(c).steps.slice().reverse()) {
       if (s.kind !== 'quiz' || !s.result) continue;
       for (const m of s.result.missed || []) {
@@ -232,7 +259,8 @@ const Roadmap = (() => {
       if (t.mastered && !was) { t.masteredAt = Date.now(); if (!t.everMastered) { t.everMastered = true; newly.push(id); } }
     }
     // A topic with nothing to ask can't be quizzed; count it as mastered once it has been studied.
-    for (const id of stepTopics(c, step)) if (!by[id] && !rm.topics[id]) rm.topics[id] = { asked: 0, correct: 0, rounds: 1, mastered: true, untestable: true, last: { correct: 0, total: 0, at: Date.now() } };
+    const askable = new Set([...buildMC(c).filter(i => i.choices.length >= 3), ...buildWritten(c, 999)].map(i => i.topic));
+    for (const id of stepTopics(c, step)) if (!by[id] && !rm.topics[id] && !askable.has(id)) rm.topics[id] = { asked: 0, correct: 0, rounds: 1, mastered: true, untestable: true, last: { correct: 0, total: 0, at: Date.now() } };
     const answerText = a => a.item.kind === 'written' ? (a.typed || '') : (a.item.choices[a.picked] ?? '');
     step.state = 'done'; step.doneAt = Date.now();
     step.result = {
@@ -316,7 +344,8 @@ const Roadmap = (() => {
   function render(root, c, ctx, sub) {
     live = c;
     let disposed = false;
-    const cleanup = () => { disposed = true; onJob = null; if (live === c) live = null; if (abort) abort.abort(); };
+    const cleanup = () => { disposed = true; onJob = null; if (live === c) live = null; if (abort) abort.abort(); hideUndo(); };
+    const drop = dropper(c, ctx);
     let abort = null;
     if (!hasTopics(c)) { prepareTopics(); return cleanup; }
     draw();
@@ -325,6 +354,7 @@ const Roadmap = (() => {
     function draw() {
       if (disposed) return;
       onJob = null;
+      if (!allIds(c).length) return emptyView(); // everything is marked Not needed
       // The set's Check button links here: open the final check (or the roadmap, if it isn't next any more).
       if (sub === 'check') {
         const rm = state(c), before = rm.steps.length, next = current(c);
@@ -334,6 +364,8 @@ const Roadmap = (() => {
       }
       const step = sub && state(c).steps.find(s => s.id === sub);
       if (sub && !step) { location.hash = `#roadmap/${c.id}`; return; }
+      // A review or topic quiz whose topics were all marked Not needed: the roadmap skips it.
+      if (step && step.state === 'todo' && step.topics && step.topics.length && !stepTopics(c, step).length) return location.replace(`#roadmap/${c.id}`);
       if (!step) return overview();
       if (step.state !== 'todo') return step.kind === 'review' ? reviewView(step, true) : overview();
       if (step.kind === 'study') return studyView(step);
@@ -369,7 +401,7 @@ const Roadmap = (() => {
         const topicsLine = s.topics && s.topics.length ? `<p class="rm-topics-line">${namesHTML(c, s.topics)}</p>` : '';
         const cls = `rm-node ${s.state} ${isNow ? 'now' : ''} ${s.final ? 'final' : ''} ${s.id === freshStep ? 'fresh' : ''}`;
         if (isNow) {
-          const n = s.kind === 'study' ? (c.cards || []).length : s.kind === 'review' ? stepTopics(c, s).length : quizItemsCount(s);
+          const n = s.kind === 'study' ? activeCards(c).length : s.kind === 'review' ? stepTopics(c, s).length : quizItemsCount(s);
           const desc = s.final ? (s.retake ? 'A fresh mixed quiz on every topic, to make sure it has stuck. Score at least 80% overall, with at least half of each topic right, to stay Mastered.'
               : 'Every topic is mastered. One last mixed quiz on all of them: score at least 80% overall, with at least half of each topic right, to master this set.')
             : s.kind === 'study' ? `Go through all ${n} flash cards. Cards you mark "Again" come back until you know them.`
@@ -418,6 +450,7 @@ const Roadmap = (() => {
                 <small>${levelText[lv]}</small>${p == null || lv === 'mastered' && state(c).topics[id].untestable ? '' : `<small class="rm-pct">${p}%</small>`}</li>`;
             }).join('')}</ul>
             <p class="hint rm-rule">A topic is mastered when you get at least 80% of its questions right in one quiz.</p>
+            ${droppedHTML()}
             <button class="btn ghost small" id="rm-reset">${I('repeat')} Start the roadmap over</button>
           </aside>
         </div>
@@ -431,10 +464,39 @@ const Roadmap = (() => {
         if (!(await ctx.confirm('Start the roadmap over?', 'Your steps and topic scores for this set are cleared. Your cards, questions and XP stay.', 'Start over'))) return;
         c.roadmap = null; ctx.save(c); draw();
       };
+      wireDropped();
       const nowEl = root.querySelector('#rm-now, .rm-node.goal.reached');
       if (nowEl && steps.length > 3) requestAnimationFrame(() => { const r = nowEl.getBoundingClientRect(); if (r.bottom > innerHeight) nowEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
       // Prepare the lesson for an upcoming review in the background.
       if (now && now.kind === 'review') startLesson(c, now, ctx);
+    }
+    // The items marked Not needed, in a fold under the topics, each with a way back.
+    function droppedHTML() {
+      const list = dropped(c);
+      if (!list.length) return '';
+      return `<details class="rm-dropped"${list.length && !allIds(c).length ? ' open' : ''}><summary>${I('eyeOff')} <span>Not needed (${list.length})</span></summary>
+        <p class="hint">Left out of your studying, quizzes and the final check.</p>
+        <ul>${list.map(d => `<li><span class="rm-dropped-text" data-no-i18n>${esc(d.text)}</span><button class="btn ghost small" data-restore="${d.kind}:${d.i}">Restore</button></li>`).join('')}</ul>
+        ${list.length > 1 ? `<button class="btn ghost small" data-restore="all">Restore all</button>` : ''}</details>`;
+    }
+    function wireDropped() {
+      root.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => {
+        const v = b.dataset.restore;
+        if (v === 'all') KINDS.forEach(k => (c[k] || []).forEach(it => { if (it) delete it.excluded; }));
+        else { const [k, i] = v.split(':'); const it = (c[k] || [])[+i]; if (it) delete it.excluded; }
+        ctx.save(c);
+        const open = !!root.querySelector('.rm-dropped[open]');
+        draw();
+        const d = root.querySelector('.rm-dropped'); if (d && open) d.open = true;
+      });
+    }
+    // Every card and question in the set is marked Not needed: nothing to study until some come back.
+    function emptyView() {
+      root.innerHTML = `<div class="rm"><div class="rm-head"><h2>Your roadmap</h2></div>
+        <div class="rm-empty"><p><b>Everything in this set is marked Not needed.</b></p>
+        <p class="hint">Bring back the cards and questions you want to study, and your roadmap picks up where it left off.</p>
+        ${droppedHTML()}</div></div>`;
+      wireDropped();
     }
     function quizItemsCount(s) { const ids = stepTopics(c, s); return ids.length * (ids.length <= 6 ? 3 : 2); }
 
@@ -448,8 +510,8 @@ const Roadmap = (() => {
     function studyView(step) {
       const top = `<div class="rm-steptop"><span>${I('book')} Study the whole set</span><button class="btn ghost small" data-skip>Skip to the quiz</button></div>`;
       root.onclick = e => { if (e.target.closest('[data-skip]')) { root.onclick = null; step.state = 'skipped'; step.doneAt = Date.now(); const next = current(c); ctx.save(c); location.hash = `#roadmap/${c.id}/${next.id}`; } };
-      Games.flashDeck(root, c.cards, {
-        top,
+      Games.flashDeck(root, activeCards(c), {
+        top, drop,
         onFinish: r => { root.onclick = null; finishStudy(step, r, 'Study step done'); },
       });
     }
@@ -473,10 +535,11 @@ const Roadmap = (() => {
       const waiting = !step.lesson && jobs.has(key);
       const err = jobErrors.get(key);
       const lessons = step.lesson ? step.lesson.lessons : [];
-      const cards = (c.cards || []).filter(k => step.topics.includes(k.topic));
+      const ids = stepTopics(c, step);
+      const cards = activeCards(c).filter(k => ids.includes(k.topic));
       const section = id => {
         const t = topicById(c, id), l = lessons.find(x => x.topic === id), p = lastPct(c, id);
-        const missed = (step.missed || []).filter(m => m.topic === id);
+        const gone = droppedTexts(c), missed = (step.missed || []).filter(m => m.topic === id && !gone.has(m.q));
         return `<section class="rm-lesson">
           <div class="rm-lesson-head"><h3>${nameHTML(t)}</h3>${p != null ? `<small>Last quiz: ${p}%</small>` : ''}</div>
           ${l ? `<div class="rm-lesson-text" data-no-i18n>${l.paragraphs.map(x => `<p>${esc(x)}</p>`).join('')}</div>
@@ -490,9 +553,9 @@ const Roadmap = (() => {
         : !step.lesson && err ? `<div class="error"><div>The lesson could not be written: ${esc(err)} <button class="btn ghost small" id="rm-retry">${I('repeat')} Try again</button></div></div>` : '';
       root.innerHTML = `<div class="rm-review">
         <div class="rm-steptop"><span>${I('target')} ${rereading ? 'Review' : 'Review your weakest topics'}</span></div>
-        <p class="rm-topics-line big">${namesHTML(c, step.topics)}</p>
+        <p class="rm-topics-line big">${namesHTML(c, ids)}</p>
         ${status}
-        ${step.topics.map(section).join('')}
+        ${ids.map(section).join('')}
         <div class="row">${rereading ? `<a class="btn primary go" href="#roadmap/${c.id}">${I('arrowLeft')} Back to your roadmap</a>`
           : `<button class="btn primary go big" id="rm-cards">${I('cards')} Practice these cards (${cards.length})</button>`}</div>
       </div>`;
@@ -503,7 +566,7 @@ const Roadmap = (() => {
         onJob = null; window.scrollTo(0, 0);
         if (!cards.length) return finishStudy(step, { cards: 0, repeats: 0 }, 'Review done');
         Games.flashDeck(root, cards, {
-          top: `<div class="rm-steptop"><span>${I('cards')} Cards for these topics</span></div>`,
+          top: `<div class="rm-steptop"><span>${I('cards')} Cards for these topics</span></div>`, drop,
           onFinish: r => finishStudy(step, r, 'Review done'),
         });
       };
@@ -515,7 +578,7 @@ const Roadmap = (() => {
       if (!items.length) { recordQuiz(c, step, { score: 0, total: 0, pct: 0, answers: [] }); current(c); ctx.save(c); return overview(); }
       const tx = textFor(step);
       Games.quizRun(root, items, {
-        top: `<div class="rm-steptop"><span>${I('quiz')} ${tx.title}</span></div>`,
+        top: `<div class="rm-steptop"><span>${I('quiz')} ${tx.title}</span></div>`, drop,
         onFinish: res => quizDone(step, res),
       });
     }
@@ -530,6 +593,8 @@ const Roadmap = (() => {
     function mapLinkHTML() { return `<a class="btn ghost" href="#roadmap/${c.id}">See your roadmap</a>`; } // a function: render() returns before consts down here are set
 
     function quizDone(step, res) {
+      // Every question was marked Not needed along the way: nothing was tested, so the step stays to do.
+      if (!res.total) return location.replace(`#roadmap/${c.id}`);
       if (step.final) return checkDone(step, res);
       const newly = recordQuiz(c, step, res);
       const next = current(c);
@@ -543,7 +608,7 @@ const Roadmap = (() => {
       endScreen(root, {
         title: complete || checkNext ? 'Every topic mastered' : p >= 90 ? 'Outstanding' : p >= 70 ? 'Nice work' : 'Keep going',
         icon: complete || checkNext ? 'trophy' : p >= 70 ? 'award' : 'target',
-        stats: [['score', `${res.score}/${res.total}`], ['percent', p + '%'], ['topics mastered', `${summary(c).mastered}/${c.topics.length}`]],
+        stats: [['score', `${res.score}/${res.total}`], ['percent', p + '%'], ['topics mastered', `${summary(c).mastered}/${summary(c).total}`]],
         extra: `<div class="rm-result"><h3 class="section-label">By topic</h3><ul class="rm-topic-list">${topicRows(step.result.byTopic, newly)}</ul>
           ${checkNext ? `<p class="rm-next"><span>Next:</span> <b>Final check</b></p><p class="hint">One last mixed quiz on every topic. Pass it to master this set.</p>`
           : next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p><p class="rm-topics-line">${namesHTML(c, next.topics)}</p>` : ''}</div>`,
@@ -564,7 +629,7 @@ const Roadmap = (() => {
       if (next && next.kind === 'review') startLesson(c, next, ctx);
       if (passed && !state(c).completedAt) completeReward();
       const rows = `<h3 class="section-label">By topic</h3><ul class="rm-topic-list">${topicRows(step.result.byTopic, newly)}</ul>`;
-      const stats = [['score', `${res.score}/${res.total}`], ['percent', res.pct + '%'], ['topics mastered', `${summary(c).mastered}/${c.topics.length}`]];
+      const stats = [['score', `${res.score}/${res.total}`], ['percent', res.pct + '%'], ['topics mastered', `${summary(c).mastered}/${summary(c).total}`]];
       if (passed) {
         endScreen(root, {
           title: 'Set mastered', icon: 'trophy', stats,

@@ -8,17 +8,25 @@ const Games = (() => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 
-  // Build a pool of multiple-choice questions from Claude's questions + the flash cards.
-  function buildMC(c) {
+  // "Not needed": the student can drop a card or question from their studying. It is saved on the item itself
+  // (excluded: true). A dropped card also drops the quiz and written questions made from it. Every item built
+  // here keeps `src`, the card or question it came from, so the study pieces know what to mark.
+  const active = it => it && !it.excluded;
+
+  // Build a pool of multiple-choice questions from Claude's questions + the flash cards. `all` keeps the items
+  // marked Not needed (Notemon uses it so a battle never runs out of questions).
+  function buildMC(c, { all = false } = {}) {
+    const use = it => all || active(it);
     const fromQ = (c.questions || [])
-      .filter(q => Array.isArray(q.choices) && q.choices.length >= 2 && q.answer >= 0 && q.answer < q.choices.length)
-      .map(q => ({ q: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation || '', topic: q.topic }));
+      .filter(q => use(q) && Array.isArray(q.choices) && q.choices.length >= 2 && q.answer >= 0 && q.answer < q.choices.length)
+      .map(q => ({ q: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation || '', topic: q.topic, src: q }));
     const backs = [...new Set((c.cards || []).map(k => k.back))];
-    const fromCards = (c.cards || []).map(k => {
+    // Every card's answer can still be a wrong choice, even a card marked Not needed.
+    const fromCards = (c.cards || []).filter(use).map(k => {
       const distractors = shuffle(backs.filter(b => b !== k.back)).slice(0, 3);
       if (distractors.length < 2) return null;
       const choices = shuffle([k.back, ...distractors]);
-      return { q: k.front, choices, answer: choices.indexOf(k.back), explanation: '', topic: k.topic, fromCard: true };
+      return { q: k.front, choices, answer: choices.indexOf(k.back), explanation: '', topic: k.topic, fromCard: true, src: k };
     }).filter(Boolean);
     return shuffle([...fromQ, ...fromCards]);
   }
@@ -107,13 +115,29 @@ const Games = (() => {
   // Up to about a quarter of the quiz as written questions: Claude's own first, then flash cards whose
   // answer is short enough to type (older sets have no written questions).
   function buildWritten(c, want) {
-    const authored = (c.written || []).filter(q => q && q.question && q.answer)
-      .map(q => ({ kind: 'written', q: q.question, answer: q.answer, accepted: q.accepted || [], explanation: q.explanation || '', topic: q.topic }));
+    const authored = (c.written || []).filter(q => active(q) && q.question && q.answer)
+      .map(q => ({ kind: 'written', q: q.question, answer: q.answer, accepted: q.accepted || [], explanation: q.explanation || '', topic: q.topic, src: q }));
     if (authored.length) return shuffle(authored).slice(0, want);
-    const short = (c.cards || []).filter(k => k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back))
-      .map(k => ({ kind: 'written', q: k.front, answer: k.back, accepted: [], explanation: '', topic: k.topic, fromCard: true }));
+    const short = (c.cards || []).filter(k => active(k) && k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back))
+      .map(k => ({ kind: 'written', q: k.front, answer: k.back, accepted: [], explanation: '', topic: k.topic, fromCard: true, src: k }));
     return shuffle(short).slice(0, want);
   }
+
+  // ---------- Not needed ----------
+  // The button, shown on a flash card or question when the caller passes `drop` = { remove(item), restore(item) }.
+  const dropBtnHTML = () => `<button class="btn ghost small drop-btn" id="drop" type="button" title="Remove this from your quizzes and studying for this set">${I('eyeOff')} Not needed</button>`;
+  // A note at the bottom of the screen with an Undo button, for a few seconds.
+  let undoTimer = null;
+  function undoToast(msg, onUndo) {
+    let el = document.getElementById('undo-toast');
+    if (!el) { el = document.createElement('div'); el.id = 'undo-toast'; el.className = 'toast undo-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.innerHTML = `<span>${esc(msg)}</span><button class="btn small" type="button">${I('repeat')} Undo</button>`;
+    el.hidden = false;
+    const hide = () => { clearTimeout(undoTimer); el.hidden = true; };
+    el.querySelector('button').onclick = () => { hide(); onUndo(); };
+    clearTimeout(undoTimer); undoTimer = setTimeout(hide, 6000);
+  }
+  const hideUndo = () => { const el = document.getElementById('undo-toast'); if (el) el.hidden = true; clearTimeout(undoTimer); };
 
   function endScreen(root, { title, icon, stats, again, extra = '', actions = '', after = '' }) {
     root.innerHTML = `<div class="end">
@@ -130,10 +154,12 @@ const Games = (() => {
   // ---------------- Flash cards ----------------
   // Flip through `cards` ({front, back}); "Again" sends a card to the back of the pile. Calls onFinish
   // with { cards, repeats } once every card is marked "Got it". The roadmap uses it for its study steps.
-  function flashDeck(root, cards, { onFinish, top = '' } = {}) {
-    let queue = shuffle(cards), total = queue.length, done = 0, again = 0, flipped = false;
+  // With `drop` ({ remove(card), restore(card) }) each card gets a "Not needed" button that takes it out of
+  // the deck (and, through `remove`, out of the set's future studying), with an Undo.
+  function flashDeck(root, cards, { onFinish, top = '', drop = null } = {}) {
+    let queue = shuffle(cards), total = queue.length, done = 0, again = 0, flipped = false, finished = false;
     function render() {
-      if (!queue.length) return onFinish && onFinish({ cards: total, repeats: again });
+      if (!queue.length) { finished = true; return onFinish && onFinish({ cards: total, repeats: again }); }
       const card = queue[0];
       root.innerHTML = `${top}
         <div class="game-top"><span>${done}/${total} learned</span><span>${again} repeat${again === 1 ? '' : 's'}</span></div>
@@ -144,13 +170,24 @@ const Games = (() => {
             <div class="fc-face fc-back"><small>ANSWER</small><p>${esc(card.back)}</p></div>
           </div>
         </div>
-        <div class="row"><button class="btn bad" id="again">${I('repeat')} Again</button><button class="btn ok" id="got">${I('check')} Got it</button></div>`;
+        <div class="row"><button class="btn bad" id="again">${I('repeat')} Again</button><button class="btn ok" id="got">${I('check')} Got it</button>${drop ? dropBtnHTML() : ''}</div>`;
       const fc = root.querySelector('#fc');
       const flip = () => { flipped = !flipped; fc.classList.toggle('flipped', flipped); };
       fc.onclick = flip;
       fc.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } };
       root.querySelector('#again').onclick = () => { queue.push(queue.shift()); again++; flipped = false; render(); };
       root.querySelector('#got').onclick = () => { queue.shift(); done++; flipped = false; render(); };
+      const d = root.querySelector('#drop');
+      if (d) d.onclick = () => {
+        queue.shift(); total--; flipped = false;
+        drop.remove(card);
+        undoToast('Removed from your studying.', () => {
+          drop.restore(card);
+          if (finished || !root.isConnected) return; // the deck is over: it is back for next time
+          queue.unshift(card); total++; render();
+        });
+        render();
+      };
     }
     render();
   }
@@ -161,22 +198,42 @@ const Games = (() => {
   // Ask `items` in order: multiple choice ({q, choices, answer, explanation}) or written ({kind: 'written',
   // q, answer, accepted, explanation}). Items may carry a `topic`. Calls onFinish with
   // { score, total, pct, answers: [{ item, correct, picked?, typed? }] } (one entry per question, in order).
-  function quizRun(root, items, { onFinish, top = '' } = {}) {
-    const total = items.length;
-    let idx = 0, score = 0;
+  // With `drop` ({ remove(item), restore(item) }) each question gets a "Not needed" button: the question leaves
+  // this quiz (its answer, if given, no longer counts) and, through `remove`, the set's future studying.
+  function quizRun(root, items, { onFinish, top = '', drop = null } = {}) {
+    items = items.slice();
+    let idx = 0, score = 0, finished = false, answered = false;
     const answers = [];
     function render() {
-      if (idx >= total) return onFinish && onFinish({ score, total, pct: pct(score, total), answers });
+      const total = items.length;
+      answered = false;
+      if (idx >= total) { finished = true; return onFinish && onFinish({ score, total, pct: pct(score, total), answers }); }
       const item = items[idx], isWritten = item.kind === 'written';
       root.innerHTML = `${top}
         <div class="game-top"><span>Question ${idx + 1}/${total}</span><span>${I('check')} ${score}</span></div>
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
         <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item)}
           <div class="feedback" id="fb" hidden></div>
-          <div class="row right"><button class="btn ghost" id="override" hidden>${I('check')} I was right</button><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
+          <div class="row right">${drop ? dropBtnHTML() : ''}<button class="btn ghost" id="override" hidden>${I('check')} I was right</button><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;
+      const d = root.querySelector('#drop');
+      if (d) d.onclick = () => {
+        const entry = answered ? answers.pop() : null;
+        if (entry && entry.correct) score--;
+        items.splice(idx, 1);
+        drop.remove(item);
+        undoToast('Removed from your studying.', () => {
+          drop.restore(item);
+          if (finished || !root.isConnected) return;
+          // Ask it again: now if the question on screen isn't answered yet, otherwise right after it.
+          if (answered) { items.splice(idx + 1, 0, item); const tp = root.querySelector('.game-top span'); if (tp) tp.textContent = `Question ${idx + 1}/${items.length}`; }
+          else { items.splice(idx, 0, item); render(); }
+        });
+        render();
+      };
       const asked = isWritten ? askWritten(root, item) : askChoices(root, item);
       asked.then(({ correct, picked, typed }) => {
+        answered = true;
         const entry = isWritten ? { item, correct, typed } : { item, correct, picked };
         answers.push(entry);
         if (correct) score++;
@@ -189,6 +246,7 @@ const Games = (() => {
           : `<b>Not quite.</b> The answer is <b class="ans">${esc(answerText)}</b>. `) + esc(item.explanation || '');
         const n = root.querySelector('#next');
         n.hidden = false; n.focus();
+        n.innerHTML = `${idx + 1 === items.length ? 'See results' : 'Next'} ${I('arrowRight')}`;
         n.onclick = () => { idx++; render(); };
         // Marking is automatic, so let the student overrule it when they typed a right answer in other words.
         const o = root.querySelector('#override');
@@ -219,6 +277,6 @@ const Games = (() => {
   }
 
   // Shared pieces for game modes kept in their own files (js/notemon.js).
-  const _kit = { buildMC, buildWritten, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct, norm, markWritten };
+  const _kit = { hideUndo, buildMC, buildWritten, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct, norm, markWritten };
   return { flashDeck, quizRun, missedHTML, _kit };
 })();
