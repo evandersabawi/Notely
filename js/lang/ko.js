@@ -723,4 +723,12 @@ I18N.register('ko', {
   "If you miss anything, a short review and a quiz on it. Get every question right to unlock the final check.": "틀린 문제가 있으면 짧은 복습과 그에 대한 퀴즈가 이어집니다. 모든 문제를 맞히면 최종 확인이 열립니다.",
   "Get every question right in one quiz to unlock the final check.": "퀴즈 한 번에서 모든 문제를 맞히면 최종 확인이 열립니다.",
   "The final check unlocks once every topic is mastered and you get every question right in one quiz.": "모든 주제를 마스터하고 퀴즈 한 번에서 모든 문제를 맞히면 최종 확인이 열립니다.",
+  "Remove from this device": "이 기기에서 삭제",
+  "Remove {name} from this device?": "이 기기에서 {name}을(를) 삭제할까요?",
+  "This deletes the account and its stats from this browser. It has no study sets here.": "이 브라우저에서 계정과 통계를 삭제합니다. 여기에는 학습 세트가 없습니다.",
+  "This deletes the account, its stats and its 1 study set from this browser:": "이 브라우저에서 계정, 통계, 학습 세트 1개를 삭제합니다:",
+  "This deletes the account, its stats and its {n} study sets from this browser:": "이 브라우저에서 계정, 통계, 학습 세트 {n}개를 삭제합니다:",
+  "and {n} more": "외 {n}개",
+  "No password needed. This cannot be undone, so only do it if nobody needs this account.": "비밀번호가 필요 없습니다. 되돌릴 수 없으니 아무도 이 계정이 필요 없을 때만 하세요.",
+  "{name} was removed from this device.": "{name}이(가) 이 기기에서 삭제되었습니다.",
 });

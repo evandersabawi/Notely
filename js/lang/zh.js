@@ -723,4 +723,12 @@ I18N.register('zh', {
   "If you miss anything, a short review and a quiz on it. Get every question right to unlock the final check.": "如果有答错的，会有一次简短复习和相应测验。答对所有题目即可解锁最终检测。",
   "Get every question right in one quiz to unlock the final check.": "在一次测验中答对所有题目即可解锁最终检测。",
   "The final check unlocks once every topic is mastered and you get every question right in one quiz.": "当每个主题都已掌握，并且你在一次测验中答对所有题目时，最终检测就会解锁。",
+  "Remove from this device": "从此设备移除",
+  "Remove {name} from this device?": "要从此设备移除 {name} 吗？",
+  "This deletes the account and its stats from this browser. It has no study sets here.": "这会从此浏览器删除该账户及其统计数据。它在这里没有学习集。",
+  "This deletes the account, its stats and its 1 study set from this browser:": "这会从此浏览器删除该账户、其统计数据和它的 1 个学习集：",
+  "This deletes the account, its stats and its {n} study sets from this browser:": "这会从此浏览器删除该账户、其统计数据和它的 {n} 个学习集：",
+  "and {n} more": "以及另外 {n} 个",
+  "No password needed. This cannot be undone, so only do it if nobody needs this account.": "无需密码。此操作无法撤销，请仅在没人需要此账户时进行。",
+  "{name} was removed from this device.": "已从此设备移除 {name}。",
 });

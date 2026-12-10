@@ -723,4 +723,12 @@ I18N.register('fr', {
   "If you miss anything, a short review and a quiz on it. Get every question right to unlock the final check.": "Si vous faites une erreur, une courte révision et un quiz dessus. Répondez juste à toutes les questions pour débloquer le contrôle final.",
   "Get every question right in one quiz to unlock the final check.": "Répondez juste à toutes les questions d’un quiz pour débloquer le contrôle final.",
   "The final check unlocks once every topic is mastered and you get every question right in one quiz.": "Le contrôle final se débloque quand tous les thèmes sont maîtrisés et que vous répondez juste à toutes les questions d’un quiz.",
+  "Remove from this device": "Retirer de cet appareil",
+  "Remove {name} from this device?": "Retirer {name} de cet appareil ?",
+  "This deletes the account and its stats from this browser. It has no study sets here.": "Cela supprime le compte et ses statistiques de ce navigateur. Il n'a aucun set d'étude ici.",
+  "This deletes the account, its stats and its 1 study set from this browser:": "Cela supprime le compte, ses statistiques et son set d'étude de ce navigateur :",
+  "This deletes the account, its stats and its {n} study sets from this browser:": "Cela supprime le compte, ses statistiques et ses {n} sets d'étude de ce navigateur :",
+  "and {n} more": "et {n} de plus",
+  "No password needed. This cannot be undone, so only do it if nobody needs this account.": "Aucun mot de passe requis. Action irréversible : ne le faites que si personne n'a besoin de ce compte.",
+  "{name} was removed from this device.": "{name} a été retiré de cet appareil.",
 });
