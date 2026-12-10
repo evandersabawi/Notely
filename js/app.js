@@ -273,6 +273,38 @@
     Store.users.setCurrent(u.id, stay); loginTarget = null;
     toast(msg || `Welcome back, ${u.name}.`); location.hash = '#home'; route();
   }
+  // ---------- removing a device-only account without its password ----------
+  // For a forgotten password: the account and its sets live only in this browser, so whoever uses the browser can
+  // already reach (or clear) them, and the password protects nothing extra here. Cloud accounts never get this option.
+  const accountRow = (u, button) => u.cloud ? button
+    : `<div class="account-row">${button}<button type="button" class="icon-btn account-rm" data-rm="${u.id}" title="Remove from this device" aria-label="Remove from this device">${I('trash')}</button></div>`;
+  function wireRemove(root, redraw) {
+    root.querySelectorAll('[data-rm]').forEach(b => b.onclick = async e => {
+      e.preventDefault(); e.stopPropagation();
+      if (await removeDeviceAccount(users().find(u => u.id === b.dataset.rm))) redraw();
+    });
+  }
+  async function removeDeviceAccount(u) {
+    if (!u || u.cloud) return false;
+    const sets = (await Store.all()).filter(c => c.owner === u.id);
+    const n = sets.length;
+    const what = n === 0 ? 'This deletes the account and its stats from this browser. It has no study sets here.'
+      : n === 1 ? 'This deletes the account, its stats and its 1 study set from this browser:'
+      : `This deletes the account, its stats and its ${n} study sets from this browser:`;
+    const shown = sets.slice(0, 6);
+    const ok = await modal({ title: `Remove ${u.name} from this device?`, okText: 'Remove',
+      body: `<p>${what}</p>${n ? `<ul class="rm-sets">${shown.map(c => `<li data-no-i18n>${esc(c.name)}</li>`).join('')}${n > shown.length ? `<li>and ${n - shown.length} more</li>` : ''}</ul>` : ''}
+        <p class="hint">No password needed. This cannot be undone, so only do it if nobody needs this account.</p>`,
+      onOpen(m) { const b = m.querySelector('#m-ok'); b.className = 'btn bad'; b.innerHTML = `${I('trash')} Remove`; } });
+    if (!ok) return false;
+    for (const c of sets) { markDeleted(c.id, true); await Store.del(c.id); }
+    Store.users.save(users().filter(x => x.id !== u.id));
+    if (Store.users.currentId() === u.id) Store.users.setCurrent(null);
+    if (loginTarget === u.id) loginTarget = null;
+    delete attempts[u.id];
+    toast(`${u.name} was removed from this device.`);
+    return true;
+  }
   const authShell = inner => `<section class="auth"><div class="auth-card">${inner}</div></section>`;
 
   // ---------- auth screens ----------
@@ -289,9 +321,10 @@
       <div class="auth-logo"><img class="logo-img" src="img/logo.png" alt="" width="56" height="56"></div>
       <h1>Welcome back</h1>
       <p class="hint">Choose your account to log in.</p>
-      <div class="account-list">${list.map(u => `<button class="account" data-id="${u.id}">${avatarHTML(u, 'md')}<span><b>${esc(u.name)}</b><small>Level ${level(u.stats.xp)} · ${u.stats.xp} XP${u.lastLogin ? ' · last login ' + relTime(u.lastLogin) : ''}</small></span>${I('chevronRight', 'chev')}</button>`).join('')}</div>
+      <div class="account-list">${list.map(u => accountRow(u, `<button class="account" data-id="${u.id}">${avatarHTML(u, 'md')}<span><b>${esc(u.name)}</b><small>Level ${level(u.stats.xp)} · ${u.stats.xp} XP${u.lastLogin ? ' · last login ' + relTime(u.lastLogin) : ''}</small></span>${I('chevronRight', 'chev')}</button>`)).join('')}</div>
       <p class="hint">New here? <a href="#signup">Create an account</a></p>`);
     app.querySelectorAll('.account').forEach(b => b.onclick = () => { loginTarget = b.dataset.id; renderAuth('login'); });
+    wireRemove(app, () => renderAuth('login'));
   }
 
   function renderPassword(u) {
@@ -434,9 +467,10 @@
       </form>
       <p class="hint"><a href="#" id="forgot">Forgot password?</a> · New here? <a href="#signup">Create an account</a></p>
       ${localPending().length ? `<div class="migrate-box"><b>Accounts on this device from before cloud accounts existed</b><p class="hint">They only exist in this browser. Move one to the cloud to keep its name, stats and sets and use it anywhere.</p>
-        <div class="account-list">${localPending().map(u => `<button class="account" data-mig="${u.id}">${avatarHTML(u, 'md')}<span><b>${esc(u.name)}</b><small>Level ${level(u.stats.xp)} · ${u.stats.xp} XP · device only</small></span>${I('chevronRight', 'chev')}</button>`).join('')}</div></div>` : ''}`);
+        <div class="account-list">${localPending().map(u => accountRow(u, `<button class="account" data-mig="${u.id}">${avatarHTML(u, 'md')}<span><b>${esc(u.name)}</b><small>Level ${level(u.stats.xp)} · ${u.stats.xp} XP · device only</small></span>${I('chevronRight', 'chev')}</button>`)).join('')}</div></div>` : ''}`);
     wireEyes(app); app.querySelector('#login').focus();
     app.querySelectorAll('[data-mig]').forEach(b => b.onclick = () => renderMigrateLocal(users().find(u => u.id === b.dataset.mig)));
+    wireRemove(app, () => { const typed = app.querySelector('#login').value; renderCloudLogin(); app.querySelector('#login').value = typed; });
     app.querySelector('#f').onsubmit = async e => {
       e.preventDefault();
       const login = app.querySelector('#login').value.trim(), pw = app.querySelector('#pw').value;

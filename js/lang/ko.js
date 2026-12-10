@@ -716,4 +716,12 @@ I18N.register('ko', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "답은 맞지만 이 계정의 비밀번호가 다른 방법으로 바뀌었어요. 대신 비밀번호를 사용하세요.",
   "Wrong password for that account.": "그 계정의 비밀번호가 틀렸어요.",
   "That is the account you are using now.": "지금 사용 중인 계정이에요.",
+  "Remove from this device": "이 기기에서 삭제",
+  "Remove {name} from this device?": "이 기기에서 {name}을(를) 삭제할까요?",
+  "This deletes the account and its stats from this browser. It has no study sets here.": "이 브라우저에서 계정과 통계를 삭제합니다. 여기에는 학습 세트가 없습니다.",
+  "This deletes the account, its stats and its 1 study set from this browser:": "이 브라우저에서 계정, 통계, 학습 세트 1개를 삭제합니다:",
+  "This deletes the account, its stats and its {n} study sets from this browser:": "이 브라우저에서 계정, 통계, 학습 세트 {n}개를 삭제합니다:",
+  "and {n} more": "외 {n}개",
+  "No password needed. This cannot be undone, so only do it if nobody needs this account.": "비밀번호가 필요 없습니다. 되돌릴 수 없으니 아무도 이 계정이 필요 없을 때만 하세요.",
+  "{name} was removed from this device.": "{name}이(가) 이 기기에서 삭제되었습니다.",
 });

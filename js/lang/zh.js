@@ -716,4 +716,12 @@ I18N.register('zh', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "答案正确，但该账户的密码已通过其他方式更改。请改用它的密码。",
   "Wrong password for that account.": "该账户的密码错误。",
   "That is the account you are using now.": "这是你当前正在使用的账户。",
+  "Remove from this device": "从此设备移除",
+  "Remove {name} from this device?": "要从此设备移除 {name} 吗？",
+  "This deletes the account and its stats from this browser. It has no study sets here.": "这会从此浏览器删除该账户及其统计数据。它在这里没有学习集。",
+  "This deletes the account, its stats and its 1 study set from this browser:": "这会从此浏览器删除该账户、其统计数据和它的 1 个学习集：",
+  "This deletes the account, its stats and its {n} study sets from this browser:": "这会从此浏览器删除该账户、其统计数据和它的 {n} 个学习集：",
+  "and {n} more": "以及另外 {n} 个",
+  "No password needed. This cannot be undone, so only do it if nobody needs this account.": "无需密码。此操作无法撤销，请仅在没人需要此账户时进行。",
+  "{name} was removed from this device.": "已从此设备移除 {name}。",
 });

@@ -716,4 +716,12 @@ I18N.register('ja', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "答えは正しいですが、このアカウントのパスワードは別の方法で変更されています。パスワードを使ってください。",
   "Wrong password for that account.": "そのアカウントのパスワードが違います。",
   "That is the account you are using now.": "それは今使っているアカウントです。",
+  "Remove from this device": "このデバイスから削除",
+  "Remove {name} from this device?": "{name} をこのデバイスから削除しますか？",
+  "This deletes the account and its stats from this browser. It has no study sets here.": "このブラウザからアカウントと統計を削除します。ここには学習セットがありません。",
+  "This deletes the account, its stats and its 1 study set from this browser:": "このブラウザからアカウント、統計、学習セット1件を削除します：",
+  "This deletes the account, its stats and its {n} study sets from this browser:": "このブラウザからアカウント、統計、学習セット{n}件を削除します：",
+  "and {n} more": "ほか{n}件",
+  "No password needed. This cannot be undone, so only do it if nobody needs this account.": "パスワードは不要です。元に戻せないので、このアカウントを誰も使わない場合だけ実行してください。",
+  "{name} was removed from this device.": "{name} をこのデバイスから削除しました。",
 });

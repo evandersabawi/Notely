@@ -716,4 +716,12 @@ I18N.register('de', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "Die Antwort stimmt, aber das Passwort dieses Kontos wurde auf anderem Weg geändert. Verwende stattdessen sein Passwort.",
   "Wrong password for that account.": "Falsches Passwort für dieses Konto.",
   "That is the account you are using now.": "Das ist das Konto, das du gerade verwendest.",
+  "Remove from this device": "Von diesem Gerät entfernen",
+  "Remove {name} from this device?": "{name} von diesem Gerät entfernen?",
+  "This deletes the account and its stats from this browser. It has no study sets here.": "Dadurch werden das Konto und seine Statistiken aus diesem Browser gelöscht. Es hat hier keine Lernsets.",
+  "This deletes the account, its stats and its 1 study set from this browser:": "Dadurch werden das Konto, seine Statistiken und sein Lernset aus diesem Browser gelöscht:",
+  "This deletes the account, its stats and its {n} study sets from this browser:": "Dadurch werden das Konto, seine Statistiken und seine {n} Lernsets aus diesem Browser gelöscht:",
+  "and {n} more": "und {n} weitere",
+  "No password needed. This cannot be undone, so only do it if nobody needs this account.": "Kein Passwort nötig. Das lässt sich nicht rückgängig machen, also nur tun, wenn niemand dieses Konto braucht.",
+  "{name} was removed from this device.": "{name} wurde von diesem Gerät entfernt.",
 });
