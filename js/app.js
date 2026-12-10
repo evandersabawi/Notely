@@ -969,14 +969,14 @@
     const s = u.stats, xp = s.xp, lv = level(xp), lo = xpForLevel(lv), hi = xpForLevel(lv + 1);
     const avg = s.quizzes ? Math.round(s.quizPctTotal / s.quizzes) : null;
     const st = streak(u);
+    // Home shows only the few sets used most recently (studied, edited or created); the rest live in Your creations.
+    const recent = list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, 3);
     const stats = [
-      ['library', list.length, 'sets created'],
       ['quiz', s.quizzes, 'quizzes taken'],
       ['target', avg == null ? '–' : avg + '%', 'avg quiz score'],
       ['cards', s.cardsStudied, 'cards studied'],
       ['award', s.topicsMastered || 0, 'topics mastered'],
       ['swords', s.monstersCaught, 'monsters caught'],
-      ['lecture', s.lectures || 0, 'lectures heard'],
       ['flame', st, 'day streak'],
     ];
     app.innerHTML = `<section class="home">
@@ -995,7 +995,7 @@
       <dl class="stat-list">${stats.map(([i, v, l]) => `<div><dt>${I(i, i === 'flame' && v > 0 ? 'gold' : '')} ${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 
       <div class="section-head"><h2>Recent notes</h2>${list.length ? `<a href="#creations">See all ${I('arrowRight')}</a>` : ''}</div>
-      ${list.length ? `<div class="grid">${list.slice(0, 4).map(tileHTML).join('')}</div>`
+      ${list.length ? `<div class="grid recent-grid">${recent.map(tileHTML).join('')}</div>`
         : `<div class="empty small"><p>No notes yet. Snap photos of your notes and Claude will turn them into a game.</p><div class="row center"><a class="btn primary" href="#create">${I('plus')} Create your first set</a><button class="btn ghost" id="sample">Load a sample</button></div></div>`}
     </section>`;
     app.querySelector('#avatarBtn').onclick = () => chooseAvatar(u);
