@@ -2,7 +2,7 @@
   "name": "Notely",
   "short_name": "Notely",
   "description": "Turn photos of your notes into flash cards, study games, quizzes and spoken lectures.",
-  "start_url": "./",
+  "start_url": "./#home",
   "scope": "./",
   "display": "standalone",
   "background_color": "#121417",

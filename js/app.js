@@ -138,6 +138,7 @@
     const u = currentUser();
     const top = document.getElementById('topRight');
     document.body.classList.toggle('logged-out', !u);
+    document.querySelector('.topbar .brand').setAttribute('href', u ? '#home' : '#welcome');
     if (!u) {
       top.innerHTML = `<a class="btn ghost" href="#login" id="top-login">Log in</a><a class="btn primary" href="#signup">Sign up</a>`;
       top.querySelector('#top-login').onclick = () => { loginTarget = null; };
@@ -185,6 +186,12 @@
     openDrawer(false);
     renderChrome();
     const u = currentUser();
+    // The landing page: the site's root for signed-out visitors, and #welcome for anyone.
+    if (path === 'welcome' || (!u && !path)) {
+      setNav('');
+      cleanup = Landing.render(app, { user: u });
+      return;
+    }
     if (!u) {
       setNav('');
       return renderAuth(path === 'signup' ? 'signup' : 'login');
