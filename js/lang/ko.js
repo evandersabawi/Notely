@@ -716,4 +716,11 @@ I18N.register('ko', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "답은 맞지만 이 계정의 비밀번호가 다른 방법으로 바뀌었어요. 대신 비밀번호를 사용하세요.",
   "Wrong password for that account.": "그 계정의 비밀번호가 틀렸어요.",
   "That is the account you are using now.": "지금 사용 중인 계정이에요.",
+  // Final check waits for a quiz with no mistakes
+  "Review what you missed": "틀린 부분 복습하기",
+  "Every topic is at 80% or more. Get every question right in one quiz to unlock the final check. First, a short lesson on what you missed, then the cards.": "모든 주제가 80% 이상입니다. 퀴즈 한 번에서 모든 문제를 맞히면 최종 확인이 열립니다. 먼저 틀린 내용에 대한 짧은 수업을 보고, 그다음 카드를 학습합니다.",
+  "New questions on what you just reviewed. Get every question right to unlock the final check.": "방금 복습한 내용에 대한 새 문제입니다. 모두 맞히면 최종 확인이 열립니다.",
+  "If you miss anything, a short review and a quiz on it. Get every question right to unlock the final check.": "틀린 문제가 있으면 짧은 복습과 그에 대한 퀴즈가 이어집니다. 모든 문제를 맞히면 최종 확인이 열립니다.",
+  "Get every question right in one quiz to unlock the final check.": "퀴즈 한 번에서 모든 문제를 맞히면 최종 확인이 열립니다.",
+  "The final check unlocks once every topic is mastered and you get every question right in one quiz.": "모든 주제를 마스터하고 퀴즈 한 번에서 모든 문제를 맞히면 최종 확인이 열립니다.",
 });

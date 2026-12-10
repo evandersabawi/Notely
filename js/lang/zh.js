@@ -716,4 +716,11 @@ I18N.register('zh', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "答案正确，但该账户的密码已通过其他方式更改。请改用它的密码。",
   "Wrong password for that account.": "该账户的密码错误。",
   "That is the account you are using now.": "这是你当前正在使用的账户。",
+  // Final check waits for a quiz with no mistakes
+  "Review what you missed": "复习你答错的内容",
+  "Every topic is at 80% or more. Get every question right in one quiz to unlock the final check. First, a short lesson on what you missed, then the cards.": "每个主题都达到了 80% 以上。在一次测验中答对所有题目即可解锁最终检测。先是一节关于你答错内容的简短课程，然后是卡片。",
+  "New questions on what you just reviewed. Get every question right to unlock the final check.": "关于你刚复习内容的新题目。全部答对即可解锁最终检测。",
+  "If you miss anything, a short review and a quiz on it. Get every question right to unlock the final check.": "如果有答错的，会有一次简短复习和相应测验。答对所有题目即可解锁最终检测。",
+  "Get every question right in one quiz to unlock the final check.": "在一次测验中答对所有题目即可解锁最终检测。",
+  "The final check unlocks once every topic is mastered and you get every question right in one quiz.": "当每个主题都已掌握，并且你在一次测验中答对所有题目时，最终检测就会解锁。",
 });

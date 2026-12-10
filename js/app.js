@@ -1083,7 +1083,7 @@
   function kickerHTML(c) {
     const r = Roadmap.summary(c);
     if (r && r.complete) return `<span class="tile-kicker done">${I('award', 'gold')} All ${r.total} topics mastered</span>`;
-    if (r && r.allMastered) return `<span class="tile-kicker next">${I('shield')} All ${r.total} topics mastered · final check next</span>`;
+    if (r && r.status === 'check') return `<span class="tile-kicker next">${I('shield')} All ${r.total} topics mastered · final check next</span>`;
     if (r && r.started) return `<span class="tile-kicker">${I('route')} ${r.mastered} of ${r.total} topics mastered</span>`;
     return `<span class="tile-kicker">${I('route')} Roadmap not started</span>`;
   }

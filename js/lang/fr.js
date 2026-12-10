@@ -716,4 +716,11 @@ I18N.register('fr', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "La réponse est juste, mais le mot de passe de ce compte a été changé autrement. Utilisez plutôt son mot de passe.",
   "Wrong password for that account.": "Mot de passe incorrect pour ce compte.",
   "That is the account you are using now.": "C'est le compte que vous utilisez en ce moment.",
+  // Final check waits for a quiz with no mistakes
+  "Review what you missed": "Réviser vos erreurs",
+  "Every topic is at 80% or more. Get every question right in one quiz to unlock the final check. First, a short lesson on what you missed, then the cards.": "Tous les thèmes sont à 80 % ou plus. Répondez juste à toutes les questions d’un quiz pour débloquer le contrôle final. D’abord, une courte leçon sur vos erreurs, puis les cartes.",
+  "New questions on what you just reviewed. Get every question right to unlock the final check.": "De nouvelles questions sur ce que vous venez de réviser. Répondez juste à toutes pour débloquer le contrôle final.",
+  "If you miss anything, a short review and a quiz on it. Get every question right to unlock the final check.": "Si vous faites une erreur, une courte révision et un quiz dessus. Répondez juste à toutes les questions pour débloquer le contrôle final.",
+  "Get every question right in one quiz to unlock the final check.": "Répondez juste à toutes les questions d’un quiz pour débloquer le contrôle final.",
+  "The final check unlocks once every topic is mastered and you get every question right in one quiz.": "Le contrôle final se débloque quand tous les thèmes sont maîtrisés et que vous répondez juste à toutes les questions d’un quiz.",
 });

@@ -716,4 +716,11 @@ I18N.register('ja', {
   "The answer is right, but that account's password was changed another way. Use its password instead.": "答えは正しいですが、このアカウントのパスワードは別の方法で変更されています。パスワードを使ってください。",
   "Wrong password for that account.": "そのアカウントのパスワードが違います。",
   "That is the account you are using now.": "それは今使っているアカウントです。",
+  // Final check waits for a quiz with no mistakes
+  "Review what you missed": "間違えたところを復習",
+  "Every topic is at 80% or more. Get every question right in one quiz to unlock the final check. First, a short lesson on what you missed, then the cards.": "すべてのトピックが80%以上です。1回のクイズで全問正解すると最終チェックが解放されます。まず間違えた内容の短いレッスン、そのあとカードです。",
+  "New questions on what you just reviewed. Get every question right to unlock the final check.": "今復習した内容の新しい問題です。全問正解で最終チェックが解放されます。",
+  "If you miss anything, a short review and a quiz on it. Get every question right to unlock the final check.": "間違えた問題があれば、短い復習とそのクイズがあります。全問正解で最終チェックが解放されます。",
+  "Get every question right in one quiz to unlock the final check.": "1回のクイズで全問正解すると最終チェックが解放されます。",
+  "The final check unlocks once every topic is mastered and you get every question right in one quiz.": "すべてのトピックを習得し、1回のクイズで全問正解すると最終チェックが解放されます。",
 });
