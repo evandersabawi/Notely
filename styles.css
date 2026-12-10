@@ -361,6 +361,12 @@ select.input { cursor: pointer; }
 .account b { font-weight: 600; }
 .account small { display: block; }
 .account .chev { margin-left: auto; width: 16px; height: 16px; }
+.account-row { display: flex; align-items: center; gap: var(--s1); }
+.account-row .account { flex: 1; min-width: 0; }
+.account-rm { flex: none; width: 40px; height: 40px; }
+.account-rm:hover, .account-rm:focus-visible { color: var(--bad); background: var(--surface); }
+.rm-sets { margin: var(--s2) 0 var(--s3); padding-inline-start: var(--s5); color: var(--muted); max-height: 180px; overflow: auto; }
+.rm-sets li { overflow-wrap: anywhere; }
 .pw-wrap { position: relative; }
 .pw-wrap .input { padding-right: 44px; }
 .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 6px; color: var(--muted); display: inline-flex; border-radius: var(--r-sm); }
