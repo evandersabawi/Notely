@@ -252,6 +252,27 @@ select.input { cursor: pointer; }
 .opt-icon { display: inline-flex; }
 .opt-icon .ico { width: 22px; height: 22px; color: var(--muted); }
 .opt.active .opt-icon .ico { color: var(--accent); }
+/* Settings → Send sets to another account (one dialog, four steps) */
+.send-card h3 { margin-bottom: var(--s2); }
+.send-card > .hint { margin-bottom: var(--s3); }
+.send-card .row.right { margin-top: var(--s4); }
+.send-step { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; margin-bottom: var(--s1); }
+.proof-switch { margin-bottom: var(--s3); }
+.send-results { margin: var(--s2) 0 0; max-height: 280px; overflow: auto; }
+.send-note { padding: var(--s2) 0; display: flex; align-items: center; gap: var(--s2); }
+.send-avatar { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); flex: 0 0 auto; }
+.send-avatar .ico { width: 20px; height: 20px; }
+.account.send-chip { margin-bottom: var(--s3); padding: var(--s2) var(--s3); cursor: default; background: var(--raised); border-color: transparent; }
+.account.send-chip:hover { border-color: transparent; }
+.send-chip small { color: var(--muted); font-size: var(--fs-sm); }
+.send-how { margin-bottom: var(--s4); }
+.send-sets-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--s2); }
+.send-sets-head b { font-weight: 600; font-size: var(--fs-sm); }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; }
+.link-btn:hover { text-decoration: underline; }
+.send-sets { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); padding: var(--s1) var(--s3); }
+.send-sets .check { margin: 0; padding: var(--s2) 0; }
+.send-sets .check + .check { border-top: 1px solid var(--line); }
 .cardlist { max-height: 60vh; overflow: auto; }
 .cardlist .summary { color: var(--muted); font-size: var(--fs-sm); }
 .cardrow { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }

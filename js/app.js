@@ -445,7 +445,7 @@
       const btn = app.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Logging in…';
       try {
         const p = await Cloud.signIn({ login, password: pw, stay: app.querySelector('#stay').checked });
-        toast('Syncing your sets…', 3000); await syncDown(p); await adoptLocalSets(p);
+        toast('Syncing your sets…', 3000); await syncDown(p);
         toast(p.recoveryQ ? `Welcome back, ${p.name}.` : `Welcome back, ${p.name}. Set a security question in Settings so you can reset your password.`, p.recoveryQ ? 2600 : 7000);
         location.hash = '#home'; route();
       } catch (err) { btn.disabled = false; btn.innerHTML = `${I('lock')} Log in`; showErr(app, err.message); }
@@ -484,7 +484,6 @@
       try {
         const fresh = (n, a) => { const x = newUser(n, a); if (picked) markStep(x, 'avatar'); return x; };
         const p = await Cloud.signUp({ username: name, email: '', password: app.querySelector('#new').value, avatar, securityQ: app.querySelector('#q').value, securityA: ans, stay: app.querySelector('#stay').checked, newUser: fresh });
-        await adoptLocalSets(p);
         toast(`Welcome to Notely, ${p.name}.`); location.hash = '#home'; route();
       } catch (err) { btn.disabled = false; btn.innerHTML = 'Create account'; showErr(app, err.message); }
     };
@@ -566,7 +565,6 @@
         await Cloud.saveProfile(p, true);
         for (const c of await Store.all()) if (c.owner === lu.id) { c.owner = p.id; c.updatedAt = Date.now(); await Store.put(c); try { await Cloud.pushNow(c); } catch (err) { toast('Could not upload ' + c.name + ': ' + err.message); } }
         lu.migratedTo = p.id; saveUser(lu);
-        await adoptLocalSets(p);
         toast(`${p.name} is now a cloud account. Log in anywhere with it.`, 5000); location.hash = '#home'; route();
       } catch (err) { btn.disabled = false; btn.innerHTML = 'Move to cloud'; showErr(app, err.message); }
     };
@@ -604,17 +602,6 @@
       },
     });
   }
-  // Sets made on this device under a device-only account (or before accounts existed) can move into the cloud account.
-  async function adoptLocalSets(p) {
-    const all = await Store.all();
-    const orphans = all.filter(c => c.owner !== p.id && !users().some(x => x.id === c.owner && x.cloud));
-    if (!orphans.length) return;
-    const v = await modal({ title: `Move ${orphans.length} set${orphans.length === 1 ? '' : 's'} into your account?`, okText: 'Move them', body: `<p>This device has study sets that are not in your cloud account yet (${esc(orphans.slice(0, 4).map(c => c.name).join(', '))}${orphans.length > 4 ? '…' : ''}). Move them so they follow you to other devices?</p>` });
-    if (!v) return;
-    for (const c of orphans) { c.owner = p.id; c.updatedAt = Date.now(); await Store.put(c); try { await Cloud.pushNow(c); } catch (e) { toast('Could not upload ' + c.name + ': ' + e.message); } }
-    toast(`Moved ${orphans.length} set${orphans.length === 1 ? '' : 's'} into your account.`);
-  }
-
   // Local mode on a device that has no accounts: explain, offer import, or create.
   function renderLocalEmpty() {
     app.innerHTML = authShell(`
@@ -687,6 +674,179 @@
         m.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') ok.click(); });
       },
     });
+  }
+
+  // ---------- send sets to another account (Settings → Your data) ----------
+  // One dialog, four steps: confirm it's you, find the other account, unlock it with its password or security
+  // answer, then pick sets and Duplicate (the other account gets copies) or Transfer (they move over).
+  // Cloud accounts write into the other account through a separate, in-memory sign-in (Cloud.openOther), so
+  // this session stays logged in to its own account. Device-only accounts just change the set's owner.
+  async function sendSetsFlow(u) {
+    const sets = mine(await Store.all(), u);
+    if (!sets.length) return toast('You have no sets to send yet.');
+    const cloud = !!u.cloud;
+    const m = document.getElementById('modal');
+    let target = null, other = null, busy = false;
+    const finish = () => { m.hidden = true; m.innerHTML = ''; m.onclick = null; if (other) { other.close(); other = null; } };
+    m.onclick = e => { if (e.target === m && !busy) finish(); };
+    m.hidden = false;
+
+    // Shared pieces: the dialog frame, and a Password / Security answer switch with its input.
+    const frame = (n, title, body, okText, back) => {
+      m.innerHTML = `<div class="modal-card send-card">
+        <p class="send-step">Step ${n} of 4</p>
+        <h3>${esc(title)}</h3>
+        ${body}
+        <div class="error" hidden></div>
+        <div class="row right">${back ? `<button class="btn ghost" id="m-back">${I('arrowLeft')} Back</button>` : ''}<button class="btn ghost" id="m-cancel">Cancel</button>${okText ? `<button class="btn primary" id="m-ok">${okText}</button>` : ''}</div>
+      </div>`;
+      m.querySelector('#m-cancel').onclick = finish;
+      if (back) m.querySelector('#m-back').onclick = back;
+      const ok = m.querySelector('#m-ok');
+      if (ok) m.querySelectorAll('input.input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } }));
+      return ok;
+    };
+    const proofHTML = question => `${question ? `<div class="mode-switch proof-switch" role="group" aria-label="How to confirm">
+        <button type="button" data-proof="pw" aria-pressed="true">${I('lock')} Password</button><button type="button" data-proof="ans" aria-pressed="false">${I('shield')} Security answer</button></div>` : ''}
+      <div data-proof-pane="pw">${pwField('proof-pw', 'Password')}</div>
+      ${question ? `<div data-proof-pane="ans" hidden><label class="field"><span>${esc(question)}</span><input class="input" id="proof-ans" autocomplete="off" maxlength="60"></label></div>` : ''}`;
+    // Wires the switch; returns a getter for { password } or { answer } (null when the box is empty).
+    const wireProof = () => {
+      wireEyes(m);
+      let mode = 'pw';
+      const show = v => { mode = v; m.querySelectorAll('[data-proof]').forEach(b => b.setAttribute('aria-pressed', b.dataset.proof === v)); m.querySelectorAll('[data-proof-pane]').forEach(p => p.hidden = p.dataset.proofPane !== v); m.querySelector(v === 'pw' ? '#proof-pw' : '#proof-ans').focus(); };
+      m.querySelectorAll('[data-proof]').forEach(b => b.onclick = () => show(b.dataset.proof));
+      m.querySelector('#proof-pw').focus();
+      return () => {
+        if (mode === 'pw') { const v = m.querySelector('#proof-pw').value; return v ? { password: v } : null; }
+        const v = m.querySelector('#proof-ans').value.trim(); return v ? { answer: v } : null;
+      };
+    };
+    const working = (ok, label) => { busy = true; ok.disabled = true; ok.dataset.label = ok.innerHTML; ok.innerHTML = `<span class="spinner"></span> ${label}`; };
+    const idle = ok => { busy = false; if (!ok.isConnected) return; ok.disabled = false; ok.innerHTML = ok.dataset.label; };
+    // Device-only accounts: check a password or answer against the stored hashes, with the usual lockout.
+    const localCheck = async (acc, proof) => {
+      const secs = locked(acc); if (secs) return `Too many attempts. Try again in ${secs}s.`;
+      const good = proof.password != null ? await Auth.verify(acc, proof.password) : await Auth.checkRecovery(acc, proof.answer);
+      if (good) { delete attempts[acc.id]; return null; }
+      const msg = failAttempt(acc); return proof.password != null ? msg : msg.replace('Wrong password', 'Wrong answer');
+    };
+
+    // Step 1: confirm it's you.
+    function stepMe() {
+      if (!cloud && !u.passHash) return stepFind(); // very old device-only account without a password
+      const ok = frame(1, 'Confirm it\'s you', `<p class="hint">Enter your password or answer your security question.</p>${proofHTML(u.recoveryQ)}`, 'Continue');
+      const get = wireProof();
+      ok.onclick = async () => {
+        const proof = get(); if (!proof) return showErr(m, 'Fill in the box to continue.');
+        working(ok, 'Checking…');
+        try {
+          if (cloud) await Cloud.verifySelf(proof);
+          else { const bad = await localCheck(u, proof); if (bad) { idle(ok); return showErr(m, bad); } }
+          busy = false; stepFind();
+        } catch (err) { idle(ok); showErr(m, proof.password != null && /invalid-credential|wrong-password/.test(err.code || '') ? 'Wrong password.' : err.message); }
+      };
+    }
+
+    // Step 2: find the other account by username.
+    function stepFind() {
+      if (other) { other.close(); other = null; }
+      target = null;
+      const locals = cloud ? [] : users().filter(x => x.id !== u.id && !x.cloud && !x.migratedTo);
+      frame(2, 'Choose the account', `<p class="hint">Search for the account that should get your sets.</p>
+        <label class="field"><span class="sr-only">Username</span><input class="input" id="find" placeholder="Search by username" autocomplete="off" spellcheck="false" maxlength="40"></label>
+        <div class="account-list send-results" id="results" aria-live="polite"></div>`, '');
+      const input = m.querySelector('#find'), box = m.querySelector('#results');
+      const draw = (list, note) => {
+        box.innerHTML = list.length ? list.map((a, i) => `<button type="button" class="account" data-i="${i}">${a.avatar ? avatarHTML(a, 'md') : `<span class="send-avatar">${I('user')}</span>`}<span><b>${esc(a.name)}</b>${a.stats ? `<small>Level ${level(a.stats.xp)} · ${a.stats.xp} XP</small>` : ''}</span>${I('chevronRight', 'chev')}</button>`).join('')
+          : `<p class="hint send-note">${note}</p>`;
+        box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { target = list[+b.dataset.i]; stepUnlock(); });
+      };
+      let timer = null, seq = 0;
+      const search = async () => {
+        const q = input.value.trim().toLowerCase();
+        if (!cloud) { const list = locals.filter(x => x.name.toLowerCase().includes(q)); return draw(list, locals.length ? 'No accounts found.' : 'There are no other accounts on this device.'); }
+        if (q.length < 2) return draw([], 'Type at least 2 letters.');
+        const mySeq = ++seq; box.innerHTML = '<p class="hint send-note"><span class="spinner"></span> Searching…</p>';
+        try { const list = await Cloud.searchUsers(q); if (mySeq === seq) draw(list, 'No accounts found.'); }
+        catch (err) { if (mySeq === seq) draw([], esc(err.message)); }
+      };
+      input.oninput = () => { clearTimeout(timer); timer = setTimeout(search, cloud ? 300 : 0); };
+      input.focus(); search();
+    }
+
+    // Step 3: unlock the other account with its password or security answer.
+    async function stepUnlock() {
+      const question = cloud ? await Cloud.questionFor(target.name) : target.recoveryQ;
+      if (!cloud && !target.passHash) {
+        frame(3, 'Unlock the other account', `${chipHTML()}<p class="hint">That account has no password yet. Log in to it once to set one, then try again.</p>`, '', stepFind);
+        return;
+      }
+      const ok = frame(3, 'Unlock the other account', `${chipHTML()}<p class="hint">Enter that account's password or answer its security question.</p>${proofHTML(question)}`, 'Continue', stepFind);
+      const get = wireProof();
+      ok.onclick = async () => {
+        const proof = get(); if (!proof) return showErr(m, 'Fill in the box to continue.');
+        working(ok, 'Checking…');
+        try {
+          if (cloud) other = await Cloud.openOther(Object.assign({ username: target.name }, proof));
+          else { const bad = await localCheck(target, proof); if (bad) { idle(ok); return showErr(m, bad); } }
+          busy = false; stepChoose();
+        } catch (err) { idle(ok); showErr(m, err.message); }
+      };
+    }
+    const chipHTML = () => `<div class="account send-chip">${target.avatar ? avatarHTML(target, 'md') : `<span class="send-avatar">${I('user')}</span>`}<span><small>Sending to</small><b>${esc(target.name)}</b></span></div>`;
+
+    // Step 4: pick sets, then Duplicate or Transfer.
+    function stepChoose() {
+      let how = 'copy';
+      const ok = frame(4, 'Duplicate or transfer?', `${chipHTML()}
+        <div class="opt-list send-how">
+          <button type="button" class="opt active" data-how="copy"><span class="opt-icon">${I('layers')}</span><span><b>Duplicate</b><small>The other account gets a copy. You keep yours.</small></span></button>
+          <button type="button" class="opt" data-how="move"><span class="opt-icon">${I('arrowRight')}</span><span><b>Transfer</b><small>The sets move to the other account and leave yours.</small></span></button>
+        </div>
+        <div class="send-sets-head"><b>Sets to send</b><button type="button" class="link-btn" id="all">Select none</button></div>
+        <div class="send-sets">${sets.map(c => `<label class="check"><input type="checkbox" value="${esc(c.id)}" checked><span data-no-i18n>${esc(c.name)}</span></label>`).join('')}</div>`, '', stepFind);
+      const row = m.querySelector('.row.right');
+      row.insertAdjacentHTML('beforeend', '<button class="btn primary" id="m-ok"></button>');
+      const go = m.querySelector('#m-ok');
+      const boxes = [...m.querySelectorAll('.send-sets input')];
+      const picked = () => boxes.filter(b => b.checked).map(b => sets.find(c => c.id === b.value));
+      const label = () => {
+        const n = picked().length;
+        go.disabled = !n;
+        go.textContent = how === 'copy' ? (n === 1 ? 'Duplicate 1 set' : `Duplicate ${n} sets`) : (n === 1 ? 'Transfer 1 set' : `Transfer ${n} sets`);
+        m.querySelector('#all').textContent = n === boxes.length ? 'Select none' : 'Select all';
+      };
+      m.querySelectorAll('[data-how]').forEach(b => b.onclick = () => { how = b.dataset.how; m.querySelectorAll('[data-how]').forEach(x => x.classList.toggle('active', x === b)); label(); });
+      boxes.forEach(b => b.onchange = label);
+      m.querySelector('#all').onclick = () => { const on = !boxes.every(b => b.checked); boxes.forEach(b => b.checked = on); label(); };
+      label();
+      go.onclick = async () => {
+        const list = picked(); if (!list.length) return;
+        working(go, how === 'copy' ? 'Copying…' : 'Moving…');
+        let n = 0;
+        try {
+          for (const c of list) {
+            if (!cloud && how === 'move') { c.owner = target.id; c.updatedAt = Date.now(); await Store.put(c); n++; continue; }
+            // A copy gets a new id, so this device's deleted-set markers can never hide it from the other account.
+            const copy = Object.assign({}, c, { id: uid(), owner: target.id, updatedAt: Date.now() });
+            if (cloud) await other.save(copy);
+            await Store.put(copy);
+            if (how === 'move') await delC(c.id);
+            n++;
+          }
+        } catch (err) {
+          idle(go);
+          return showErr(m, (n ? (n === 1 ? '1 set was sent before this went wrong: ' : `${n} sets were sent before this went wrong: `) : '') + (err.message || err));
+        }
+        const name = target.name;
+        finish();
+        toast(how === 'copy' ? (n === 1 ? `Copied 1 set to ${name}.` : `Copied ${n} sets to ${name}.`) : (n === 1 ? `Moved 1 set to ${name}.` : `Moved ${n} sets to ${name}.`), 4000);
+        renderChrome();
+      };
+    }
+
+    stepMe();
   }
 
   // ---------- getting started: a checklist for new accounts ----------
@@ -1143,6 +1303,7 @@
       <div class="set-group">
         ${row('Back up your sets', u.cloud ? 'Your sets sync to your account. Download a copy to keep as well.' : 'Your sets live in this browser. Download a copy to keep them safe.', `<button class="btn secondary" id="export">${I('download')} Download</button>`, 'inline')}
         ${row('Restore from a backup', 'Adds the sets from a Notely backup file.', `<label class="btn secondary">${I('upload')} Import <input type="file" id="import" accept="application/json" hidden></label>`, 'inline')}
+        ${row('Send sets to another account', 'Copy or move your study sets into another Notely account.', `<button class="btn secondary" id="send-sets">${I('switch')} Send</button>`, 'inline')}
         ${u.cloud ? '' : row('Move to another device', 'Downloads your account and sets as one file. Import it on the other device from the log-in screen.', `<button class="btn secondary" id="acc-export">${I('download')} Export account</button>`, 'inline')}
       </div>
 
@@ -1233,6 +1394,7 @@
       } catch (err) { toast('Import failed: ' + err.message); }
     };
     app.querySelector('#sample').onclick = async () => { await putC(await sampleCreation(u)); toast('Sample added'); };
+    app.querySelector('#send-sets').onclick = () => sendSetsFlow(u);
     app.querySelector('#wipe').onclick = async () => {
       const v = await modal({ title: 'Delete everything?', okText: 'Delete all', body: '<p>All accounts, note sets and settings will be removed from this browser.</p>' });
       if (v) { await Store.clear(); localStorage.clear(); try { sessionStorage.clear(); } catch (e) { /* ignore */ } toast('All data deleted'); location.hash = '#signup'; route(); }
