@@ -17,11 +17,12 @@
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['topic', 'front', 'back'],
+          required: ['topic', 'front', 'back', 'wrong'],
           properties: {
             topic: { type: 'string', description: 'Which topic this belongs to: one of the names in topics, written exactly the same.' },
             front: { type: 'string', description: 'Term, question, or prompt. Keep it short.' },
             back: { type: 'string', description: 'The answer. Concise: ideally under 15 words.' },
+            wrong: { type: 'array', items: { type: 'string' }, description: 'Exactly 3 wrong answers to the front, shown as multiple-choice options beside back. Same topic and same kind and format as back, with similar length, so the right answer does not stand out. Each must be clearly wrong.' },
           },
         },
       },
@@ -78,9 +79,10 @@ Read every photo carefully, including margins, diagrams, tables, and small annot
 
 Guidelines:
 - topics: split the material into 3-8 topics (fewer for short notes), each a coherent idea the student can master on its own, such as "The Calvin cycle" or "Causes of the war". Name them in plain words, not "Topic 1". The student's study roadmap tracks how well they know each topic and sends them back to the ones they get wrong, so give every topic at least 2 multiple-choice questions and spread the cards and questions across all topics.
-- cards: cover ALL important content. Typically 15-40 cards depending on how dense the notes are. Fronts are short prompts; backs are concise answers (under 15 words when possible).
-- questions: 12-25 multiple-choice questions. Each has exactly 4 choices, exactly one correct, and the wrong choices must be plausible (common misconceptions, similar terms). Vary which index is correct. Include some questions that require applying or connecting ideas, not just recall.
-- written: 5-10 short written-answer questions, where the student types the answer from memory. Use them for key terms, names, numbers, and short facts whose answer is 1-4 words and that only one answer fits (not "Name one example of..." or anything with several valid answers). Put the main answer in "answer", and list in "accepted" every other wording that should count as correct (synonyms, abbreviations, singular/plural, with and without units). Do not repeat a multiple-choice question as a written one.
+- cards: cover ALL important content. Typically 15-40 cards depending on how dense the notes are. Fronts are short prompts; backs are concise answers (under 15 words when possible). Each card also has 3 "wrong" answers, shown beside the back when the card becomes a multiple-choice question (see "Wrong choices" below).
+- questions: 12-25 multiple-choice questions. Each has exactly 4 choices and exactly one correct. Vary which index is correct. Aim at exam difficulty: include questions that require applying, comparing, or connecting ideas, not just recall.
+- Wrong choices (for questions and for each card's "wrong"): a student who has not learned the material must not be able to find the answer by elimination. Every wrong choice comes from the same topic as the question and is the same kind of answer as the correct one. If the answer is a Spanish number word, the wrong choices are other number words (preferably easy to mix up, such as "sesenta" and "setenta"); if it is a list of letter-to-sound pairs, they are other letter-to-sound pairs; if it is a date, other dates from the same period; if it is a step of a process, other steps of the same process. Match the correct answer's length, format, and level of detail. Prefer common mistakes and things students easily confuse. Never use joke choices, "all of the above", "none of the above", or choices from another topic. Each wrong choice must still be definitely wrong.
+- written: 12-20 short written-answer questions (at least 2 per topic, more for dense notes), where the student types the answer from memory. Quizzes lean heavily on these, so write plenty. Use them for key terms, names, numbers, and short facts whose answer is 1-4 words and that only one answer fits (not "Name one example of..." or anything with several valid answers). Put the main answer in "answer", and list in "accepted" every other wording that should count as correct (synonyms, abbreviations, singular/plural, with and without units). Do not repeat a multiple-choice question as a written one.
 - Every card and question must stand completely on its own. The student will see ONLY the text you write, never the photos. Do not write anything that needs a diagram, figure, graph, table, map, picture, worked example, or passage from the notes in order to be answered. Never use phrases such as "in the diagram", "the figure above", "as shown", "in the example", "according to the notes", "on page 2", "label A", or "the following table". If a fact comes from a diagram or example, either rewrite it so all the needed information is stated in words inside the question itself (for example give the numbers, names, or description directly), or leave it out. If it cannot be asked fairly in text alone, skip it.
 - Ask only about the subject matter the notes teach. Notes often carry details that are not part of what is being studied: the student's name, the teacher's name, the class or course name, the lesson, unit, or chapter title, page numbers, dates the notes were written, school name, headers, footers, and doodles. Never write cards or questions about these, such as "Whose notes are these?", "What is the title of this lesson?", "What date were these notes taken?", or "Which class are these notes for?". A date, name, or title is fair game only when it is part of the content itself (for example the year a battle happened or the scientist who proposed a theory).
 - Before finishing, reread each card and question as someone who has never seen the notes. If it cannot be answered from its own text plus subject knowledge, fix it or remove it.
@@ -231,7 +233,7 @@ Group the items into 3-8 topics (fewer for small sets). Each topic is one cohere
       },
       written: {
         type: 'array',
-        description: 'New short written-answer questions: 1 per topic where a short, unambiguous answer exists.',
+        description: 'New short written-answer questions: 2 or 3 per topic, wherever a short, unambiguous answer exists.',
         items: {
           type: 'object',
           additionalProperties: false,
@@ -251,7 +253,7 @@ Group the items into 3-8 topics (fewer for small sets). Each topic is one cohere
 
 For each topic, write a short lesson that teaches it again in clear, simple words. Start from the student's actual mistakes: if a wrong answer shows a specific misunderstanding (two terms mixed up, a step in the wrong place), name it gently and explain the difference. Use a concrete example or comparison where it helps. Then list the key facts, and add a memory tip if a good one exists.
 
-Then write new questions on each topic for the next quiz. They must be different from the questions listed (do not reword the same question) and should check that the student now understands the ideas they got wrong, not only recall the same fact. Each multiple-choice question has exactly 4 choices, one correct, with plausible wrong choices; vary which index is correct. Every question must stand on its own: the student sees only its text. Stay within the material of the set: do not introduce facts the set does not support.
+Then write new questions on each topic for the next quiz. They must be different from the questions listed (do not reword the same question) and should check that the student now understands the ideas they got wrong, not only recall the same fact. Each multiple-choice question has exactly 4 choices, one correct; vary which index is correct. Make the wrong choices hard to rule out: the same kind of answer as the correct one, from the same topic, with similar length and format, ideally the very mix-ups the student made. Never use joke choices, "all of the above", or choices from another topic. Each written question has one short (1-4 word), unambiguous answer that the student types from memory; list other wordings that should count in "accepted". Every question must stand on its own: the student sees only its text. Stay within the material of the set: do not introduce facts the set does not support.
 
 Write in the same language as the study set. Plain text only, no markdown.`;
 
