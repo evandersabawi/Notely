@@ -610,7 +610,7 @@ const Roadmap = (() => {
       if (!items.length) { recordQuiz(c, step, { score: 0, total: 0, pct: 0, answers: [] }); current(c); ctx.save(c); return overview(); }
       const tx = textFor(step);
       Games.quizRun(root, items, {
-        top: `<div class="rm-steptop"><span>${I('quiz')} ${tx.title}</span></div>`, drop,
+        top: `<div class="rm-steptop"><span>${I('quiz')} ${tx.title}</span></div>`,
         onFinish: res => quizDone(step, res),
       });
     }
