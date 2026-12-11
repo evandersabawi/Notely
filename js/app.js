@@ -1246,7 +1246,8 @@
   }
   function sanitize(r, meta) {
     const topic = x => String(x.topic || '').trim(); // a topic name here; Roadmap.fromNames turns it into an id
-    const cards = (r.cards || []).filter(k => k && k.front && k.back).map(k => ({ front: String(k.front).trim(), back: String(k.back).trim(), topic: topic(k) }));
+    const cards = (r.cards || []).filter(k => k && k.front && k.back).map(k => ({ front: String(k.front).trim(), back: String(k.back).trim(), topic: topic(k),
+      wrong: (Array.isArray(k.wrong) ? k.wrong : []).map(x => String(x).trim()).filter(x => x && x !== String(k.back).trim()).slice(0, 3) }));
     const questions = (r.questions || []).filter(q => q && q.question && Array.isArray(q.choices) && q.choices.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4)
       .map(q => ({ question: String(q.question).trim(), choices: q.choices.map(x => String(x).trim()), answer: q.answer, explanation: String(q.explanation || '').trim(), topic: topic(q) }));
     const written = (r.written || []).filter(q => q && q.question && q.answer)
