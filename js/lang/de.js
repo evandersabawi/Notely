@@ -485,8 +485,6 @@ I18N.register('de', {
   "Your answer": "Deine Antwort",
   "Check": "Prüfen",
   "I don't know": "Weiß ich nicht",
-  "I was right": "Ich hatte recht",
-  "Counted as correct.": "Als richtig gewertet.",
   "No answer": "Keine Antwort",
   // Roadmap
   "Roadmap": "Lernpfad",

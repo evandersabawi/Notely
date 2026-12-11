@@ -485,8 +485,6 @@ I18N.register('ko', {
   "Your answer": "내 답",
   "Check": "확인",
   "I don't know": "모르겠어요",
-  "I was right": "맞게 썼어요",
-  "Counted as correct.": "정답으로 처리했어요.",
   "No answer": "답 없음",
   // Roadmap
   "Roadmap": "학습 로드맵",

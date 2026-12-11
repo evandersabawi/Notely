@@ -485,8 +485,6 @@ I18N.register('zh', {
   "Your answer": "你的答案",
   "Check": "检查",
   "I don't know": "我不知道",
-  "I was right": "我答对了",
-  "Counted as correct.": "已算作正确。",
   "No answer": "未作答",
   // Roadmap
   "Roadmap": "学习路线",

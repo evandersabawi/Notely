@@ -246,7 +246,7 @@ const Games = (() => {
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
         <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item)}
           <div class="feedback" id="fb" hidden></div>
-          <div class="row right"><button class="btn ghost" id="override" hidden>${I('check')} I was right</button><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
+          <div class="row right"><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;
       const asked = isWritten ? askWritten(root, item) : askChoices(root, item);
       asked.then(({ correct, picked, typed }) => {
@@ -264,19 +264,6 @@ const Games = (() => {
         n.hidden = false; n.focus();
         n.innerHTML = `${idx + 1 === items.length ? 'See results' : 'Next'} ${I('arrowRight')}`;
         n.onclick = () => { idx++; render(); };
-        // Marking is automatic, so let the student overrule it when they typed a right answer in other words.
-        const o = root.querySelector('#override');
-        if (isWritten && !correct && typed) {
-          o.hidden = false;
-          o.onclick = () => {
-            score++; entry.correct = true; entry.overruled = true;
-            fb.className = 'feedback good';
-            fb.innerHTML = `<b>Counted as correct.</b> The answer is <b class="ans">${esc(answerText)}</b>. ` + esc(item.explanation || '');
-            root.querySelector('#typed').classList.replace('wrong', 'correct');
-            root.querySelector('.game-top span:last-child').innerHTML = `${I('check')} ${score}`;
-            o.hidden = true; n.focus();
-          };
-        }
       });
     }
     render();
