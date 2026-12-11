@@ -112,15 +112,17 @@ const Games = (() => {
       setTimeout(() => input.focus(), 0);
     });
   }
-  // Up to about a quarter of the quiz as written questions: Claude's own first, then flash cards whose
-  // answer is short enough to type (older sets have no written questions).
+  // Written questions: Claude's own first, then flash cards whose answer is short enough to type. Cards add
+  // to Claude's questions (not only stand in for them in older sets), so every topic has some to ask.
   function buildWritten(c, want) {
     const authored = (c.written || []).filter(q => active(q) && q.question && q.answer)
       .map(q => ({ kind: 'written', q: q.question, answer: q.answer, accepted: q.accepted || [], explanation: q.explanation || '', topic: q.topic, src: q }));
-    if (authored.length) return shuffle(authored).slice(0, want);
-    const short = (c.cards || []).filter(k => active(k) && k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back))
+    // Skip a card when Claude already asks for the same answer in the same topic.
+    const taken = new Set(authored.map(i => (i.topic || '') + '|' + norm(i.answer)));
+    const short = (c.cards || []).filter(k => active(k) && k.front && k.back && k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back)
+        && !taken.has((k.topic || '') + '|' + norm(k.back)))
       .map(k => ({ kind: 'written', q: k.front, answer: k.back, accepted: [], explanation: '', topic: k.topic, fromCard: true, src: k }));
-    return shuffle(short).slice(0, want);
+    return [...shuffle(authored), ...shuffle(short)].slice(0, want);
   }
 
   // ---------- Not needed ----------

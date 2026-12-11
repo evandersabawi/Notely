@@ -245,14 +245,20 @@ const Roadmap = (() => {
       const score = i => (rm.seen[qkey(i.q)] || 0) * 3 + (i.fromCard ? 1.5 : 0) - (missedQ.has(i.q) ? 2 : 0)
         - (freshFrom && origin.get(i.q) === freshFrom ? 5 : 0) + Math.random();
       const ranked = pool.map(i => [score(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+      // At least half of each topic's questions are typed answers when the topic has enough of them:
+      // multiple choice may fill only the rest, and fills in when a topic runs short of written ones.
+      const nW = new Set(pool.filter(i => i.kind === 'written').map(i => i.q)).size;
+      const maxMC = per - Math.min(nW, Math.ceil(per / 2));
       const picked = [], usedQ = new Set();
-      let nWritten = 0;
+      let nMC = 0;
       for (const i of ranked) {
         if (picked.length >= per) break;
         if (usedQ.has(i.q)) continue; // the same card can't be asked twice
-        if (i.kind === 'written' && nWritten >= Math.ceil(per / 3)) continue;
-        picked.push(i); usedQ.add(i.q); if (i.kind === 'written') nWritten++;
+        if (i.kind !== 'written' && nMC >= maxMC) continue;
+        picked.push(i); usedQ.add(i.q); if (i.kind !== 'written') nMC++;
       }
+      // Still short (a card asked both ways counts once): top up with anything left.
+      for (const i of ranked) { if (picked.length >= per) break; if (!usedQ.has(i.q)) { picked.push(i); usedQ.add(i.q); } }
       out.push(...picked);
     }
     // Different topics may share a card: drop repeats across topics too.
