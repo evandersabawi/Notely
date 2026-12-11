@@ -20,15 +20,47 @@ const Games = (() => {
     const fromQ = (c.questions || [])
       .filter(q => use(q) && Array.isArray(q.choices) && q.choices.length >= 2 && q.answer >= 0 && q.answer < q.choices.length)
       .map(q => ({ q: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation || '', topic: q.topic, src: q }));
-    const backs = [...new Set((c.cards || []).map(k => k.back))];
     // Every card's answer can still be a wrong choice, even a card marked Not needed.
     const fromCards = (c.cards || []).filter(use).map(k => {
-      const distractors = shuffle(backs.filter(b => b !== k.back)).slice(0, 3);
+      const distractors = pickDistractors(k, c.cards || []);
       if (distractors.length < 2) return null;
       const choices = shuffle([k.back, ...distractors]);
       return { q: k.front, choices, answer: choices.indexOf(k.back), explanation: '', topic: k.topic, fromCard: true, src: k };
     }).filter(Boolean);
     return shuffle([...fromQ, ...fromCards]);
+  }
+
+  // Wrong choices for a question made from a flash card. Newer sets carry Claude's own plausible wrong answers
+  // on each card (`wrong`), so those come first. The rest are other cards' answers, picked so they look like the
+  // right one: same topic first, then the same kind of answer (numbers with numbers, "x = y" pairs with pairs,
+  // lists with lists, similar length). A choice from another topic, or of an obviously different shape, gives
+  // the answer away.
+  function shapeOf(s) {
+    const t = String(s ?? '').trim();
+    return { len: t.length, words: t.split(/\s+/).length, digits: /\d/.test(t), pair: /=|:|→|->/.test(t),
+      list: (t.match(/[;,/]/g) || []).length, paren: /\(/.test(t) };
+  }
+  function shapeGap(a, b) {
+    return Math.abs(Math.log((a.len + 4) / (b.len + 4))) * 2
+      + Math.abs(a.words - b.words) / Math.max(a.words, b.words)
+      + (a.digits !== b.digits ? 1 : 0) + (a.pair !== b.pair ? 1.5 : 0)
+      + Math.min(2, Math.abs(a.list - b.list)) * 0.5 + (a.paren !== b.paren ? 0.3 : 0);
+  }
+  function pickDistractors(card, cards, n = 3) {
+    const right = norm(card.back), out = [], taken = new Set([right]);
+    const add = x => { const t = String(x ?? '').trim(), k = norm(t); if (t && k && !taken.has(k)) { taken.add(k); out.push(t); } };
+    (Array.isArray(card.wrong) ? card.wrong : []).slice(0, n).forEach(add);
+    if (out.length >= n) return out;
+    const shape = shapeOf(card.back);
+    const pool = [];
+    for (const k of cards) {
+      if (k === card || !k.back) continue;
+      const gap = (card.topic != null && k.topic === card.topic ? 0 : 5) + shapeGap(shape, shapeOf(k.back));
+      pool.push([gap + Math.random() * 0.6, k.back]);
+    }
+    pool.sort((a, b) => a[0] - b[0]);
+    for (const [, back] of pool) { if (out.length >= n) break; add(back); }
+    return out;
   }
 
   function choicesHTML(item) {
@@ -277,6 +309,6 @@ const Games = (() => {
   }
 
   // Shared pieces for game modes kept in their own files (js/notemon.js).
-  const _kit = { hideUndo, buildMC, buildWritten, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct, norm, markWritten };
+  const _kit = { hideUndo, buildMC, pickDistractors, buildWritten, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct, norm, markWritten };
   return { flashDeck, quizRun, missedHTML, _kit };
 })();
