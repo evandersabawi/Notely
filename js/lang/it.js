@@ -485,8 +485,6 @@ I18N.register('it', {
   "Your answer": "La tua risposta",
   "Check": "Verifica",
   "I don't know": "Non lo so",
-  "I was right": "Avevo ragione",
-  "Counted as correct.": "Considerata corretta.",
   "No answer": "Nessuna risposta",
   // Roadmap
   "Roadmap": "Percorso",

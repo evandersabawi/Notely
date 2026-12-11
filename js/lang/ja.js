@@ -485,8 +485,6 @@ I18N.register('ja', {
   "Your answer": "あなたの答え",
   "Check": "チェック",
   "I don't know": "わからない",
-  "I was right": "正解だった",
-  "Counted as correct.": "正解として数えました。",
   "No answer": "未回答",
   // Roadmap
   "Roadmap": "学習ロードマップ",
