@@ -126,7 +126,7 @@ const Games = (() => {
   }
 
   // ---------- Not needed ----------
-  // The button, shown on a flash card or question when the caller passes `drop` = { remove(item), restore(item) }.
+  // The button, shown on a flash card when the caller passes `drop` = { remove(item), restore(item) }.
   const dropBtnHTML = () => `<button class="btn ghost small drop-btn" id="drop" type="button" title="Remove this from your quizzes and studying for this set">${I('eyeOff')} Not needed</button>`;
   // A note at the bottom of the screen with an Undo button, for a few seconds.
   let undoTimer = null;
@@ -200,42 +200,24 @@ const Games = (() => {
   // Ask `items` in order: multiple choice ({q, choices, answer, explanation}) or written ({kind: 'written',
   // q, answer, accepted, explanation}). Items may carry a `topic`. Calls onFinish with
   // { score, total, pct, answers: [{ item, correct, picked?, typed? }] } (one entry per question, in order).
-  // With `drop` ({ remove(item), restore(item) }) each question gets a "Not needed" button: the question leaves
-  // this quiz (its answer, if given, no longer counts) and, through `remove`, the set's future studying.
-  function quizRun(root, items, { onFinish, top = '', drop = null } = {}) {
+  // ("Not needed" is only offered on flash cards, not on quiz questions.)
+  function quizRun(root, items, { onFinish, top = '' } = {}) {
     items = items.slice();
-    let idx = 0, score = 0, finished = false, answered = false;
+    let idx = 0, score = 0;
     const answers = [];
     function render() {
       const total = items.length;
-      answered = false;
-      if (idx >= total) { finished = true; return onFinish && onFinish({ score, total, pct: pct(score, total), answers }); }
+      if (idx >= total) return onFinish && onFinish({ score, total, pct: pct(score, total), answers });
       const item = items[idx], isWritten = item.kind === 'written';
       root.innerHTML = `${top}
         <div class="game-top"><span>Question ${idx + 1}/${total}</span><span>${I('check')} ${score}</span></div>
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
         <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item)}
           <div class="feedback" id="fb" hidden></div>
-          <div class="row right">${drop ? dropBtnHTML() : ''}<button class="btn ghost" id="override" hidden>${I('check')} I was right</button><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
+          <div class="row right"><button class="btn ghost" id="override" hidden>${I('check')} I was right</button><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;
-      const d = root.querySelector('#drop');
-      if (d) d.onclick = () => {
-        const entry = answered ? answers.pop() : null;
-        if (entry && entry.correct) score--;
-        items.splice(idx, 1);
-        drop.remove(item);
-        undoToast('Removed from your studying.', () => {
-          drop.restore(item);
-          if (finished || !root.isConnected) return;
-          // Ask it again: now if the question on screen isn't answered yet, otherwise right after it.
-          if (answered) { items.splice(idx + 1, 0, item); const tp = root.querySelector('.game-top span'); if (tp) tp.textContent = `Question ${idx + 1}/${items.length}`; }
-          else { items.splice(idx, 0, item); render(); }
-        });
-        render();
-      };
       const asked = isWritten ? askWritten(root, item) : askChoices(root, item);
       asked.then(({ correct, picked, typed }) => {
-        answered = true;
         const entry = isWritten ? { item, correct, typed } : { item, correct, picked };
         answers.push(entry);
         if (correct) score++;
