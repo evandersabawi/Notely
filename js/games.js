@@ -82,46 +82,8 @@ const Games = (() => {
   }
 
   // ---------- short written answers ----------
-  // Lenient marking: ignores case, accents, punctuation, extra spaces and a leading "the/a/an", and
-  // allows a small typo (more for longer answers). Numbers must match exactly.
-  const ARTICLES = /^(the|a|an|el|la|los|las|le|les|l|der|die|das|il|lo|gli|o|os|as|un|une|una|uno|ein|eine)\s+/;
-  function norm(s) {
-    let t = String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
-      .replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-    t = t.replace(ARTICLES, '');
-    return t;
-  }
-  function editDistance(a, b) {
-    if (a === b) return 0;
-    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= a.length; i++) {
-      const cur = [i];
-      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = cur;
-    }
-    return prev[b.length];
-  }
-  // Variants of an answer worth accepting: the whole thing, the part before a bracket, and the part inside it
-  // ("RuBP (ribulose bisphosphate)" accepts either), and each side of " / ".
-  function variants(ans) {
-    const out = [ans];
-    const m = String(ans).match(/^(.*?)\s*\((.+)\)\s*$/);
-    if (m) out.push(m[1], m[2]);
-    if (/\s\/\s/.test(ans)) out.push(...ans.split(/\s\/\s/));
-    return out;
-  }
-  function markWritten(typed, item) {
-    const t = norm(typed);
-    if (!t) return false;
-    const digits = x => (x.match(/\d+/g) || []).join(' ');
-    return [item.answer, ...(item.accepted || [])].flatMap(variants).map(norm).filter(Boolean).some(a => {
-      if (a === t) return true;
-      if (digits(a) !== digits(t)) return false;
-      const len = [...a].length;
-      const tol = len <= 4 ? 0 : len <= 12 ? 1 : 2;
-      return editDistance([...a], [...t]) <= tol;
-    });
-  }
+  // Marking lives in js/marking.js (it runs in Node for the tests).
+  const { norm, markWritten } = Marking;
   function writtenHTML() {
     return `<form class="written" autocomplete="off">
       <input class="input" id="typed" type="text" placeholder="Type your answer" aria-label="Your answer" autocapitalize="off" spellcheck="false" enterkeyhint="done">
@@ -154,7 +116,11 @@ const Games = (() => {
     const short = (c.cards || []).filter(k => active(k) && k.front && k.back && k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back)
         && !taken.has((k.topic || '') + '|' + norm(k.back)))
       .map(k => ({ kind: 'written', q: k.front, answer: k.back, accepted: [], explanation: '', topic: k.topic, fromCard: true, src: k }));
-    return [...shuffle(authored), ...shuffle(short)].slice(0, want);
+    // Every term in the set, so a near miss that is really another term ("meiosis" for "mitosis") is marked wrong.
+    const others = [...(c.cards || []).flatMap(k => [k.back, ...(k.wrong || [])]),
+      ...(c.written || []).flatMap(q => [q.answer, ...(q.accepted || [])]),
+      ...(c.questions || []).flatMap(q => q.choices || [])].filter(x => typeof x === 'string' && x.length <= 60);
+    return [...shuffle(authored), ...shuffle(short)].slice(0, want).map(i => ({ ...i, others }));
   }
 
   // ---------- Not needed ----------
