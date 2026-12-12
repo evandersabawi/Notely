@@ -1145,41 +1145,36 @@
   }
 
   // ---------- Create ----------
-  // source: 'photos' (photos of notes) or 'topic' (a typed topic, for things you can't photograph).
-  const createState = { source: 'photos', topic: '', name: '', instructions: '', files: [], busy: false, ctrl: null, status: '', error: '', errorKind: '', errorLink: null };
+  // A set comes from photos of notes, a typed topic (for things you can't photograph), or both.
+  const createState = { topic: '', name: '', instructions: '', files: [], busy: false, ctrl: null, status: '', error: '', errorKind: '', errorLink: null };
 
   function renderCreate() {
     const s = settings();
     const st = createState;
-    const topicMode = st.source === 'topic';
     app.innerHTML = `<section class="create">
       <h1>Create a study set</h1>
       ${s.apiKey ? '' : `<div class="banner">${I('key')}<div>Notely makes sets with your own Claude API key. Add one in <a href="#settings">Settings</a>.</div></div>`}
 
-      <div class="seg" role="group" aria-label="Make it from">
-        <button type="button" class="seg-btn" data-src="photos" aria-pressed="${!topicMode}">${I('camera')} Photos of notes</button>
-        <button type="button" class="seg-btn" data-src="topic" aria-pressed="${topicMode}">${I('book')} A topic</button>
-      </div>
-
-      ${topicMode ? `<label class="field"><span>What do you want to study?</span>
-        <input class="input" id="topic" placeholder="e.g. Animal Farm reading comprehension" maxlength="200" autocomplete="off">
-        <small class="hint">For things you can't take photos of, like a book you read or a subject to revise. Claude writes the cards and questions from what it knows, so check anything that matters.</small></label>` : ''}
+      <p class="lead">Add photos of your notes, type a topic, or both.</p>
 
       <label class="field"><span>Name <small>(optional, Claude will title it otherwise)</small></span>
-        <input class="input" id="name" placeholder="${topicMode ? 'e.g. Animal Farm' : 'e.g. Chapter 4 – Cell Division'}" value="${esc(st.name)}" maxlength="80"></label>
+        <input class="input" id="name" placeholder="e.g. Chapter 4 – Cell Division" value="${esc(st.name)}" maxlength="80"></label>
 
-      <div class="field"><span>Photos of your notes${topicMode ? ' <small>(optional)</small>' : ''}</span>
+      <div class="field"><span>Photos of your notes</span>
         <label class="dropzone" id="drop">
           <input type="file" id="files" accept="image/*" multiple hidden>
           <div class="drop-ico">${I('camera')}</div>
           <div><b>Tap to add photos</b><br><small>or drag &amp; drop · several pages at once is fine</small></div>
         </label>
         <div class="previews" id="previews"></div>
-        ${topicMode ? '<small class="hint">Add your notes too, and Claude uses both: your notes first, then what it knows to fill the gaps.</small>' : ''}
       </div>
 
+      <label class="field"><span>Topic</span>
+        <input class="input" id="topic" placeholder="e.g. Animal Farm reading comprehension" maxlength="200" autocomplete="off">
+        <small class="hint">For things you can't photograph, like a book you read. Claude adds what it knows about the topic, so check anything that matters.</small></label>
+
       <label class="field"><span>Special instructions <small>(optional)</small></span>
-        <textarea class="input" id="instructions" rows="3" maxlength="1000" placeholder="${topicMode ? 'e.g. Chapters 1–5 only, high school level.' : 'e.g. Only chapters 1–3, not 4–6.'}"></textarea>
+        <textarea class="input" id="instructions" rows="3" maxlength="1000" placeholder="e.g. Only chapters 1–3, not 4–6."></textarea>
         <small class="hint">Tell Claude what to focus on or skip when it makes your cards and quiz.</small></label>
 
       <div class="error ${st.errorKind === 'credits' ? 'credits' : ''}" id="error" ${st.error ? '' : 'hidden'}>${st.errorKind === 'credits' ? I('key') : ''}<div>${esc(st.error)}${st.errorLink ? ` <a class="btn primary small" href="${esc(st.errorLink)}" target="_blank" rel="noopener">Add credits</a>` : ''}${st.errorKind === 'auth' ? ' <a class="btn ghost small" href="#settings">Open Settings</a>' : ''}</div></div>
@@ -1187,7 +1182,7 @@
         <button class="btn primary big" id="go" ${st.busy ? 'disabled' : ''}>${st.busy ? '<span class="spinner"></span> ' + esc(st.status || 'Working…') : I('sparkles') + ' Generate with Claude'}</button>
         ${st.busy ? `<button type="button" class="btn big" id="cancel-gen">${I('x')} Cancel</button>` : ''}
       </div>
-      <p class="hint">${topicMode ? 'Your topic and any photos are sent only to the Claude API. Nothing is uploaded anywhere else.' : 'Photos are compressed in your browser and sent only to the Claude API. Nothing is uploaded anywhere else.'}</p>
+      <p class="hint">Photos are compressed in your browser and sent only to the Claude API. Nothing is uploaded anywhere else.</p>
     </section>`;
 
     const nameEl = app.querySelector('#name');
@@ -1195,27 +1190,16 @@
     const instrEl = app.querySelector('#instructions');
     instrEl.value = st.instructions;
     instrEl.oninput = () => st.instructions = instrEl.value;
-    app.querySelectorAll('[data-src]').forEach(b => b.onclick = () => {
-      if (st.busy || st.source === b.dataset.src) return;
-      st.source = b.dataset.src; st.error = ''; st.errorKind = ''; st.errorLink = null;
-      renderCreate();
-      const first = app.querySelector(st.source === 'topic' ? '#topic' : '#drop');
-      if (first && st.source === 'topic') first.focus();
-    });
     const topicEl = app.querySelector('#topic');
-    if (topicEl) {
-      topicEl.value = st.topic;
-      topicEl.oninput = () => st.topic = topicEl.value;
-      topicEl.onkeydown = e => { if (e.key === 'Enter' && !st.busy) { e.preventDefault(); generate(); } };
-    }
+    topicEl.value = st.topic;
+    topicEl.oninput = () => st.topic = topicEl.value;
+    topicEl.onkeydown = e => { if (e.key === 'Enter' && !st.busy) { e.preventDefault(); generate(); } };
     const fileInput = app.querySelector('#files');
-    if (fileInput) fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ''; };
+    fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ''; };
     const drop = app.querySelector('#drop');
-    if (drop) {
-      drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
-      drop.ondragleave = () => drop.classList.remove('over');
-      drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
-    }
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
     app.querySelector('#go').onclick = generate;
     const cancelBtn = app.querySelector('#cancel-gen');
     if (cancelBtn) cancelBtn.onclick = cancelGenerate;
@@ -1233,9 +1217,9 @@
   async function generate() {
     const st = createState, s = settings(), u = currentUser();
     st.error = ''; st.errorKind = ''; st.errorLink = null;
-    const topicMode = st.source === 'topic';
-    if (topicMode && !st.topic.trim()) { st.error = 'Type a topic to study.'; return renderCreate(); }
-    if (!topicMode && !st.files.length) { st.error = 'Add at least one photo of your notes.'; return renderCreate(); }
+    // Photos, a topic, or both. With a topic, Claude also draws on its own knowledge.
+    const topicMode = !!st.topic.trim();
+    if (!topicMode && !st.files.length) { st.error = 'Add photos of your notes, type a topic, or both.'; return renderCreate(); }
     if (!API.canGenerate(s.apiKey)) { st.error = 'Add your Claude API key in Settings first.'; st.errorKind = 'auth'; return renderCreate(); }
     const ctrl = new AbortController(), signal = ctrl.signal;
     st.ctrl = ctrl;
@@ -1246,7 +1230,7 @@
     try {
       let r, cover = null;
       if (topicMode) {
-        // Photos are optional here: with them, Claude uses the notes and its own knowledge of the topic.
+        // Topic, with or without photos: with them, Claude uses the notes and its own knowledge of the topic.
         const images = [];
         if (st.files.length) {
           show('Compressing photos…');
