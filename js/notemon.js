@@ -485,7 +485,8 @@
         if (!correct) await showMiss(item, 'Wrong! The answer was "{answer}".');
         else await wait(350);
         if (!alive) return;
-        $('#panel').innerHTML = '';
+        // A landed Finisher keeps the question on screen: its cut-scene fades it out.
+        if (!(correct && move === 'finisher')) $('#panel').innerHTML = '';
         await play(playTurn(S, move, correct));
       });
     }
@@ -536,36 +537,22 @@
         await wait(350);
         if (!alive) return;
       }
-      $('#panel').innerHTML = '';
-      await play(playTurn(S, 'ultra', true, right));
+      await play(playTurn(S, 'ultra', true, right)); // the cut-scene fades the question out
     }
 
-    // The Ultra Energy Blast's animation: your character charges up, energy explodes out of it in every direction,
-    // and the shockwave rolls across the arena into the monster. Resolves at the moment of impact.
-    // CSS only (see .ub-* in styles.css); with reduced motion it's a short glow and flash.
-    async function ultraFX() {
-      const arena = root.querySelector('.arena'), me = $('#p-sprite'), mon = $('#m-sprite');
-      if (!arena || !me) return;
-      const box = arena.getBoundingClientRect(), a = me.getBoundingClientRect(), b = mon ? mon.getBoundingClientRect() : a;
-      const x = a.left + a.width / 2 - box.left, y = a.top + a.height / 2 - box.top;
-      const reach = Math.max(1, b.left + b.width / 2 - box.left - x);
-      const fx = document.createElement('div');
-      fx.className = 'ub'; fx.setAttribute('aria-hidden', 'true');
-      fx.style.cssText = `--x:${x}px;--y:${y}px;--reach:${reach}px`;
-      const sparks = Array.from({ length: 24 }, (_, i) => {
-        const ang = i * 15 + (i % 3) * 6, dist = 100 + (i * 41) % 150, size = 5 + (i * 5) % 8;
-        return `<i class="ub-spark" style="--a:${ang}deg;--d:${dist}px;--s:${size}px;--t:${(i % 4) * 40}ms"></i>`;
-      }).join('');
-      fx.innerHTML = `<span class="ub-flash"></span><span class="ub-gather"></span><span class="ub-core"></span><span class="ub-rays"></span>
-        <span class="ub-ring"></span><span class="ub-ring r2"></span><span class="ub-wave"></span>${sparks}`;
-      arena.appendChild(fx);
-      me.classList.add('ub-charging');
-      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      await wait(reduce ? 150 : 520);            // charge up
-      fx.classList.add('boom'); me.classList.remove('ub-charging'); flash('.arena', 'quake');
-      $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); // the overcharge is spent
-      await wait(reduce ? 150 : 430);            // explosion, then the wave reaches the monster
-      setTimeout(() => fx.remove(), 1400);
+    // The Finisher and the Ultra Energy Blast get full-screen cut-scenes (js/cinematic.js). The question fades out,
+    // the fighters fly to the middle of the screen and the move plays out; the battle waits until it's over.
+    // With reduced motion it's a short still card instead. Tap, Esc, Enter or Space skips it.
+    let scene = null;
+    async function cinema(kind, st) {
+      const clear = () => {
+        const p = $('#panel'); if (p) p.innerHTML = '';
+        if (kind === 'ultra') { $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); } // the overcharge is spent
+      };
+      if (!window.NotemonCinema || !$('#p-sprite') || !$('#m-sprite')) return clear();
+      scene = NotemonCinema.play(kind, { root, me: $('#p-sprite'), mon: $('#m-sprite'), dmg: st.dmg, name: MOVES[kind].name, onHidden: clear });
+      await scene.done;
+      scene = null;
     }
 
     // ---- attack animations ----
@@ -593,6 +580,7 @@
     }
     const moveSprite = (sel, cls) => flash(sel, cls);
     async function attackFX(st) {
+      if (st.fx === 'hit' && st.move === 'finisher') { const t0 = Date.now(); await cinema('finisher', st); return Date.now() - t0; }
       if (reduceMotion()) return 0;
       const me = centre('#p-sprite'), mon = centre('#m-sprite');
       if (!me || !mon) return 0;
@@ -620,13 +608,6 @@
           await wait(240);
           if (kind === 'thunder') { fxEl('afx-bolt', target, null, {}, 700); await wait(90); }
           pop(target, kind === 'overload' ? 'var(--gold-fill)' : 'var(--accent)', kind === 'overload' ? 1.8 : 1);
-          return done();
-        }
-        if (kind === 'finisher') {
-          moveSprite('#p-sprite', 'leap'); await wait(120);
-          fxEl('afx-star', me, target, {}, 800); await wait(300);
-          pop(target, 'var(--gold-fill)', 2.2); fxEl('afx-pop', target, null, { c: 'var(--gold-fill)', k: 1.2, d: '120ms' });
-          flash('.arena', 'jolt');
           return done();
         }
       }
@@ -671,11 +652,8 @@
           p.classList.remove('show'); void p.offsetWidth; p.classList.add('show');
         }
         if (st.fx === 'ultra') {
-          await ultraFX();
+          await cinema('ultra', st);
           if (!alive) return;
-          const p = $('#combo-pop');
-          p.innerHTML = `<b>${MOVES.ultra.name}!</b>`;
-          p.classList.remove('show'); void p.offsetWidth; p.classList.add('show');
           flash('#m-sprite', 'ultra-hit');
           floatNum('mon', '-' + st.dmg, 'big ultra');
         }
@@ -724,7 +702,7 @@
 
     frame();
     chooseMove(fillName('A wild {name} appears! Pick a move.', { name: monName() }));
-    return () => { alive = false; };
+    return () => { alive = false; if (scene) scene.stop(); };
   }
 
   Games.notemon = notemon;

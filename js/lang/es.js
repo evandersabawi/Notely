@@ -855,4 +855,6 @@ I18N.register('es', {
   "Question {n} of {m}": "Pregunta {n} de {m}",
   "Seconds left": "Segundos restantes",
   "Land all 3 and it doesn’t get a turn.": "Acierta las 3 y no tendrá turno.",
+  "hits": "golpes",
+  "Tap to skip": "Toca para saltar",
 });

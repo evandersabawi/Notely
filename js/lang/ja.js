@@ -855,4 +855,6 @@ I18N.register('ja', {
   "Question {n} of {m}": "{m}問中{n}問目",
   "Seconds left": "残り秒数",
   "Land all 3 and it doesn’t get a turn.": "3問すべて正解すれば、相手のターンはない。",
+  "hits": "ヒット",
+  "Tap to skip": "タップでスキップ",
 });
