@@ -159,6 +159,14 @@
     top.querySelector('#switch-acc').onclick = () => { menu.open = false; logout(true); };
     syncSteps(u);
     sideStartHTML(u);
+    // A small spinner and count on Create while sets are being made in the background.
+    const nav = document.querySelector('[data-nav="create"]');
+    if (nav) {
+      const n = myJobs().filter(j => j.state === 'running').length;
+      let b = nav.querySelector('.nav-jobs');
+      if (n && !b) { b = document.createElement('span'); b.className = 'nav-jobs'; nav.appendChild(b); }
+      if (b) { if (n) { b.innerHTML = `<span class="spinner"></span>${n}`; b.title = 'Sets being made'; } else b.remove(); }
+    }
     const xp = u.stats.xp, lv = level(xp);
     document.getElementById('sideUser').innerHTML = `<a href="#home" class="side-user-link">${avatarHTML(u, 'md')}<div><b>${esc(u.name)}</b><small>Level ${lv} · ${xp} XP</small></div></a>`;
   }
@@ -182,6 +190,7 @@
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
     const [path, id, sub] = location.hash.replace(/^#\/?/, '').split('/');
+    if (path !== 'create') clearDoneJobs();
     window.scrollTo(0, 0);
     openDrawer(false);
     renderChrome();
@@ -1011,7 +1020,9 @@
     const avg = s.quizzes ? Math.round(s.quizPctTotal / s.quizzes) : null;
     const st = streak(u);
     // Home shows only the few sets used most recently (studied, edited or created); the rest live in Your creations.
-    const recent = list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, 3);
+    // Sets still being made come first, in the same three spots.
+    const pending = myJobs().filter(j => j.state !== 'done');
+    const recent = list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, Math.max(0, 3 - pending.length));
     const stats = [
       ['quiz', s.quizzes, 'quizzes taken'],
       ['target', avg == null ? '–' : avg + '%', 'avg quiz score'],
@@ -1036,7 +1047,7 @@
       <dl class="stat-list">${stats.map(([i, v, l]) => `<div><dt>${I(i, i === 'flame' && v > 0 ? 'gold' : '')} ${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 
       <div class="section-head"><h2>Recent notes</h2>${list.length ? `<a href="#creations">See all ${I('arrowRight')}</a>` : ''}</div>
-      ${list.length ? `<div class="grid recent-grid">${recent.map(tileHTML).join('')}</div>`
+      ${list.length || pending.length ? `<div class="grid recent-grid">${pending.slice(0, 3).map(jobTileHTML).join('')}${recent.map(tileHTML).join('')}</div>`
         : `<div class="empty small"><p>No notes yet. Snap photos of your notes and Claude will turn them into a game.</p><div class="row center"><a class="btn primary" href="#create">${I('plus')} Create your first set</a><button class="btn ghost" id="sample">Load a sample</button></div></div>`}
     </section>`;
     app.querySelector('#avatarBtn').onclick = () => chooseAvatar(u);
@@ -1044,6 +1055,7 @@
     app.querySelector('#editName').onclick = () => renameFlow(u, renderHome);
     const smp = app.querySelector('#sample'); if (smp) smp.onclick = async () => { await putC(await sampleCreation(u)); toast('Sample added'); renderHome(); };
     wireTiles();
+    wireJobs(app);
   }
   async function renameFlow(u, after) {
     const v = await modal({ title: 'Change username', okText: 'Save', body: `<input class="input" value="${esc(u.name)}" maxlength="24">` });
@@ -1060,8 +1072,8 @@
   async function renderCreations() {
     const u = currentUser();
     const list = mine(await Store.all(), u);
-    const s = settings();
-    if (!list.length) {
+    const pending = myJobs().filter(j => j.state !== 'done');
+    if (!list.length && !pending.length) {
       app.innerHTML = `<section class="empty">
         <div class="empty-ico">${I('library')}</div>
         <h1>Your creations</h1>
@@ -1073,9 +1085,10 @@
     }
     app.innerHTML = `<section>
       <div class="page-head"><h1>Your creations</h1><a class="btn primary" href="#create">${I('plus')} New</a></div>
-      <div class="grid">${list.map(tileHTML).join('')}</div>
+      <div class="grid">${pending.map(jobTileHTML).join('')}${list.map(tileHTML).join('')}</div>
     </section>`;
     wireTiles();
+    wireJobs(app);
   }
   function wireTiles() { app.querySelectorAll('[data-action]').forEach(b => b.onclick = e => tileAction(b.dataset.action, b.dataset.id, e)); }
 
@@ -1146,7 +1159,103 @@
 
   // ---------- Create ----------
   // A set comes from photos of notes, a typed topic (for things you can't photograph), or both.
-  const createState = { topic: '', name: '', instructions: '', files: [], busy: false, ctrl: null, status: '', error: '', errorKind: '', errorLink: null };
+  // The form only collects what to make. Pressing Generate hands it to a background job and empties the form,
+  // so another set can be started while earlier ones are still being written.
+  const createState = { topic: '', name: '', instructions: '', files: [], error: '', errorKind: '', errorLink: null };
+
+  // ---------- Sets being made (background jobs) ----------
+  // Each job is one call to Claude with its own AbortController, so several can run at once and each can be cancelled.
+  // state: 'running' | 'failed' | 'done'. A done job only lingers as a "Ready" row while you stay on the Create page.
+  // Jobs live in memory: closing or reloading the tab stops them (the page asks first).
+  const jobs = [];
+  const myJobs = () => { const u = currentUser(); return u ? jobs.filter(j => j.owner === u.id) : []; };
+  const runningJobs = () => jobs.filter(j => j.state === 'running');
+  const jobLabel = j => j.name || j.topic || t('Photos of notes ({n})', { n: j.files.length });
+  window.addEventListener('beforeunload', e => { if (runningJobs().length) { e.preventDefault(); e.returnValue = ''; } });
+
+  function jobErrorHTML(j) {
+    return `${esc(j.error)}${j.errorLink ? ` <a class="btn primary small" href="${esc(j.errorLink)}" target="_blank" rel="noopener">Add credits</a>` : ''}${j.errorKind === 'auth' ? ' <a class="btn ghost small" href="#settings">Open Settings</a>' : ''}`;
+  }
+  // A placeholder tile in the Home and Your creations grids while a set is being made, or after it failed.
+  function jobTileHTML(j) {
+    const failed = j.state === 'failed';
+    const cover = j.preview ? `style="background-image:url(${j.preview})"` : '';
+    return `<article class="tile job-tile${failed ? ' failed' : ''}" data-job="${j.id}" aria-busy="${!failed}">
+      <div class="tile-cover" ${cover}>${j.preview ? '' : I(j.source === 'topic' ? 'book' : 'camera')}</div>
+      <div class="tile-body">
+        <span class="tile-kicker">${failed ? `${I('info')} Could not make this set` : `<span class="spinner"></span> Being made`}</span>
+        <h2 class="job-name">${esc(jobLabel(j))}</h2>
+        ${failed ? `<p class="job-error">${jobErrorHTML(j)}</p>` : `<p class="tile-meta">${esc(j.status)}</p>`}
+        <div class="row tile-actions">
+          ${failed ? `<button class="btn primary" data-job-act="retry" data-id="${j.id}">${I('repeat')} Try again</button>
+            <button class="btn secondary" data-job-act="remove" data-id="${j.id}">${I('x')} Remove</button>`
+            : `<button class="btn secondary" data-job-act="cancel" data-id="${j.id}">${I('x')} Cancel</button>`}
+        </div>
+      </div>
+    </article>`;
+  }
+  // One compact row per job on the Create page.
+  function jobRowHTML(j) {
+    const icon = j.state === 'running' ? '<span class="spinner"></span>' : j.state === 'done' ? I('check') : I('info');
+    const detail = j.state === 'running' ? esc(j.status)
+      : j.state === 'done' ? esc(`Ready · ${j.cards} cards · ${j.questions} questions`)
+      : jobErrorHTML(j);
+    const actions = j.state === 'running' ? `<button class="btn small" data-job-act="cancel" data-id="${j.id}">${I('x')} Cancel</button>`
+      : j.state === 'done' ? `<a class="btn primary go small" href="#roadmap/${j.setId}">${I('route')} Open</a>`
+      : `<button class="btn primary small" data-job-act="retry" data-id="${j.id}">${I('repeat')} Try again</button><button class="btn ghost small" data-job-act="remove" data-id="${j.id}" aria-label="Remove">${I('x')}</button>`;
+    return `<li class="job-row ${j.state}" data-job="${j.id}">
+      <span class="job-ico">${icon}</span>
+      <div class="job-text"><b class="job-name">${esc(jobLabel(j))}</b><small>${detail}</small></div>
+      <div class="job-actions">${actions}</div>
+    </li>`;
+  }
+  function jobsListHTML() {
+    const list = myJobs();
+    if (!list.length) return '';
+    const n = list.filter(j => j.state === 'running').length;
+    return `<div class="section-head jobs-head"><h2>${n ? `Being made (${n})` : 'Your new sets'}</h2></div>
+      <ul class="job-list">${list.map(jobRowHTML).join('')}</ul>
+      ${n ? '<p class="hint">You can start another set below, or leave this page. Keep this tab open until they finish.</p>' : ''}`;
+  }
+  function wireJobs(root) {
+    root.querySelectorAll('[data-job-act]').forEach(b => b.onclick = e => {
+      e.preventDefault();
+      const j = jobs.find(x => x.id === b.dataset.id); if (!j) return;
+      const act = b.dataset.jobAct;
+      if (act === 'cancel') { if (j.ctrl) j.ctrl.abort(); dropJob(j); toast(`Cancelled "${jobLabel(j)}"`); }
+      else if (act === 'remove') dropJob(j);
+      else if (act === 'retry') runJob(j);
+    });
+  }
+  function clearDoneJobs() { for (const j of jobs.slice()) if (j.state === 'done') jobs.splice(jobs.indexOf(j), 1); }
+  function dropJob(j) {
+    const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1);
+    if (j.preview) URL.revokeObjectURL(j.preview);
+    jobsChanged(true);
+  }
+  // Redraw what shows the jobs. A status change swaps just that job's row or tile, so typing in the form isn't interrupted.
+  // `structure` = a job was added, finished or removed: the job list is redrawn, and Home / Your creations re-render.
+  function jobsChanged(structure, j) {
+    renderChrome();
+    const path = location.hash.replace(/^#\/?/, '').split('/')[0];
+    if (path === 'create') {
+      const go = app.querySelector('#go');
+      if (go) go.innerHTML = `${I('sparkles')} ${runningJobs().length ? 'Generate another' : 'Generate with Claude'}`;
+      if (!structure && j) {
+        const row = app.querySelector(`.job-row[data-job="${j.id}"]`);
+        if (row) { row.outerHTML = jobRowHTML(j); wireJobs(app.querySelector('#jobs')); return; }
+      }
+      const box = app.querySelector('#jobs');
+      if (box) { box.innerHTML = jobsListHTML(); box.hidden = !myJobs().length; wireJobs(box); }
+    } else if (path === 'creations' || path === 'home' || !path) {
+      if (!structure && j) {
+        const tile = app.querySelector(`.job-tile[data-job="${j.id}"]`);
+        if (tile) { tile.outerHTML = jobTileHTML(j); wireJobs(app); }
+        return;
+      }
+      route();
+    }
+  }
 
   function renderCreate() {
     const s = settings();
@@ -1154,6 +1263,8 @@
     app.innerHTML = `<section class="create">
       <h1>Create a study set</h1>
       ${s.apiKey ? '' : `<div class="banner">${I('key')}<div>Notely makes sets with your own Claude API key. Add one in <a href="#settings">Settings</a>.</div></div>`}
+
+      <div class="jobs" id="jobs" ${myJobs().length ? '' : 'hidden'}>${jobsListHTML()}</div>
 
       <p class="lead">Add photos of your notes, type a topic, or both.</p>
 
@@ -1179,8 +1290,7 @@
 
       <div class="error ${st.errorKind === 'credits' ? 'credits' : ''}" id="error" ${st.error ? '' : 'hidden'}>${st.errorKind === 'credits' ? I('key') : ''}<div>${esc(st.error)}${st.errorLink ? ` <a class="btn primary small" href="${esc(st.errorLink)}" target="_blank" rel="noopener">Add credits</a>` : ''}${st.errorKind === 'auth' ? ' <a class="btn ghost small" href="#settings">Open Settings</a>' : ''}</div></div>
       <div class="row">
-        <button class="btn primary big" id="go" ${st.busy ? 'disabled' : ''}>${st.busy ? '<span class="spinner"></span> ' + esc(st.status || 'Working…') : I('sparkles') + ' Generate with Claude'}</button>
-        ${st.busy ? `<button type="button" class="btn big" id="cancel-gen">${I('x')} Cancel</button>` : ''}
+        <button class="btn primary big" id="go">${I('sparkles')} ${runningJobs().length ? 'Generate another' : 'Generate with Claude'}</button>
       </div>
       <p class="hint">Photos are compressed in your browser and sent only to the Claude API. Nothing is uploaded anywhere else.</p>
     </section>`;
@@ -1193,7 +1303,7 @@
     const topicEl = app.querySelector('#topic');
     topicEl.value = st.topic;
     topicEl.oninput = () => st.topic = topicEl.value;
-    topicEl.onkeydown = e => { if (e.key === 'Enter' && !st.busy) { e.preventDefault(); generate(); } };
+    topicEl.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); generate(); } };
     const fileInput = app.querySelector('#files');
     fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ''; };
     const drop = app.querySelector('#drop');
@@ -1201,8 +1311,7 @@
     drop.ondragleave = () => drop.classList.remove('over');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
     app.querySelector('#go').onclick = generate;
-    const cancelBtn = app.querySelector('#cancel-gen');
-    if (cancelBtn) cancelBtn.onclick = cancelGenerate;
+    wireJobs(app.querySelector('#jobs'));
     renderPreviews();
   }
   function addFiles(list) {
@@ -1214,65 +1323,80 @@
     box.innerHTML = createState.files.map((f, i) => `<div class="preview"><img src="${URL.createObjectURL(f)}" alt=""><button type="button" class="x" data-rm="${i}" aria-label="Remove">${I('x')}</button><span>${i + 1}</span></div>`).join('');
     box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { createState.files.splice(+b.dataset.rm, 1); renderPreviews(); });
   }
-  async function generate() {
+  // Check the form, hand it to a new background job, and empty the form for the next set.
+  function generate() {
     const st = createState, s = settings(), u = currentUser();
     st.error = ''; st.errorKind = ''; st.errorLink = null;
     // Photos, a topic, or both. With a topic, Claude also draws on its own knowledge.
     const topicMode = !!st.topic.trim();
     if (!topicMode && !st.files.length) { st.error = 'Add photos of your notes, type a topic, or both.'; return renderCreate(); }
     if (!API.canGenerate(s.apiKey)) { st.error = 'Add your Claude API key in Settings first.'; st.errorKind = 'auth'; return renderCreate(); }
+    const j = {
+      id: uid(), owner: u.id, source: topicMode ? 'topic' : 'photos', state: 'running', status: '',
+      topic: topicMode ? st.topic.trim() : '', name: st.name.trim(), instructions: st.instructions.trim(),
+      files: st.files.slice(),
+    };
+    if (j.files.length) j.preview = URL.createObjectURL(j.files[0]);
+    jobs.push(j);
+    st.files = []; st.topic = ''; st.name = ''; st.instructions = '';
+    renderCreate();
+    window.scrollTo({ top: 0, behavior: 'smooth' }); // the new job's row is at the top of the page
+    toast(`Making "${jobLabel(j)}". You can start another set now.`, 3500);
+    runJob(j);
+  }
+  // Make one set. Runs on its own: it reads nothing from the form, so the form is free for the next set.
+  async function runJob(j) {
+    const s = settings();
     const ctrl = new AbortController(), signal = ctrl.signal;
-    st.ctrl = ctrl;
-    // After Cancel (or a newer run), this run must not touch the page any more.
-    const live = () => st.ctrl === ctrl && !signal.aborted;
-    const show = m => { if (live()) { st.status = m; renderCreate(); } };
-    st.busy = true;
+    Object.assign(j, { ctrl, state: 'running', error: '', errorKind: '', errorLink: null, status: '' });
+    // After Cancel (or a retry), this run must not touch the job any more.
+    const live = () => j.ctrl === ctrl && !signal.aborted && jobs.includes(j);
+    const show = m => { if (live()) { j.status = m; jobsChanged(false, j); } };
+    jobsChanged(true);
     try {
       let r, cover = null;
-      if (topicMode) {
+      if (j.topic) {
         // Topic, with or without photos: with them, Claude uses the notes and its own knowledge of the topic.
         const images = [];
-        if (st.files.length) {
+        if (j.files.length) {
           show('Compressing photos…');
-          for (const f of st.files) { images.push(await API.toBase64(f)); if (!live()) return; }
-          cover = await API.thumbnail(st.files[0]);
+          for (const f of j.files) { images.push(await API.toBase64(f)); if (!live()) return; }
+          cover = await API.thumbnail(j.files[0]);
           if (!live()) return;
         }
-        show('Writing your set with Claude… (this can take a minute)');
+        show('Writing your set with Claude…');
         let langName = '';
         try { langName = new Intl.DisplayNames(['en'], { type: 'language' }).of(I18N.lang) || ''; } catch (e) { /* older browsers */ }
-        r = await API.generateTopic({ images, topic: st.topic.trim(), name: st.name.trim(), instructions: st.instructions.trim(), langName, apiKey: s.apiKey, model: s.model, signal });
+        r = await API.generateTopic({ images, topic: j.topic, name: j.name, instructions: j.instructions, langName, apiKey: s.apiKey, model: s.model, signal });
       } else {
         show('Compressing photos…');
         const images = [];
-        for (const f of st.files) { images.push(await API.toBase64(f)); if (!live()) return; }
-        cover = await API.thumbnail(st.files[0]);
+        for (const f of j.files) { images.push(await API.toBase64(f)); if (!live()) return; }
+        cover = await API.thumbnail(j.files[0]);
         if (!live()) return;
-        show('Reading your notes with Claude… (this can take a minute)');
-        r = await API.generate({ images, name: st.name.trim(), instructions: st.instructions.trim(), apiKey: s.apiKey, model: s.model, signal, onStatus: show });
+        show('Reading your notes with Claude…');
+        r = await API.generate({ images, name: j.name, instructions: j.instructions, apiKey: s.apiKey, model: s.model, signal });
       }
       if (!live()) return;
-      st.ctrl = null;
-      const c = sanitize(r, { name: st.name.trim(), cover, owner: u.id, topic: topicMode ? st.topic.trim() : '' });
+      const c = sanitize(r, { name: j.name, cover, owner: j.owner, topic: j.topic });
       await putC(c);
-      u.stats.xp += 25; markStep(u, 'set'); saveUser(u); renderChrome();
-      st.files = []; st.topic = ''; st.name = ''; st.instructions = ''; st.busy = false; st.status = '';
+      // The reward goes to whoever started the set, even if someone else is logged in by now.
+      const cur = currentUser();
+      const owner = cur && cur.id === j.owner ? cur : users().find(x => x.id === j.owner);
+      if (owner && owner.stats) { owner.stats.xp += 25; markStep(owner, 'set'); saveUser(owner); }
+      Object.assign(j, { state: 'done', ctrl: null, setId: c.id, name: c.name, cards: c.cards.length, questions: c.questions.length + c.written.length, files: [] });
+      if (j.preview) { URL.revokeObjectURL(j.preview); j.preview = null; }
+      // Only the Create page keeps a "Ready" row; elsewhere the real tile takes the job's place.
+      if (!location.hash.startsWith('#create')) jobs.splice(jobs.indexOf(j), 1);
       toast(`Created "${c.name}" · ${c.cards.length} cards, ${c.questions.length + c.written.length} questions`, 4000);
-      location.hash = '#creations';
+      jobsChanged(true);
       if (s.autoLecture !== false) prepareLecture(c);
     } catch (e) {
-      if (st.ctrl !== ctrl || signal.aborted) return; // cancelled: cancelGenerate already reset the page
-      st.ctrl = null;
-      st.busy = false; st.status = ''; st.error = e.message || String(e); st.errorKind = e.kind || ''; st.errorLink = e.link || null;
-      renderCreate();
+      if (!live()) return; // cancelled or removed
+      Object.assign(j, { state: 'failed', ctrl: null, error: e.message || String(e), errorKind: e.kind || '', errorLink: e.link || null });
+      toast(`Could not make "${jobLabel(j)}"`, 4000);
+      jobsChanged(true);
     }
-  }
-  // Stop the request to Claude and put the Create page back as it was. Photos, name and instructions stay.
-  function cancelGenerate() {
-    const st = createState;
-    if (st.ctrl) st.ctrl.abort();
-    st.ctrl = null; st.busy = false; st.status = ''; st.error = ''; st.errorKind = ''; st.errorLink = null;
-    renderCreate();
   }
   function sanitize(r, meta) {
     const topic = x => String(x.topic || '').trim(); // a topic name here; Roadmap.fromNames turns it into an id
