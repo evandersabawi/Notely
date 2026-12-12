@@ -1101,7 +1101,7 @@
     const lectureNote = prepping ? `<span class="tile-prep"><span class="spinner"></span> ${esc(prepping.text)}</span>` : (c.lecture ? `<span class="tile-prep ok">${I('check')} Lecture ready</span>` : '');
     const cover = c.cover ? `style="background-image:url(${c.cover})"` : '';
     return `<article class="tile">
-      <div class="tile-cover" ${cover}>${c.cover ? '' : I('book')}</div>
+      <div class="tile-cover" ${cover}>${c.cover ? '' : Cover.html(c)}</div>
       <div class="tile-body">
         ${kickerHTML(c)}
         <div class="tile-title-row">
@@ -1415,7 +1415,7 @@
       id: uid(), createdAt: Date.now(), owner: meta.owner,
       name: meta.name || r.title || 'Untitled notes',
       subject: r.subject || '', summary: r.summary || '',
-      cover: meta.cover,
+      emoji: String(r.emoji || '').trim().slice(0, 16), cover: meta.cover,
       ...(meta.topic ? { source: 'topic', topic: meta.topic } : {}),
       cards, questions, written, monsters, stats: {}, model: r._model,
     };
@@ -1668,7 +1668,7 @@
     try { const r = await fetch('audio/sample_lecture.json', { cache: 'no-cache' }); if (r.ok) { const L = await r.json(); lecture = { title: L.title, sections: L.sections, createdAt: Date.now(), model: 'sample' }; } } catch (e) { /* offline or file:// */ }
     return {
       lecture,
-      id: 'sample-' + uid(), createdAt: Date.now(), owner: u ? u.id : undefined, name: 'Photosynthesis (sample)', subject: 'Biology – Plant Processes',
+      id: 'sample-' + uid(), createdAt: Date.now(), owner: u ? u.id : undefined, name: 'Photosynthesis (sample)', subject: 'Biology – Plant Processes', emoji: '🌱',
       summary: 'Photosynthesis converts light energy into chemical energy stored in glucose. It happens in chloroplasts and has two stages: the light-dependent reactions and the Calvin cycle.',
       cover: null, stats: {},
       topics: [

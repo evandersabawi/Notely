@@ -5,10 +5,11 @@
   const SCHEMA = {
     type: 'object',
     additionalProperties: false,
-    required: ['title', 'subject', 'summary', 'topics', 'cards', 'questions', 'written', 'monsters'],
+    required: ['title', 'subject', 'emoji', 'summary', 'topics', 'cards', 'questions', 'written', 'monsters'],
     properties: {
       title: { type: 'string', description: 'Short title for this set of notes (2-6 words).' },
       subject: { type: 'string', description: 'Subject area, e.g. "Biology - Cell Division".' },
+      emoji: { type: 'string', description: 'One emoji that fits the set\'s specific content, shown big on its cover: the thing the notes are about rather than the school subject, e.g. 🐷 for Animal Farm, 🌱 for photosynthesis, 🌋 for volcanoes, 🏺 for ancient Egypt. Exactly one emoji, no text.' },
       summary: { type: 'string', description: 'Two or three sentences summarizing the notes.' },
       topics: { type: 'array', items: { type: 'string' }, description: 'The 3-8 topics the notes cover, as short names (2-5 words), in the order the notes teach them. Every card and question belongs to exactly one of them.' },
       cards: {
