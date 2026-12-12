@@ -152,3 +152,11 @@ test('markAnswer: an answer that is itself a list is checked whole', async () =>
   assert.equal((await Marking.markAnswer(item, 'Bluebell, Jessie', j.markOne)).correct, false);
   assert.deepEqual(j.asked, ['Bluebell, Jessie']);
 });
+
+test('markAnswer: "He gets shot" for "He is wounded" goes to the checker whole (not split, not a guess list)', async () => {
+  const item = { answer: 'He is wounded' };
+  const j = fakeJudge(item, { 'he gets shot': true });
+  assert.deepEqual(await Marking.markAnswer(item, 'He gets shot', j.markOne), { correct: true, byMeaning: true });
+  assert.deepEqual(j.asked, ['He gets shot']);
+  assert.equal((await Marking.markAnswer(item, 'he gets shot or killed', fakeJudge(item, { 'he gets shot': true }).markOne)).correct, false);
+});
