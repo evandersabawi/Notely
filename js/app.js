@@ -1285,10 +1285,13 @@
     const topic = x => String(x.topic || '').trim(); // a topic name here; Roadmap.fromNames turns it into an id
     const cards = (r.cards || []).filter(k => k && k.front && k.back).map(k => ({ front: String(k.front).trim(), back: String(k.back).trim(), topic: topic(k),
       wrong: (Array.isArray(k.wrong) ? k.wrong : []).map(x => String(x).trim()).filter(x => x && x !== String(k.back).trim()).slice(0, 3) }));
+    // `card`: the front of the card a question tests (kept only when it names one), so Not needed on that card hides it too.
+    const fronts = new Set(cards.map(k => k.front.toLowerCase()));
+    const card = q => { const f = String(q.card || '').trim(); return f && fronts.has(f.toLowerCase()) ? { card: f } : {}; };
     const questions = (r.questions || []).filter(q => q && q.question && Array.isArray(q.choices) && q.choices.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4)
-      .map(q => ({ question: String(q.question).trim(), choices: q.choices.map(x => String(x).trim()), answer: q.answer, explanation: String(q.explanation || '').trim(), topic: topic(q) }));
+      .map(q => ({ question: String(q.question).trim(), choices: q.choices.map(x => String(x).trim()), answer: q.answer, explanation: String(q.explanation || '').trim(), topic: topic(q), ...card(q) }));
     const written = (r.written || []).filter(q => q && q.question && q.answer)
-      .map(q => ({ question: String(q.question).trim(), answer: String(q.answer).trim(), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(x => String(x).trim()).filter(Boolean), explanation: String(q.explanation || '').trim(), topic: topic(q) }));
+      .map(q => ({ question: String(q.question).trim(), answer: String(q.answer).trim(), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(x => String(x).trim()).filter(Boolean), explanation: String(q.explanation || '').trim(), topic: topic(q), ...card(q) }));
     const monsters = (r.monsters || []).filter(m => m && m.name).slice(0, 5).map(m => ({ name: String(m.name).trim() }));
     if (cards.length < 2) throw new Error(meta.topic ? 'Claude could not write enough cards on this topic. Try describing it in more detail.' : 'Claude could not find enough content in these photos. Try clearer or closer photos.');
     const c = {
