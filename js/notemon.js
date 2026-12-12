@@ -20,10 +20,10 @@
   const COMBOS = [
     { id: 'triple',  name: 'Triple Strike', seq: ['strike', 'strike', 'strike'], desc: 'Double damage.' },
     { id: 'counter', name: 'Counter',       seq: ['guard', 'strike'],            desc: 'Extra damage, and you take no damage this turn.' },
-    { id: 'thunder', name: 'Thunderclap',   seq: ['strike', 'blast'],            desc: 'Stuns the monster for a turn.' },
-    { id: 'overload', name: 'Overload',     seq: ['blast', 'blast'],             desc: 'Double damage, with a little recoil.' },
+    { id: 'thunder', name: 'Thunderclap',   seq: ['strike', 'blast'],            desc: 'Hits harder and stuns the monster, so it skips its next turn.' },
+    { id: 'overload', name: 'Overload',     seq: ['blast', 'blast'],             desc: 'Double damage, but you take 8 damage too.' },
     { id: 'ricochet', name: 'Ricochet',     seq: ['guard', 'blast'],             desc: 'Hits twice.' },
-    { id: 'wind',    name: 'Second Wind',   seq: ['guard', 'guard'],             desc: 'Heal 20 HP and gain energy.' },
+    { id: 'wind',    name: 'Second Wind',   seq: ['guard', 'guard'],             desc: 'Heal 20 HP and gain an extra energy.' },
   ];
   function comboFor(chain, move) {
     const c = [...chain, move];
@@ -296,8 +296,18 @@
       return badge(y.burn > 0, 'bad', 'Burned') + badge(y.weak, 'bad', 'Weakened') + badge(y.lucky, 'gold', 'Lucky') + badge(y.double, 'gold', 'Double damage');
     };
     const energyHTML = (e = S.you.energy) => `<div class="energy" title="Energy">${Array.from({ length: MAX_ENERGY }, (_, i) => `<i class="${i < e ? 'on' : ''}"></i>`).join('')}</div>`;
-    const chainHTML = () => S.chain.length
-      ? `<div class="chain"><span>Chain</span>${S.chain.map(mv => `<span class="chip">${I(MOVES[mv].icon)}</span>`).join('')}</div>` : '<div class="chain"></div>';
+    // A move written out as icon + name. Plain text, not a button: it only names the move.
+    const mvTag = mv => `<span class="mv-tag ${mv}">${I(MOVES[mv].icon)}<span>${MOVES[mv].name}</span></span>`;
+    const seqHTML = seq => seq.map(mvTag).join('<span class="seq-arrow" aria-hidden="true">→</span>');
+    // The moves you've landed in a row so far. The last ones can set up a combo.
+    const chainHTML = () => {
+      const ready = ['strike', 'blast', 'guard'].some(mv => canUse(S, mv) && comboFor(S.chain, mv));
+      const hint = !S.chain.length ? 'Land moves in a row to set up a combo.'
+        : ready ? 'Gold moves finish a combo. A wrong answer resets your chain.'
+        : 'A wrong answer resets your chain.';
+      return `<div class="chain">${S.chain.length ? `<span class="chain-label">Your chain</span>${seqHTML(S.chain)}` : ''}</div>
+        <p class="chain-hint">${hint}</p>`;
+    };
 
     function frame() {
       root.innerHTML = `
@@ -360,11 +370,16 @@
           return `<button class="move ${mv} ${combo ? 'has-combo' : ''}" data-mv="${mv}" ${ok ? '' : 'disabled'}>
             <span class="move-name">${I(M.icon)}<b>${M.name}</b></span>
             <small>${M.desc}</small>
-            ${combo ? `<span class="combo-tag"><span>Combo</span> <b>${combo.name}</b></span>` : ''}
+            ${combo ? `<span class="combo-tag">
+              <span class="ct-head">${I('layers')}<span>Combo</span> <b>${combo.name}</b></span>
+              <span class="ct-seq">${combo.seq.map(m => `<span>${MOVES[m].name}</span>`).join('<span aria-hidden="true"> → </span>')}</span>
+              <span class="ct-desc">${combo.desc}</span>
+            </span>` : ''}
           </button>`;
         }).join('')}</div>
-        <details class="combo-book"><summary>${I('layers')} <span>Combos</span></summary>
-          <ul>${COMBOS.map(k => `<li><span class="seq">${k.seq.map(mv => `<span class="chip" title="${MOVES[mv].name}">${I(MOVES[mv].icon)}</span>`).join('')}</span><b>${k.name}</b><span class="cdesc">${k.desc}</span></li>`).join('')}</ul>
+        <details class="combo-book"><summary>${I('layers')} <span>How combos work</span>${I('chevronDown', 'chev')}</summary>
+          <p class="combo-intro">Land these moves one after another, answering right each time, to trigger a combo. A wrong answer resets your chain. Combo attacks can’t be dodged.</p>
+          <ul>${COMBOS.map(k => `<li><span class="seq">${seqHTML(k.seq)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
         </details>`;
       root.querySelectorAll('.move').forEach(b => b.onclick = () => ask(b.dataset.mv));
     }
