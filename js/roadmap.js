@@ -336,7 +336,7 @@ const Roadmap = (() => {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
       const context = activeCards(c).filter(k => k.front && k.back && (!item.topic || k.topic === item.topic)).slice(0, 40)
         .map(k => `${k.front} → ${k.back}`);
-      return API.judge({ item: { question: item.q, answer: item.answer, accepted: item.accepted || [], explanation: item.explanation || '', setName: c.name || '', context },
+      return API.judge({ item: { question: item.q, answer: item.answer, accepted: item.accepted || [], explanation: item.explanation || '', setName: c.name || '', fromTopic: c.source === 'topic', context },
         typed, apiKey: s.apiKey, model: s.model, signal: ctl.signal }).finally(() => clearTimeout(timer));
     };
   }

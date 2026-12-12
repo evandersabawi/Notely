@@ -91,10 +91,72 @@ test('alternatives: a typed answer offering choices is split so each can be chec
   assert.deepEqual(Marking.alternatives('major assertions or major claims'), ['major assertions', 'major claims']);
   assert.deepEqual(Marking.alternatives('mitosis / meiosis'), ['mitosis', 'meiosis']);
   assert.deepEqual(Marking.alternatives('a; b, c'), ['a', 'b', 'c']);
+  assert.deepEqual(Marking.alternatives('mitosis, meiosis'), ['mitosis', 'meiosis']);
+  // A comma inside a longer, detailed answer is not a list of guesses: kept whole for the checker.
+  assert.deepEqual(Marking.alternatives("dogs, raised from Jessie and Bluebell's puppies"), ["dogs, raised from Jessie and Bluebell's puppies"]);
+  assert.deepEqual(Marking.alternatives("Jessie and Bluebell's 9 puppies"), ["Jessie and Bluebell's 9 puppies"]);
   assert.deepEqual(Marking.alternatives('1,000'), ['1,000']);
   assert.deepEqual(Marking.alternatives('salt and pepper'), ['salt and pepper']);
   assert.deepEqual(Marking.alternatives('Major claims'), ['Major claims']);
   // Each part on its own: only the right one passes, so "X or Y" with a wrong guess can't pass as a whole.
   const item = { answer: 'Major claims' };
   assert.deepEqual(Marking.alternatives('major claims or evidence').map(p => Marking.markWritten(p, item)), [true, false]);
+});
+
+// markAnswer with a stand-in for Claude's check: `knows` maps a wording to Claude's verdict, and `asked`
+// records what was sent to Claude.
+function fakeJudge(item, knows) {
+  const asked = [];
+  const markOne = async p => {
+    if (Marking.markWritten(p, item)) return 'spelling';
+    asked.push(p);
+    return knows[Marking.norm(p)] ? 'meaning' : false;
+  };
+  return { asked, markOne };
+}
+const dogs = { answer: 'Dogs', accepted: [] };
+const pupsOK = { "jessie and bluebells 9 puppies": true, puppies: true, "dogs raised from jessie and bluebells puppies": true };
+
+test('markAnswer: a more detailed correct answer goes to the checker whole and passes', async () => {
+  const j = fakeJudge(dogs, pupsOK);
+  assert.deepEqual(await Marking.markAnswer(dogs, "Jessie and Bluebell's 9 puppies", j.markOne), { correct: true, byMeaning: true });
+  assert.deepEqual(j.asked, ["Jessie and Bluebell's 9 puppies"]);
+  const k = fakeJudge(dogs, pupsOK);
+  assert.equal((await Marking.markAnswer(dogs, "dogs, raised from Jessie and Bluebell's puppies", k.markOne)).correct, true);
+  assert.equal(k.asked.length, 1);
+});
+
+test('markAnswer: the right answer needs no checker', async () => {
+  const j = fakeJudge(dogs, {});
+  assert.deepEqual(await Marking.markAnswer(dogs, 'the dogs', j.markOne), { correct: true, byMeaning: false });
+  assert.deepEqual(j.asked, []);
+});
+
+test('markAnswer: lists of guesses still fail', async () => {
+  const j = fakeJudge(dogs, pupsOK);
+  assert.equal((await Marking.markAnswer(dogs, 'dogs or pigs', j.markOne)).correct, false);
+  assert.equal((await Marking.markAnswer(dogs, 'pigs, sheep, dogs', j.markOne)).correct, false);
+  assert.equal((await Marking.markAnswer(dogs, 'puppies / pigs', j.markOne)).correct, false);
+  // More than three alternatives is guessing, whatever they are: not even sent to the checker.
+  const k = fakeJudge(dogs, pupsOK);
+  assert.equal((await Marking.markAnswer(dogs, 'dogs or puppies or pigs or hens', k.markOne)).correct, false);
+  assert.deepEqual(k.asked, []);
+  // Every part right (two wordings of the same answer) is fine.
+  assert.equal((await Marking.markAnswer(dogs, 'dogs or puppies', fakeJudge(dogs, pupsOK).markOne)).correct, true);
+});
+
+test('markAnswer: an answer that is itself a list is checked whole', async () => {
+  const item = { answer: 'Jessie, Bluebell' };
+  const j = fakeJudge(item, {});
+  assert.equal((await Marking.markAnswer(item, 'Jessie, Bluebell', j.markOne)).correct, true);
+  assert.equal((await Marking.markAnswer(item, 'Bluebell, Jessie', j.markOne)).correct, false);
+  assert.deepEqual(j.asked, ['Bluebell, Jessie']);
+});
+
+test('markAnswer: "He gets shot" for "He is wounded" goes to the checker whole (not split, not a guess list)', async () => {
+  const item = { answer: 'He is wounded' };
+  const j = fakeJudge(item, { 'he gets shot': true });
+  assert.deepEqual(await Marking.markAnswer(item, 'He gets shot', j.markOne), { correct: true, byMeaning: true });
+  assert.deepEqual(j.asked, ['He gets shot']);
+  assert.equal((await Marking.markAnswer(item, 'he gets shot or killed', fakeJudge(item, { 'he gets shot': true }).markOne)).correct, false);
 });
