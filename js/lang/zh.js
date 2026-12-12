@@ -855,4 +855,6 @@ I18N.register('zh', {
   "Question {n} of {m}": "第 {n} 题，共 {m} 题",
   "Seconds left": "剩余秒数",
   "Land all 3 and it doesn’t get a turn.": "3 题全对，它就没有回合。",
+  "hits": "连击",
+  "Tap to skip": "点击跳过",
 });

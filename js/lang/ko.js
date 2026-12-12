@@ -855,4 +855,6 @@ I18N.register('ko', {
   "Question {n} of {m}": "{m}문제 중 {n}번째",
   "Seconds left": "남은 시간(초)",
   "Land all 3 and it doesn’t get a turn.": "3문제를 모두 맞히면 상대는 턴을 갖지 못합니다.",
+  "hits": "히트",
+  "Tap to skip": "탭하여 건너뛰기",
 });
