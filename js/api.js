@@ -35,12 +35,74 @@ const API = (() => {
     return err;
   }
 
+  // Read a streamed (server-sent events) Messages response. Returns { text, after, stopReason, stopDetails, model, usage }.
+  // Streaming lets a long set (big topic, many photos) take as long as it needs without the request timing out.
+  async function readStream(res) {
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', text = '', after = null, stopReason = null, stopDetails = null, model = '', usage = {};
+    const handle = raw => {
+      const data = raw.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n');
+      if (!data) return;
+      let ev; try { ev = JSON.parse(data); } catch (e) { return; }
+      if (ev.type === 'message_start' && ev.message) { model = ev.message.model || model; usage = { ...usage, ...(ev.message.usage || {}) }; }
+      else if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') { text += ev.delta.text; if (after != null) after += ev.delta.text; }
+      // A refusal fallback partway through: the fallback model goes on from the text so far. Also keep what
+      // comes after the switch on its own, in case it starts over instead.
+      else if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'fallback') after = '';
+      else if (ev.type === 'message_delta') {
+        if (ev.delta && ev.delta.stop_reason) stopReason = ev.delta.stop_reason;
+        if (ev.delta && ev.delta.stop_details) stopDetails = ev.delta.stop_details;
+        if (ev.usage) usage = { ...usage, ...ev.usage };
+      }
+      else if (ev.type === 'error') throw friendlyError(ev.error && ev.error.type === 'overloaded_error' ? 529 : 500, ev);
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true }).replace(/\r/g, '');
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 2); }
+    }
+    if (buf.trim()) handle(buf);
+    return { text, after, stopReason, stopDetails, model, usage };
+  }
+
+  // A reply cut off by max_tokens is unfinished JSON. Keep everything up to the last complete object or array
+  // inside it and close the brackets that are still open, so a set that ran out of room near the end (say, in
+  // the monster names) still has its cards and questions. Returns the parsed object, or null.
+  function salvageJSON(out) {
+    const stack = [];
+    let inStr = false, esc = false, cut = -1, cutStack = null;
+    for (let i = 0; i < out.length; i++) {
+      const ch = out[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === '{' || ch === '[') stack.push(ch);
+      else if (ch === '}' || ch === ']') {
+        stack.pop();
+        if (stack.length) { cut = i + 1; cutStack = stack.slice(); }
+      }
+    }
+    if (cut < 0) return null;
+    const closers = cutStack.reverse().map(c => (c === '{' ? '}' : ']')).join('');
+    try { return JSON.parse(out.slice(0, cut) + closers); } catch (e) { return null; }
+  }
+
   // One structured-output request to Claude. Returns the parsed JSON object.
-  async function request({ apiKey, model: m, system, content, schema, maxTokens = 16000, effort = 'high', signal }) {
+  // `cutMsg`: what to tell the student if the reply runs out of room and cannot be used.
+  // `salvage(parsed)`: optional; returns true if a cut-off reply is still complete enough to use.
+  async function request({ apiKey, model: m, system, content, schema, maxTokens = 32000, effort = 'high', signal, cutMsg, salvage }) {
     if (!apiKey) throw new Error('No API key set. Add one in Settings.');
     const body = {
       model: model(m),
       max_tokens: maxTokens,
+      stream: true,
       system,
       thinking: { type: 'adaptive' },
       messages: [{ role: 'user', content }],
@@ -57,37 +119,57 @@ const API = (() => {
       body.fallbacks = 'default';
       headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
     }
-    let res;
+    const offline = () => { const err = new Error('Could not reach the Claude API. Check your internet connection.'); err.kind = 'network'; return err; };
+    let res, data;
     try {
       res = await fetch(ENDPOINT, { method: 'POST', headers, body: JSON.stringify(body), signal });
     } catch (e) {
       if (signal && signal.aborted) throw e;
-      const err = new Error('Could not reach the Claude API. Check your internet connection.'); err.kind = 'network'; throw err;
+      throw offline();
     }
     if (!res.ok) {
       let j = null;
       try { j = await res.json(); } catch (e) { /* ignore */ }
       throw friendlyError(res.status, j);
     }
-    const data = await res.json();
-    if (data.stop_reason === 'refusal') {
-      const why = data.stop_details && data.stop_details.explanation ? ' ' + data.stop_details.explanation : '';
+    try { data = await readStream(res); }
+    catch (e) {
+      if ((signal && signal.aborted) || e.kind) throw e;
+      throw offline();
+    }
+    if (data.stopReason === 'refusal') {
+      const why = data.stopDetails && data.stopDetails.explanation ? ' ' + data.stopDetails.explanation : '';
       throw new Error('Claude declined this request.' + why);
     }
-    if (data.stop_reason === 'max_tokens') throw new Error('The response was cut off. Try fewer photos at once.');
-    const out = data.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    let parsed;
-    try { parsed = JSON.parse(out); } catch (e) { throw new Error('Could not parse the generated result. Please try again.'); }
+    let parsed = null;
+    if (data.stopReason === 'max_tokens') {
+      parsed = salvage ? salvageJSON(data.text) : null;
+      if (!parsed || !salvage(parsed)) throw new Error(cutMsg || 'The response was cut off. Please try again.');
+      parsed._cut = true;
+    } else {
+      for (const t of [data.text, data.after]) {
+        if (t == null || parsed) continue;
+        try { parsed = JSON.parse(t); } catch (e) { /* try the next */ }
+      }
+      if (!parsed) throw new Error('Could not parse the generated result. Please try again.');
+    }
     parsed._model = data.model;
     parsed._usage = data.usage;
     return parsed;
   }
 
+  // Study sets are long (cards with wrong answers, questions, written questions), and thinking shares the
+  // max_tokens budget, so give them plenty of room. A set cut off near the end is kept if it is still usable.
+  const SET_MAX_TOKENS = 64000;
+  const usableSet = r => Array.isArray(r.topics) && r.topics.length > 0 && Array.isArray(r.cards) && r.cards.length >= 8
+    && Array.isArray(r.questions) && r.questions.length >= 3;
+
   // Photos of notes -> study set.
   async function generate({ images, name, mode, instructions, apiKey, model: m, onStatus, signal }) {
     if (!images.length) throw new Error('Add at least one photo of your notes.');
     onStatus && onStatus('Reading your notes with Claude…');
-    return request({ apiKey, model: m, system: SYSTEM, content: Prompts.setContent(images, name, mode, instructions), schema: SCHEMA, signal });
+    return request({ apiKey, model: m, system: SYSTEM, content: Prompts.setContent(images, name, mode, instructions), schema: SCHEMA, signal,
+      maxTokens: SET_MAX_TOKENS, salvage: usableSet, cutMsg: 'This set was too long to finish. Try fewer photos at once.' });
   }
 
   // A typed topic (photos optional) -> study set, written from Claude's own knowledge.
@@ -95,22 +177,24 @@ const API = (() => {
   async function generateTopic({ images = [], topic, name, mode, instructions, langName, apiKey, model: m, signal }) {
     if (!String(topic || '').trim()) throw new Error('Type a topic to study.');
     const system = images.length ? Prompts.TOPIC_NOTES_SYSTEM : Prompts.TOPIC_SYSTEM;
-    return request({ apiKey, model: m, system, content: Prompts.topicContent(topic, name, mode, instructions, langName, images), schema: SCHEMA, signal });
+    return request({ apiKey, model: m, system, content: Prompts.topicContent(topic, name, mode, instructions, langName, images), schema: SCHEMA, signal,
+      maxTokens: SET_MAX_TOKENS, salvage: usableSet,
+      cutMsg: images.length ? 'This set was too long to finish. Try fewer photos at once, or a narrower topic.' : 'This set was too long to finish. Try a narrower topic, such as a few chapters or one theme.' });
   }
 
   // Study set -> spoken lecture script (text only, no photos needed).
   async function lecture({ creation, apiKey, model: m }) {
-    return request({ apiKey, model: m, system: LECTURE_SYSTEM, content: Prompts.lectureContent(creation), schema: LECTURE_SCHEMA, maxTokens: 8000, effort: 'medium' });
+    return request({ apiKey, model: m, system: LECTURE_SYSTEM, content: Prompts.lectureContent(creation), schema: LECTURE_SCHEMA, maxTokens: 16000, effort: 'medium' });
   }
 
   // Older set without topics -> topic groups (by item index). Small, text only.
   async function topics({ creation, apiKey, model: m, signal }) {
-    return request({ apiKey, model: m, system: Prompts.TOPICS_SYSTEM, content: Prompts.topicsContent(creation), schema: Prompts.TOPICS_SCHEMA, maxTokens: 6000, effort: 'low', signal });
+    return request({ apiKey, model: m, system: Prompts.TOPICS_SYSTEM, content: Prompts.topicsContent(creation), schema: Prompts.TOPICS_SCHEMA, maxTokens: 16000, effort: 'low', signal });
   }
 
   // Weak topics after a roadmap quiz -> a short lesson per topic and new questions for the next quiz.
   async function review({ creation, focus, apiKey, model: m, signal }) {
-    return request({ apiKey, model: m, system: Prompts.REVIEW_SYSTEM, content: Prompts.reviewContent(creation, focus), schema: Prompts.REVIEW_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
+    return request({ apiKey, model: m, system: Prompts.REVIEW_SYSTEM, content: Prompts.reviewContent(creation, focus), schema: Prompts.REVIEW_SCHEMA, maxTokens: 32000, effort: 'medium', signal });
   }
 
   // Does a typed quiz answer mean the same as the expected one? A small, fast call on Haiku (the user's own
