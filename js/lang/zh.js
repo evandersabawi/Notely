@@ -817,4 +817,6 @@ I18N.register('zh', {
   "Type a topic to study.": "请输入要学习的主题。",
   "Writing your set with Claude… (this can take a minute)": "Claude 正在编写你的学习集……（可能需要一分钟）",
   "Claude could not write enough cards on this topic. Try describing it in more detail.": "Claude 无法就这个主题写出足够的卡片。请试着描述得更详细一些。",
+  "Add your notes too, and Claude uses both: your notes first, then what it knows to fill the gaps.": "也可以添加你的笔记，Claude 会两者兼用：先用你的笔记，再用自己的知识补充空缺。",
+  "Your topic and any photos are sent only to the Claude API. Nothing is uploaded anywhere else.": "你的主题和添加的照片只会发送给 Claude API，不会上传到其他任何地方。",
 });

@@ -817,4 +817,6 @@ I18N.register('pt', {
   "Type a topic to study.": "Digite um tema para estudar.",
   "Writing your set with Claude… (this can take a minute)": "Escrevendo seu set com o Claude… (pode levar um minuto)",
   "Claude could not write enough cards on this topic. Try describing it in more detail.": "O Claude não conseguiu escrever cartões suficientes sobre este tema. Tente descrevê-lo com mais detalhes.",
+  "Add your notes too, and Claude uses both: your notes first, then what it knows to fill the gaps.": "Adicione suas anotações também, e o Claude usa as duas coisas: primeiro suas anotações, depois o que ele sabe para preencher as lacunas.",
+  "Your topic and any photos are sent only to the Claude API. Nothing is uploaded anywhere else.": "Seu tema e as fotos que você adicionar são enviados apenas para a API do Claude. Nada é enviado para outro lugar.",
 });

@@ -817,4 +817,6 @@ I18N.register('ja', {
   "Type a topic to study.": "勉強するトピックを入力してください。",
   "Writing your set with Claude… (this can take a minute)": "Claude がセットを作成中…（1分ほどかかることがあります）",
   "Claude could not write enough cards on this topic. Try describing it in more detail.": "このトピックでは十分なカードを作れませんでした。もう少し詳しく書いてみてください。",
+  "Add your notes too, and Claude uses both: your notes first, then what it knows to fill the gaps.": "ノートも追加すると、Claude は両方を使います。まずあなたのノート、足りない部分は自分の知識で補います。",
+  "Your topic and any photos are sent only to the Claude API. Nothing is uploaded anywhere else.": "トピックと追加した写真は Claude API にのみ送信されます。ほかの場所にはアップロードされません。",
 });

@@ -1168,14 +1168,15 @@
       <label class="field"><span>Name <small>(optional, Claude will title it otherwise)</small></span>
         <input class="input" id="name" placeholder="${topicMode ? 'e.g. Animal Farm' : 'e.g. Chapter 4 – Cell Division'}" value="${esc(st.name)}" maxlength="80"></label>
 
-      ${topicMode ? '' : `<div class="field"><span>Photos of your notes</span>
+      <div class="field"><span>Photos of your notes${topicMode ? ' <small>(optional)</small>' : ''}</span>
         <label class="dropzone" id="drop">
           <input type="file" id="files" accept="image/*" multiple hidden>
           <div class="drop-ico">${I('camera')}</div>
           <div><b>Tap to add photos</b><br><small>or drag &amp; drop · several pages at once is fine</small></div>
         </label>
         <div class="previews" id="previews"></div>
-      </div>`}
+        ${topicMode ? '<small class="hint">Add your notes too, and Claude uses both: your notes first, then what it knows to fill the gaps.</small>' : ''}
+      </div>
 
       <label class="field"><span>Special instructions <small>(optional)</small></span>
         <textarea class="input" id="instructions" rows="3" maxlength="1000" placeholder="${topicMode ? 'e.g. Chapters 1–5 only, high school level.' : 'e.g. Only chapters 1–3, not 4–6.'}"></textarea>
@@ -1186,7 +1187,7 @@
         <button class="btn primary big" id="go" ${st.busy ? 'disabled' : ''}>${st.busy ? '<span class="spinner"></span> ' + esc(st.status || 'Working…') : I('sparkles') + ' Generate with Claude'}</button>
         ${st.busy ? `<button type="button" class="btn big" id="cancel-gen">${I('x')} Cancel</button>` : ''}
       </div>
-      <p class="hint">${topicMode ? 'Your topic is sent only to the Claude API. Nothing is uploaded anywhere else.' : 'Photos are compressed in your browser and sent only to the Claude API. Nothing is uploaded anywhere else.'}</p>
+      <p class="hint">${topicMode ? 'Your topic and any photos are sent only to the Claude API. Nothing is uploaded anywhere else.' : 'Photos are compressed in your browser and sent only to the Claude API. Nothing is uploaded anywhere else.'}</p>
     </section>`;
 
     const nameEl = app.querySelector('#name');
@@ -1245,10 +1246,18 @@
     try {
       let r, cover = null;
       if (topicMode) {
+        // Photos are optional here: with them, Claude uses the notes and its own knowledge of the topic.
+        const images = [];
+        if (st.files.length) {
+          show('Compressing photos…');
+          for (const f of st.files) { images.push(await API.toBase64(f)); if (!live()) return; }
+          cover = await API.thumbnail(st.files[0]);
+          if (!live()) return;
+        }
         show('Writing your set with Claude… (this can take a minute)');
         let langName = '';
         try { langName = new Intl.DisplayNames(['en'], { type: 'language' }).of(I18N.lang) || ''; } catch (e) { /* older browsers */ }
-        r = await API.generateTopic({ topic: st.topic.trim(), name: st.name.trim(), instructions: st.instructions.trim(), langName, apiKey: s.apiKey, model: s.model, signal });
+        r = await API.generateTopic({ images, topic: st.topic.trim(), name: st.name.trim(), instructions: st.instructions.trim(), langName, apiKey: s.apiKey, model: s.model, signal });
       } else {
         show('Compressing photos…');
         const images = [];

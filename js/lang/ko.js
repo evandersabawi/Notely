@@ -817,4 +817,6 @@ I18N.register('ko', {
   "Type a topic to study.": "공부할 주제를 입력하세요.",
   "Writing your set with Claude… (this can take a minute)": "Claude가 세트를 작성하는 중… (1분 정도 걸릴 수 있어요)",
   "Claude could not write enough cards on this topic. Try describing it in more detail.": "이 주제로 카드를 충분히 만들지 못했어요. 조금 더 자세히 설명해 보세요.",
+  "Add your notes too, and Claude uses both: your notes first, then what it knows to fill the gaps.": "노트도 추가하면 Claude가 둘 다 사용해요. 먼저 노트를 쓰고, 빠진 부분은 자신의 지식으로 채웁니다.",
+  "Your topic and any photos are sent only to the Claude API. Nothing is uploaded anywhere else.": "주제와 추가한 사진은 Claude API로만 전송됩니다. 다른 곳에는 업로드되지 않습니다.",
 });
