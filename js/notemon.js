@@ -13,8 +13,12 @@
     blast:    { name: 'Blast',    icon: 'zap',    lo: 4,  hi: 30, desc: 'Wild damage. Could be huge.' },
     guard:    { name: 'Guard',    icon: 'shield', lo: 0,  hi: 0,  desc: 'Block most of the next hit and heal a little.' },
     finisher: { name: 'Finisher', icon: 'star',   lo: 38, hi: 48, desc: 'Needs 3 energy. Huge damage that can’t be dodged or blocked.' },
+    // Hidden move. Only Second Wind can push energy past full; at 4 energy this unlocks.
+    // Answer ULTRA_QUESTIONS right in a row, each against the clock, and it fires at once: the monster gets no turn.
+    ultra:    { name: 'Ultra Energy Blast', icon: 'burst', lo: 95, hi: 125, desc: 'Answer 3 in a row against the clock. Fires instantly and can’t be dodged or blocked.' },
   };
-  const MAX_ENERGY = 3;
+  const MAX_ENERGY = 3, OVERCHARGE = 4;
+  const ULTRA_QUESTIONS = 3, ULTRA_SECONDS = 15;
 
   // Checked longest first. `seq` is the end of your chain of landed moves.
   const COMBOS = [
@@ -104,7 +108,8 @@
     if (m.stun) why = 'stunned';
     else if (move) {
       const combo = canUse(S, move) ? comboFor(S.chain, move) : null;
-      if (combo && combo.id === 'counter') why = 'counter';
+      if (move === 'ultra') why = 'ultra';
+      else if (combo && combo.id === 'counter') why = 'counter';
       else if (combo && combo.id === 'thunder') why = 'thunder';
       else if (move === 'guard') { why = 'guard'; mult = GUARD_MULT; }
     }
@@ -134,7 +139,7 @@
     const id = S.rng.pick(w), ev = EVENTS.find(e => e.id === id);
     if (ev.id === 'lucky') S.you.lucky = true;
     if (ev.id === 'berry') S.you.hp = Math.min(S.you.max, S.you.hp + 10);
-    if (ev.id === 'surge') S.you.energy = Math.min(MAX_ENERGY, S.you.energy + 1);
+    if (ev.id === 'surge') S.you.energy = gain(S.you.energy, MAX_ENERGY);
     if (ev.id === 'trip') S.mon.stun = true;
     if (ev.id === 'double') S.you.double = true;
     return ev;
@@ -150,34 +155,60 @@
     };
   }
 
-  const canUse = (S, move) => move !== 'finisher' || S.you.energy >= MAX_ENERGY;
+  // +1 energy up to `cap`, never taking away overcharge you already have.
+  const gain = (e, cap) => Math.max(e, Math.min(cap, e + 1));
+  const canUse = (S, move) => move === 'finisher' ? S.you.energy >= MAX_ENERGY : move === 'ultra' ? S.you.energy >= OVERCHARGE : true;
 
   // Play one turn. Returns a list of steps for the screen to show one at a time:
   // { who: 'you'|'mon', log, dmg?, heal?, crit?, combo?, fx? } plus a final { end: 'caught'|'won'|'lost' } when relevant.
-  function playTurn(S, move, correct) {
+  // Ultra Energy Blast: `right` = how many of its questions were answered right (all of them lands it).
+  function playTurn(S, move, correct, right = correct ? 1 : 0) {
     const r = S.rng, you = S.you, m = S.mon, name = S.names[S.mi], steps = [];
     const add = st => { st.snap = snapshot(S); steps.push(st); return st; };
-    S.turn++; S.answered++;
-    let guardMult = 1, noDamage = false;
+    S.turn++;
+    let guardMult = 1, noDamage = false, instant = false;
 
-    if (!correct) {
+    if (move === 'ultra') {
+      S.ultraTries = (S.ultraTries || 0) + 1;
+      S.answered += Math.min(ULTRA_QUESTIONS, right + (correct ? 0 : 1)); S.correct += right;
+      you.energy = 0;
+      if (!correct) {
+        S.streak = 0; S.chain = [];
+        add({ who: 'you', fx: 'fizzle', log: 'The blast fizzled! Your energy is spent.' });
+      } else {
+        S.streak += right; S.chain = []; S.ultras = (S.ultras || 0) + 1; instant = true;
+        let dmg = r.int(MOVES.ultra.lo, MOVES.ultra.hi);
+        if (you.double) { dmg *= 2; you.double = false; }
+        you.weak = false; you.lucky = false;
+        dmg = Math.round(dmg);
+        m.shield = 0; m.vanish = false;
+        m.hp = Math.max(0, m.hp - dmg);
+        S.bestHit = Math.max(S.bestHit, dmg);
+        add({ who: 'you', dmg, ultra: true, fx: 'ultra', log: 'Ultra Energy Blast! {name} takes {n}!', n: dmg });
+      }
+    } else if (!correct) {
+      S.answered++;
       S.streak = 0; S.chain = [];
       add({ who: 'you', fx: 'miss', log: 'Wrong answer! Your move missed.' });
     } else {
-      S.correct++; S.streak++;
+      S.answered++; S.correct++; S.streak++;
       const combo = comboFor(S.chain, move);
       S.chain = combo ? [] : [...S.chain, move].slice(-2);
       if (combo) S.combos++;
-      if (move !== 'finisher') you.energy = Math.min(MAX_ENERGY, you.energy + 1);
+      if (move !== 'finisher') you.energy = gain(you.energy, MAX_ENERGY);
 
       if (move === 'guard') {
         guardMult = GUARD_MULT;
         const heal = Math.min(you.max - you.hp, combo && combo.id === 'wind' ? 20 : 6);
         you.hp += heal;
-        if (combo && combo.id === 'wind') { you.energy = Math.min(MAX_ENERGY, you.energy + 1); add({ who: 'you', combo, heal, fx: 'heal', log: 'Combo! You recover {n} HP.', n: heal }); }
+        if (combo && combo.id === 'wind') {
+          const was = you.energy; you.energy = gain(you.energy, OVERCHARGE);
+          add({ who: 'you', combo, heal, fx: 'heal', log: 'Combo! You recover {n} HP.', n: heal });
+          if (you.energy >= OVERCHARGE && was < OVERCHARGE) add({ who: 'you', fx: 'overcharge', log: 'Overcharged! Your energy spills past full…' });
+        }
         else add({ who: 'you', heal, fx: 'guard', log: heal ? 'You brace yourself and recover {n} HP.' : 'You brace yourself.', n: heal });
       } else {
-        if (move === 'finisher') you.energy = 0;
+        if (move === 'finisher') you.energy -= MAX_ENERGY; // overcharge left over is kept
         const hits = combo && combo.id === 'ricochet' ? 2 : 1;
         const pierce = move === 'finisher' || !!combo;
         for (let h = 0; h < hits && m.hp > 0; h++) {
@@ -226,6 +257,9 @@
       add({ who: 'mon', fx: 'roar', log: '{name} is furious! Phase two!' });
     }
 
+    // The Ultra Energy Blast is instant: the monster doesn't get to answer it.
+    if (instant) { rollIntent(S); return steps; }
+
     // Monster's action.
     const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * (m.enraged ? 1.25 : 1));
     const hurtYou = (raw, log, extra = {}) => {
@@ -264,7 +298,7 @@
 
   // Rough balance check: a player who answers right with probability `acc` and picks moves sensibly.
   function simulate(acc, runs = 4000) {
-    let wins = 0, caught = 0, turns = 0, combos = 0;
+    let wins = 0, caught = 0, turns = 0, combos = 0, ultraTries = 0, ultras = 0;
     const names = ['A', 'B', 'C', 'D', 'E'];
     for (let i = 0; i < runs; i++) {
       const S = newBattle(names, Math.random);
@@ -273,6 +307,12 @@
         rollEvent(S);
         let move;
         const c = ['strike', 'blast', 'guard'].map(mv => [mv, comboFor(S.chain, mv)]).filter(([, k]) => k);
+        if (canUse(S, 'ultra')) {
+          let right = 0; while (right < ULTRA_QUESTIONS && Math.random() < acc) right++;
+          const steps = playTurn(S, 'ultra', right === ULTRA_QUESTIONS, right);
+          const e = steps.find(s => s.end); if (e) { over = true; if (e.end === 'won') wins++; }
+          continue;
+        }
         if (canUse(S, 'finisher')) move = 'finisher';
         else if (['mega', 'charge'].includes(S.mon.intent) && S.mon.intent === 'mega') move = 'guard';
         else if (c.length && Math.random() < 0.7) move = c[0][0];
@@ -280,12 +320,13 @@
         const steps = playTurn(S, move, Math.random() < acc);
         const e = steps.find(s => s.end); if (e) { over = true; if (e.end === 'won') wins++; }
       }
-      caught += S.caught.length; turns += S.turn; combos += S.combos;
+      caught += S.caught.length; turns += S.turn; combos += S.combos; ultras += S.ultras || 0; ultraTries += S.ultraTries || 0;
     }
-    return { acc, winRate: +(wins / runs).toFixed(2), avgCaught: +(caught / runs).toFixed(2), avgTurns: Math.round(turns / runs), avgCombos: +(combos / runs).toFixed(1) };
+    return { acc, winRate: +(wins / runs).toFixed(2), avgCaught: +(caught / runs).toFixed(2), avgTurns: Math.round(turns / runs), avgCombos: +(combos / runs).toFixed(1),
+      ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { MOVES, COMBOS, INTENTS, MAX_ENERGY, comboFor, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming };
+  const Engine = { MOVES, COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -311,6 +352,7 @@
       counter: 'Counter: you take no damage if you answer right.',
       thunder: 'Thunderclap stuns it first if you answer right.',
       stunned: 'It’s stunned and will skip this turn.',
+      ultra: 'Land all 3 and it doesn’t get a turn.',
     };
     const span = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
     const intentHTML = move => {
@@ -327,9 +369,10 @@
       return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned');
     };
     const youBadges = (y = S.you) => {
-      return badge(y.burn > 0, 'bad', 'Burned') + badge(y.weak, 'bad', 'Weakened') + badge(y.lucky, 'gold', 'Lucky') + badge(y.double, 'gold', 'Double damage');
+      return badge(y.energy >= OVERCHARGE, 'ultra', 'Overcharged') + badge(y.burn > 0, 'bad', 'Burned') + badge(y.weak, 'bad', 'Weakened') + badge(y.lucky, 'gold', 'Lucky') + badge(y.double, 'gold', 'Double damage');
     };
-    const energyHTML = (e = S.you.energy) => `<div class="energy" title="Energy">${Array.from({ length: MAX_ENERGY }, (_, i) => `<i class="${i < e ? 'on' : ''}"></i>`).join('')}</div>`;
+    // Three pips, plus a fourth glowing one only while overcharged (it stays a secret until then).
+    const energyHTML = (e = S.you.energy) => `<div class="energy ${e > MAX_ENERGY ? 'over' : ''}" title="Energy">${Array.from({ length: Math.max(MAX_ENERGY, e) }, (_, i) => `<i class="${i >= MAX_ENERGY ? 'on extra' : i < e ? 'on' : ''}"></i>`).join('')}</div>`;
     // A move written out as icon + name. Plain text, not a button: it only names the move.
     const mvTag = mv => `<span class="mv-tag ${mv}">${I(MOVES[mv].icon)}<span>${MOVES[mv].name}</span></span>`;
     const seqHTML = seq => seq.map(mvTag).join('<span class="seq-arrow" aria-hidden="true">→</span>');
@@ -397,8 +440,14 @@
       refresh();
       say(msg || 'Pick a move, then answer to land it.');
       const moves = ['strike', 'blast', 'guard', 'finisher'];
+      // The hidden move: it only shows up while you're overcharged, and isn't listed anywhere else.
+      const ultra = canUse(S, 'ultra') ? `<button class="move ultra" data-mv="ultra">
+          <span class="move-name">${I(MOVES.ultra.icon)}<b>${MOVES.ultra.name}</b><span class="ultra-tag">Unlocked</span></span>
+          <small>${MOVES.ultra.desc}</small>
+        </button>` : '';
       $('#panel').innerHTML = `
         ${chainHTML()}
+        ${ultra}
         <div class="moves">${moves.map(mv => {
           const M = MOVES[mv], ok = canUse(S, mv), combo = ok ? comboFor(S.chain, mv) : null;
           return `<button class="move ${mv} ${combo ? 'has-combo' : ''}" data-mv="${mv}" ${ok ? '' : 'disabled'}>
@@ -420,23 +469,97 @@
 
     // Step 2: answer to land it.
     function ask(move) {
+      if (move === 'ultra') return askUltra();
       const item = nextQ(), M = MOVES[move];
       $('#m-intent').innerHTML = intentHTML(move);
       $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b></div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
       say('Answer correctly to land your move.');
       askChoices(root, item).then(async ({ correct }) => {
         if (!alive) return;
-        if (!correct) {
-          const after = $('#after');
-          after.innerHTML = `<div class="explain"><p class="qtext">${esc(item.explanation || '')}</p><button class="btn primary" id="cont">${I('arrowRight')} Continue</button></div>`;
-          if (!item.explanation) after.querySelector('p').remove();
-          say('Wrong! The answer was "{answer}".', { answer: item.choices[item.answer] });
-          await new Promise(res => { after.querySelector('#cont').onclick = res; });
-        } else await wait(350);
+        if (!correct) await showMiss(item, 'Wrong! The answer was "{answer}".');
+        else await wait(350);
         if (!alive) return;
         $('#panel').innerHTML = '';
         await play(playTurn(S, move, correct));
       });
+    }
+
+    // Show the right answer (and why) after a miss, and wait for Continue.
+    async function showMiss(item, log) {
+      const after = $('#after');
+      after.innerHTML = `<div class="explain"><p class="qtext">${esc(item.explanation || '')}</p><button class="btn primary" id="cont">${I('arrowRight')} Continue</button></div>`;
+      if (!item.explanation) after.querySelector('p').remove();
+      say(log, { answer: item.choices[item.answer] });
+      await new Promise(res => { after.querySelector('#cont').onclick = res; });
+    }
+
+    // The Ultra Energy Blast: ULTRA_QUESTIONS questions in a row, each against the clock. One miss or one timeout and it fizzles.
+    async function askUltra() {
+      const M = MOVES.ultra, secs = Engine.ULTRA_SECONDS, n = Engine.ULTRA_QUESTIONS;
+      let right = 0;
+      for (let i = 0; i < n; i++) {
+        const item = nextQ();
+        const pips = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'on' : k === i ? 'now' : ''}"></i>`).join('');
+        $('#m-intent').innerHTML = intentHTML('ultra');
+        $('#panel').innerHTML = `<div class="qpanel ultra-q">
+          <div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b><span class="ultra-pips" aria-label="Question ${i + 1} of ${n}">${pips}</span></div>
+          <div class="ultra-clock">${I('timer')}<div class="ultra-bar"><i style="animation-duration:${secs}s"></i></div><span id="u-secs" aria-label="Seconds left">${secs}</span></div>
+          <p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
+        say(i === 0 ? 'Charging! Answer {n} in a row before time runs out.' : 'Keep going! {n} to go.', { n: i === 0 ? n : n - i });
+        const btns = [...root.querySelectorAll('.choice')];
+        let left = secs, tick;
+        const timeUp = new Promise(res => {
+          tick = setInterval(() => {
+            left--; const el = $('#u-secs'); if (el) el.textContent = Math.max(0, left);
+            if (left <= 5) root.querySelector('.ultra-clock')?.classList.add('low');
+            if (left <= 0) res({ correct: false, timeout: true });
+          }, 1000);
+        });
+        const res = await Promise.race([askChoices(root, item), timeUp]);
+        clearInterval(tick);
+        if (!alive) return;
+        root.querySelector('.ultra-clock')?.classList.add('stop');
+        if (res.timeout) { btns.forEach(b => b.disabled = true); btns[item.answer]?.classList.add('correct'); }
+        if (!res.correct) {
+          await showMiss(item, res.timeout ? 'Time’s up! The answer was "{answer}".' : 'Wrong! The answer was "{answer}".');
+          if (!alive) return;
+          $('#panel').innerHTML = '';
+          return play(playTurn(S, 'ultra', false, right));
+        }
+        right++;
+        await wait(350);
+        if (!alive) return;
+      }
+      $('#panel').innerHTML = '';
+      await play(playTurn(S, 'ultra', true, right));
+    }
+
+    // The Ultra Energy Blast's animation: your character charges up, energy explodes out of it in every direction,
+    // and the shockwave rolls across the arena into the monster. Resolves at the moment of impact.
+    // CSS only (see .ub-* in styles.css); with reduced motion it's a short glow and flash.
+    async function ultraFX() {
+      const arena = root.querySelector('.arena'), me = $('#p-sprite'), mon = $('#m-sprite');
+      if (!arena || !me) return;
+      const box = arena.getBoundingClientRect(), a = me.getBoundingClientRect(), b = mon ? mon.getBoundingClientRect() : a;
+      const x = a.left + a.width / 2 - box.left, y = a.top + a.height / 2 - box.top;
+      const reach = Math.max(1, b.left + b.width / 2 - box.left - x);
+      const fx = document.createElement('div');
+      fx.className = 'ub'; fx.setAttribute('aria-hidden', 'true');
+      fx.style.cssText = `--x:${x}px;--y:${y}px;--reach:${reach}px`;
+      const sparks = Array.from({ length: 24 }, (_, i) => {
+        const ang = i * 15 + (i % 3) * 6, dist = 100 + (i * 41) % 150, size = 5 + (i * 5) % 8;
+        return `<i class="ub-spark" style="--a:${ang}deg;--d:${dist}px;--s:${size}px;--t:${(i % 4) * 40}ms"></i>`;
+      }).join('');
+      fx.innerHTML = `<span class="ub-flash"></span><span class="ub-gather"></span><span class="ub-core"></span><span class="ub-rays"></span>
+        <span class="ub-ring"></span><span class="ub-ring r2"></span><span class="ub-wave"></span>${sparks}`;
+      arena.appendChild(fx);
+      me.classList.add('ub-charging');
+      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      await wait(reduce ? 150 : 520);            // charge up
+      fx.classList.add('boom'); me.classList.remove('ub-charging'); flash('.arena', 'quake');
+      $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); // the overcharge is spent
+      await wait(reduce ? 150 : 430);            // explosion, then the wave reaches the monster
+      setTimeout(() => fx.remove(), 1400);
     }
 
     // Step 3: show what happened, one step at a time.
@@ -451,6 +574,17 @@
           p.innerHTML = `<span>Combo!</span> <b>${st.combo.name}</b>`;
           p.classList.remove('show'); void p.offsetWidth; p.classList.add('show');
         }
+        if (st.fx === 'ultra') {
+          await ultraFX();
+          if (!alive) return;
+          const p = $('#combo-pop');
+          p.innerHTML = `<b>${MOVES.ultra.name}!</b>`;
+          p.classList.remove('show'); void p.offsetWidth; p.classList.add('show');
+          flash('#m-sprite', 'ultra-hit');
+          floatNum('mon', '-' + st.dmg, 'big ultra');
+        }
+        if (st.fx === 'overcharge') flash('#p-sprite', 'pulse');
+        if (st.fx === 'fizzle') flash('#p-sprite', 'hit');
         if (st.fx === 'hit') { flash('#m-sprite', 'hit'); floatNum('mon', (st.crit ? '★ ' : '') + '-' + st.dmg, st.crit || st.combo ? 'big' : ''); }
         if (st.dmgYou) { flash('#p-sprite', 'hit'); floatNum('me', '-' + st.dmgYou, ''); }
         if (st.dmgYou === 0 && st.fx === 'attack') floatNum('me', '0', 'ok');
@@ -462,7 +596,7 @@
         if (st.fx === 'monHeal') floatNum('mon', '+' + st.n, 'ok');
         say(st.log, { n: st.n, b: st.b, name: st.snap.name });
         refresh(st.snap);
-        await wait(st.fx === 'caught' ? 1300 : st.combo ? 1200 : 950);
+        await wait(st.fx === 'ultra' ? 1500 : st.fx === 'caught' ? 1300 : st.combo || st.fx === 'overcharge' ? 1200 : 950);
       }
       if (!alive) return;
       const ev = rollEvent(S);
