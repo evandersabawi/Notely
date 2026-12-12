@@ -151,18 +151,67 @@ const Games = (() => {
     return `<form class="written" autocomplete="off">
       <input class="input" id="typed" type="text" placeholder="Type your answer" aria-label="Your answer" autocapitalize="off" spellcheck="false" enterkeyhint="done">
       <div class="row"><button class="btn primary go" type="submit">${I('check')} Check</button><button class="btn ghost" type="button" id="idk">I don't know</button></div>
+      <p class="checking" role="status" hidden><span class="spinner"></span> Checking your answer…</p>
     </form>`;
   }
-  // Wire the answer box; resolves with {correct, typed}.
-  function askWritten(panel, item) {
+  // Verdicts Claude already gave ("does this typed answer mean the same?"), so the same answer to the same
+  // question is never asked about twice. Kept on this device, newest last, at most JUDGED_MAX.
+  const JUDGED = 'notely.judged', JUDGED_MAX = 500;
+  const judgedKey = (item, typed) => [item.q, item.answer, norm(typed)].join('\u241f');
+  function judgedGet(k) { try { return (JSON.parse(localStorage.getItem(JUDGED)) || {})[k]; } catch (e) { return undefined; } }
+  function judgedSet(k, v) {
+    try {
+      const all = JSON.parse(localStorage.getItem(JUDGED)) || {};
+      delete all[k]; all[k] = v ? 1 : 0;
+      const keys = Object.keys(all);
+      for (const old of keys.slice(0, Math.max(0, keys.length - JUDGED_MAX))) delete all[old];
+      localStorage.setItem(JUDGED, JSON.stringify(all));
+    } catch (e) { /* storage full or blocked: just don't remember */ }
+  }
+  // Is it worth asking Claude? Only for a real attempt the local check turned down.
+  const judgeable = typed => /\p{L}/u.test(typed) && typed.length <= 80;
+  // Most alternatives a typed answer may offer ("X or Y") before it counts as guessing.
+  const MAX_ALTERNATIVES = 3;
+  // Is one typed wording right? The local check first; when it says no and the caller gave a
+  // `judge(item, typed)` (which asks Claude), Claude's verdict: does it mean the same thing? Any failure
+  // (no key, offline, slow) keeps the local "no". Resolves with 'spelling' (local match), 'meaning' (Claude) or false.
+  async function markOne(item, typed, judge, onChecking) {
+    if (markWritten(typed, item)) return 'spelling';
+    if (!judge || !judgeable(typed)) return false;
+    const k = judgedKey(item, typed), known = judgedGet(k);
+    if (known !== undefined) return known ? 'meaning' : false;
+    onChecking && onChecking();
+    try {
+      const same = await judge(item, typed);
+      if (typeof same !== 'boolean') return false;
+      judgedSet(k, same);
+      return same ? 'meaning' : false;
+    } catch (e) { return false; }
+  }
+  // The whole answer. One that offers alternatives ("major assertions or major claims") is right only when
+  // every alternative is: one right guess among wrong ones is wrong. Resolves with { correct, byMeaning }
+  // (byMeaning: some part was accepted because it means the same, not by spelling).
+  async function markAnswer(item, typed, judge, onChecking) {
+    if (markWritten(typed, item)) return { correct: true, byMeaning: false };
+    // Split only when the answer itself is one thing (an answer like "cats, dogs" is checked whole).
+    const parts = Marking.alternatives(item.answer).length > 1 ? [typed] : Marking.alternatives(typed);
+    if (parts.length > MAX_ALTERNATIVES) return { correct: false, byMeaning: false };
+    const marks = await Promise.all((parts.length ? parts : [typed]).map(p => markOne(item, p, judge, onChecking)));
+    const correct = marks.every(Boolean);
+    return { correct, byMeaning: correct && marks.includes('meaning') };
+  }
+  // Wire the answer box; resolves with {correct, typed, byMeaning}.
+  function askWritten(panel, item, judge) {
     return new Promise(resolve => {
       const form = panel.querySelector('.written'), input = form.querySelector('#typed');
-      const finish = typed => {
+      const finish = async typed => {
         form.querySelectorAll('input, button').forEach(x => x.disabled = true);
         form.querySelector('.row').hidden = true;
-        const correct = markWritten(typed, item);
+        const checking = form.querySelector('.checking');
+        const { correct, byMeaning } = typed ? await markAnswer(item, typed, judge, () => { checking.hidden = false; }) : { correct: false, byMeaning: false };
+        checking.hidden = true;
         input.classList.add(correct ? 'correct' : 'wrong');
-        resolve({ correct, typed });
+        resolve({ correct, typed, byMeaning });
       };
       form.onsubmit = e => { e.preventDefault(); if (!input.value.trim()) return input.focus(); finish(input.value.trim()); };
       form.querySelector('#idk').onclick = () => finish('');
@@ -263,7 +312,9 @@ const Games = (() => {
   // q, answer, accepted, explanation}). Items may carry a `topic`. Calls onFinish with
   // { score, total, pct, answers: [{ item, correct, picked?, typed? }] } (one entry per question, in order).
   // ("Not needed" is only offered on flash cards, not on quiz questions.)
-  function quizRun(root, items, { onFinish, top = '' } = {}) {
+  // `judge(item, typed)`, optional: asks Claude whether a typed answer the local check turned down means the
+  // same thing (see markAnswer); resolves true or false.
+  function quizRun(root, items, { onFinish, top = '', judge = null } = {}) {
     items = items.slice();
     let idx = 0, score = 0;
     const answers = [];
@@ -278,8 +329,10 @@ const Games = (() => {
           <div class="feedback" id="fb" hidden></div>
           <div class="row right"><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;
-      const asked = isWritten ? askWritten(root, item) : askChoices(root, item);
-      asked.then(({ correct, picked, typed }) => {
+      const panel = root.querySelector('.qpanel');
+      const asked = isWritten ? askWritten(root, item, judge) : askChoices(root, item);
+      asked.then(({ correct, picked, typed, byMeaning }) => {
+        if (!panel.isConnected) return; // left the quiz while Claude was checking
         const entry = isWritten ? { item, correct, typed } : { item, correct, picked };
         answers.push(entry);
         if (correct) score++;
@@ -288,7 +341,8 @@ const Games = (() => {
         fb.hidden = false;
         fb.className = 'feedback ' + (correct ? 'good' : 'bad');
         fb.innerHTML = (correct
-          ? '<b>Correct.</b> ' + (isWritten && norm(typed) !== norm(item.answer) ? `The answer is <b class="ans">${esc(answerText)}</b>. ` : '')
+          ? '<b>Correct.</b> ' + (byMeaning ? `Your answer means the same as <b class="ans">${esc(answerText)}</b>. `
+            : isWritten && norm(typed) !== norm(item.answer) ? `The answer is <b class="ans">${esc(answerText)}</b>. ` : '')
           : `<b>Not quite.</b> The answer is <b class="ans">${esc(answerText)}</b>. `) + esc(item.explanation || '');
         const n = root.querySelector('#next');
         n.hidden = false; n.focus();
