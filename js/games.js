@@ -156,7 +156,9 @@ const Games = (() => {
   }
   // Verdicts Claude already gave ("does this typed answer mean the same?"), so the same answer to the same
   // question is never asked about twice. Kept on this device, newest last, at most JUDGED_MAX.
-  const JUDGED = 'notely.judged', JUDGED_MAX = 500;
+  // The name carries the checker's version: when its rules change, old verdicts are dropped and asked again.
+  const JUDGED = 'notely.judged.v2', JUDGED_MAX = 500;
+  try { localStorage.removeItem('notely.judged'); } catch (e) { /* storage blocked */ }
   const judgedKey = (item, typed) => [item.q, item.answer, norm(typed)].join('\u241f');
   function judgedGet(k) { try { return (JSON.parse(localStorage.getItem(JUDGED)) || {})[k]; } catch (e) { return undefined; } }
   function judgedSet(k, v) {
@@ -170,8 +172,6 @@ const Games = (() => {
   }
   // Is it worth asking Claude? Only for a real attempt the local check turned down.
   const judgeable = typed => /\p{L}/u.test(typed) && typed.length <= 80;
-  // Most alternatives a typed answer may offer ("X or Y") before it counts as guessing.
-  const MAX_ALTERNATIVES = 3;
   // Is one typed wording right? The local check first; when it says no and the caller gave a
   // `judge(item, typed)` (which asks Claude), Claude's verdict: does it mean the same thing? Any failure
   // (no key, offline, slow) keeps the local "no". Resolves with 'spelling' (local match), 'meaning' (Claude) or false.
@@ -188,18 +188,8 @@ const Games = (() => {
       return same ? 'meaning' : false;
     } catch (e) { return false; }
   }
-  // The whole answer. One that offers alternatives ("major assertions or major claims") is right only when
-  // every alternative is: one right guess among wrong ones is wrong. Resolves with { correct, byMeaning }
-  // (byMeaning: some part was accepted because it means the same, not by spelling).
-  async function markAnswer(item, typed, judge, onChecking) {
-    if (markWritten(typed, item)) return { correct: true, byMeaning: false };
-    // Split only when the answer itself is one thing (an answer like "cats, dogs" is checked whole).
-    const parts = Marking.alternatives(item.answer).length > 1 ? [typed] : Marking.alternatives(typed);
-    if (parts.length > MAX_ALTERNATIVES) return { correct: false, byMeaning: false };
-    const marks = await Promise.all((parts.length ? parts : [typed]).map(p => markOne(item, p, judge, onChecking)));
-    const correct = marks.every(Boolean);
-    return { correct, byMeaning: correct && marks.includes('meaning') };
-  }
+  // The whole answer (the rules for answers that offer alternatives are in Marking.markAnswer).
+  const markAnswer = (item, typed, judge, onChecking) => Marking.markAnswer(item, typed, p => markOne(item, p, judge, onChecking));
   // Wire the answer box; resolves with {correct, typed, byMeaning}.
   function askWritten(panel, item, judge) {
     return new Promise(resolve => {

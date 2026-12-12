@@ -138,12 +138,34 @@ const Marking = (() => {
 
   // A typed answer that offers alternatives ("major assertions or major claims", "mitosis / meiosis") split
   // into its parts, so the caller can require every part to be right: listing guesses must not pass. Splits on
-  // " or " (and o / ou / oder / oppure / 或 / または / 또는), "/", ";" and ", ". One part means no alternatives.
-  const OR = /\s+(?:or|o|ou|oder|oppure)\s+|\s*(?:或|または|또는|[/;])\s*|,\s+/iu;
+  // " or " (and o / ou / oder / oppure / 或 / または / 또는), "/" and ";". Commas split too, but only when every
+  // comma-separated piece is short (3 words or fewer), so a list of terms ("mitosis, meiosis") is split while a
+  // longer answer with a comma in it ("dogs, raised from Jessie's puppies") stays whole. One part means no
+  // alternatives.
+  const OR = /\s+(?:or|o|ou|oder|oppure)\s+|\s*(?:或|または|또는|[/;])\s*/iu;
+  const words = x => norm(x).split(' ').filter(Boolean).length;
   function alternatives(typed) {
-    return String(typed ?? '').split(OR).map(x => x.trim()).filter(x => norm(x));
+    return String(typed ?? '').split(OR).flatMap(x => {
+      const bits = x.split(/,\s+/);
+      return bits.length > 1 && bits.every(b => words(b) <= 3) ? bits : [x];
+    }).map(x => x.trim()).filter(x => norm(x));
   }
 
-  return { norm, distance, forms, markWritten, alternatives };
+  // Most alternatives a typed answer may offer ("X or Y") before it counts as guessing.
+  const MAX_ALTERNATIVES = 3;
+  // Marks a whole typed answer. `markOne(wording)` marks one wording and resolves 'spelling', 'meaning' or
+  // false (games.js: the local check, then Claude). An answer that offers alternatives is right only when
+  // every alternative is: one right guess among wrong ones is wrong. Resolves { correct, byMeaning }.
+  async function markAnswer(item, typed, markOne) {
+    if (markWritten(typed, item)) return { correct: true, byMeaning: false };
+    // Split only when the answer itself is one thing (an answer like "cats, dogs" is checked whole).
+    const parts = alternatives(item.answer).length > 1 ? [typed] : alternatives(typed);
+    if (parts.length > MAX_ALTERNATIVES) return { correct: false, byMeaning: false };
+    const marks = await Promise.all((parts.length ? parts : [typed]).map(p => markOne(p)));
+    const correct = marks.every(Boolean);
+    return { correct, byMeaning: correct && marks.includes('meaning') };
+  }
+
+  return { norm, distance, forms, markWritten, alternatives, markAnswer, MAX_ALTERNATIVES };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Marking;
