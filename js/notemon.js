@@ -9,8 +9,8 @@
 (() => {
   // ---------------- rules ----------------
   const MOVES = {
-    strike:   { name: 'Strike',   icon: 'swords', lo: 14, hi: 20, desc: 'Steady damage.' },
-    blast:    { name: 'Blast',    icon: 'zap',    lo: 6,  hi: 36, desc: 'Wild damage. Could be huge.' },
+    strike:   { name: 'Strike',   icon: 'swords', lo: 16, hi: 21, desc: 'Steady damage.' },
+    blast:    { name: 'Blast',    icon: 'zap',    lo: 4,  hi: 30, desc: 'Wild damage. Could be huge.' },
     guard:    { name: 'Guard',    icon: 'shield', lo: 0,  hi: 0,  desc: 'Block most of the next hit and heal a little.' },
     finisher: { name: 'Finisher', icon: 'star',   lo: 38, hi: 48, desc: 'Needs 3 energy. Huge damage that can’t be dodged or blocked.' },
   };
@@ -87,6 +87,30 @@
   }
   const monLo = S => Math.round(4 + 1.5 * S.mi), monHi = S => Math.round(7 + 2.5 * S.mi);
   const CATCH_HEAL = 40;
+  const GUARD_MULT = 0.25;
+
+  // How hard each attacking intent hits: one entry per hit, as a multiple of the monster's base roll.
+  const HITS = { jab: [1], double: [0.65, 0.65], mega: [2.4], drain: [0.6], fire: [0.9] };
+  // The damage the monster's intent will really do to you, using the same rounding as playTurn.
+  // With a move, it assumes you answer right and land it (Guard blocks most, Counter and a stun block all).
+  // Returns null when the intent isn't an attack; otherwise { lo, hi, raw: { lo, hi }, why }.
+  function incoming(S, move) {
+    const m = S.mon, k = HITS[m.intent];
+    if (!k) return null;
+    const enr = m.enraged ? 1.25 : 1;
+    const roll = base => k.reduce((t, x) => t + Math.round(base * x * enr), 0);
+    const raw = { lo: roll(monLo(S)), hi: roll(monHi(S)) };
+    let why = null, mult = 1;
+    if (m.stun) why = 'stunned';
+    else if (move) {
+      const combo = canUse(S, move) ? comboFor(S.chain, move) : null;
+      if (combo && combo.id === 'counter') why = 'counter';
+      else if (combo && combo.id === 'thunder') why = 'thunder';
+      else if (move === 'guard') { why = 'guard'; mult = GUARD_MULT; }
+    }
+    if (why && why !== 'guard') return { lo: 0, hi: 0, raw, why };
+    return { lo: Math.round(raw.lo * mult), hi: Math.round(raw.hi * mult), raw, why };
+  }
 
   function rollIntent(S) {
     const m = S.mon, r = S.rng;
@@ -147,7 +171,7 @@
       if (move !== 'finisher') you.energy = Math.min(MAX_ENERGY, you.energy + 1);
 
       if (move === 'guard') {
-        guardMult = 0.25;
+        guardMult = GUARD_MULT;
         const heal = Math.min(you.max - you.hp, combo && combo.id === 'wind' ? 20 : 6);
         you.hp += heal;
         if (combo && combo.id === 'wind') { you.energy = Math.min(MAX_ENERGY, you.energy + 1); add({ who: 'you', combo, heal, fx: 'heal', log: 'Combo! You recover {n} HP.', n: heal }); }
@@ -208,8 +232,10 @@
       let dmg = noDamage ? 0 : Math.round(raw * guardMult);
       const blocked = raw - dmg;
       you.hp = Math.max(0, you.hp - dmg);
-      add(Object.assign({ who: 'mon', fx: 'attack', log: noDamage ? '{name} attacks, but you dodge!' : log, n: dmg, dmgYou: dmg }, extra));
-      if (blocked > 0) add({ who: 'you', fx: 'guard', log: 'You blocked {n} damage.', n: blocked });
+      // Say what Guard took off in the same line, so the number you take never looks smaller than promised.
+      if (noDamage) log = '{name} attacks, but you dodge!';
+      else if (blocked > 0) log += ' · Guard blocked {b}.';
+      add(Object.assign({ who: 'mon', fx: 'attack', log, n: dmg, b: blocked, dmgYou: dmg }, extra));
     };
     if (m.stun) {
       m.stun = false;
@@ -259,7 +285,7 @@
     return { acc, winRate: +(wins / runs).toFixed(2), avgCaught: +(caught / runs).toFixed(2), avgTurns: Math.round(turns / runs), avgCombos: +(combos / runs).toFixed(1) };
   }
 
-  const Engine = { MOVES, COMBOS, INTENTS, MAX_ENERGY, comboFor, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi };
+  const Engine = { MOVES, COMBOS, INTENTS, MAX_ENERGY, comboFor, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -278,15 +304,23 @@
     const S = newBattle(names);
 
     const monName = () => names[Math.min(S.mi, names.length - 1)];
-    const intentHTML = () => {
+    // The monster's next move, with the damage you'd really take. Once you've picked a move, the number
+    // already counts it (Guard, Counter, Thunderclap), with the full hit struck through and a note on why.
+    const WHY = {
+      guard: 'Your Guard blocks most of it if you answer right.',
+      counter: 'Counter: you take no damage if you answer right.',
+      thunder: 'Thunderclap stuns it first if you answer right.',
+      stunned: 'It’s stunned and will skip this turn.',
+    };
+    const span = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
+    const intentHTML = move => {
       const m = S.mon;
       if (m.hidden) return `<div class="intent hidden" title="It’s hiding what it will do">${I('eyeOff')}<span>???</span></div>`;
-      const it = INTENTS[m.intent];
-      const range = ['jab', 'double', 'mega', 'drain', 'fire'].includes(m.intent) ? (() => {
-        const k = { jab: 1, double: 1.3, mega: 2.4, drain: 0.6, fire: 0.9 }[m.intent] * (m.enraged ? 1.25 : 1);
-        return ` <b>${Math.round(Engine.monLo(S) * k)}–${Math.round(Engine.monHi(S) * k)}</b>`;
-      })() : '';
-      return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' ? 'danger' : ''}" title="What it will do next">${I(it.icon)}<span>${it.label}</span>${range}</div>`;
+      const it = INTENTS[m.intent], d = Engine.incoming(S, move);
+      const cut = d && (d.lo !== d.raw.lo || d.hi !== d.raw.hi);
+      const range = !d ? '' : cut ? ` <s>${span(d.raw.lo, d.raw.hi)}</s> <b class="ok">${span(d.lo, d.hi)}</b>` : ` <b>${span(d.lo, d.hi)}</b>`;
+      const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : '';
+      return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' ? 'danger' : ''}" title="What it will do next">${I(it.icon)}<span>${it.label}</span>${range}</div>${note}`;
     };
     const badge = (on, cls, label, extra = '') => on ? `<span class="badge ${cls}"><span>${label}</span>${extra}</span>` : '';
     const monBadges = (m = S.mon) => {
@@ -318,15 +352,15 @@
             <div class="sprite" id="p-sprite">${ctx.player()}</div>
             <div class="hpbar"><i id="p-hp" style="width:${pct(S.you.hp, S.you.max)}%"></i></div>
             <div class="hpnum" id="p-num">You ${S.you.hp}/${S.you.max}</div>
-            <div id="y-energy">${energyHTML()}</div>
+            <div class="foot" id="y-energy">${energyHTML()}</div>
           </div>
           <div class="vs">VS</div>
           <div class="fighter monster">
-            <div id="m-intent">${intentHTML()}</div>
             <div class="badges" id="m-badges">${monBadges()}</div>
             <div class="sprite ${S.mi === 4 ? 'boss' : ''}" id="m-sprite">${Icons.monster(S.mi)}</div>
             <div class="hpbar mon"><i id="m-hp" style="width:${pct(S.mon.hp, S.mon.max)}%"></i></div>
             <div class="hpnum" id="m-num">${esc(monName())} ${S.mon.hp}/${S.mon.max}</div>
+            <div class="foot" id="m-intent">${intentHTML()}</div>
           </div>
           <div class="float" id="float-me"></div><div class="float" id="float-mon"></div>
           <div class="combo-pop" id="combo-pop"></div>
@@ -387,6 +421,7 @@
     // Step 2: answer to land it.
     function ask(move) {
       const item = nextQ(), M = MOVES[move];
+      $('#m-intent').innerHTML = intentHTML(move);
       $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b></div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
       say('Answer correctly to land your move.');
       askChoices(root, item).then(async ({ correct }) => {
@@ -425,7 +460,7 @@
         if (st.fx === 'caught') flash('#m-sprite', 'caught');
         if (st.fx === 'roar' || st.fx === 'charge') flash('#m-sprite', 'pulse');
         if (st.fx === 'monHeal') floatNum('mon', '+' + st.n, 'ok');
-        say(st.log, { n: st.n, name: st.snap.name });
+        say(st.log, { n: st.n, b: st.b, name: st.snap.name });
         refresh(st.snap);
         await wait(st.fx === 'caught' ? 1300 : st.combo ? 1200 : 950);
       }

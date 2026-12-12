@@ -836,4 +836,9 @@ I18N.register('es', {
   "Add photos of your notes, type a topic, or both.": "Añade fotos de tus apuntes, escribe un tema o ambas cosas.",
   "Topic": "Tema",
   "For things you can't photograph, like a book you read. Claude adds what it knows about the topic, so check anything that matters.": "Para lo que no puedes fotografiar, como un libro que leíste. Claude añade lo que sabe del tema, así que comprueba lo que sea importante.",
+  "Guard blocked {b}.": "La Guardia bloqueó {b}.",
+  "Your Guard blocks most of it if you answer right.": "Tu Guardia bloquea casi todo si respondes bien.",
+  "Counter: you take no damage if you answer right.": "Contraataque: no recibes daño si respondes bien.",
+  "Thunderclap stuns it first if you answer right.": "Trueno lo aturde primero si respondes bien.",
+  "It’s stunned and will skip this turn.": "Está aturdido y perderá este turno.",
 });
