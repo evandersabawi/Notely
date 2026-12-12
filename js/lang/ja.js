@@ -298,6 +298,8 @@ I18N.register('ja', {
   "Correct.": "正解。",
   "Not quite.": "惜しい。",
   "The answer is": "正解は",
+  "Your answer means the same as": "あなたの答えは次と同じ意味です：",
+  "Checking your answer…": "答えを確認しています…",
   "Review ({n})": "復習（{n}）",
   "Outstanding": "すばらしい",
   "Nice work": "よくできました",

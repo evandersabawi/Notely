@@ -136,6 +136,14 @@ const Marking = (() => {
     return !rivals.some(o => o === t || (phraseMatches(t, o) && closeness(t, o) <= best));
   }
 
-  return { norm, distance, forms, markWritten };
+  // A typed answer that offers alternatives ("major assertions or major claims", "mitosis / meiosis") split
+  // into its parts, so the caller can require every part to be right: listing guesses must not pass. Splits on
+  // " or " (and o / ou / oder / oppure / 或 / または / 또는), "/", ";" and ", ". One part means no alternatives.
+  const OR = /\s+(?:or|o|ou|oder|oppure)\s+|\s*(?:或|または|또는|[/;])\s*|,\s+/iu;
+  function alternatives(typed) {
+    return String(typed ?? '').split(OR).map(x => x.trim()).filter(x => norm(x));
+  }
+
+  return { norm, distance, forms, markWritten, alternatives };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Marking;

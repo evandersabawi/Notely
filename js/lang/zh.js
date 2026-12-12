@@ -298,6 +298,8 @@ I18N.register('zh', {
   "Correct.": "正确。",
   "Not quite.": "不太对。",
   "The answer is": "正确答案是",
+  "Your answer means the same as": "你的答案与此意思相同：",
+  "Checking your answer…": "正在检查你的答案…",
   "Review ({n})": "复习（{n}）",
   "Outstanding": "太棒了",
   "Nice work": "做得好",

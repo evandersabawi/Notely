@@ -113,6 +113,21 @@ const API = (() => {
     return request({ apiKey, model: m, system: Prompts.REVIEW_SYSTEM, content: Prompts.reviewContent(creation, focus), schema: Prompts.REVIEW_SCHEMA, maxTokens: 12000, effort: 'medium', signal });
   }
 
+  // Does a typed quiz answer mean the same as the expected one? A small, fast call on Haiku (the user's own
+  // key); if the key may not use Haiku, their chosen model. Resolves true or false; throws on any failure,
+  // and the caller then keeps the local verdict.
+  const JUDGE_MODEL = 'claude-haiku-5-5';
+  async function judge({ item, typed, apiKey, model: m, signal }) {
+    const args = { apiKey, system: Prompts.JUDGE_SYSTEM, content: Prompts.judgeContent(item, typed), schema: Prompts.JUDGE_SCHEMA, maxTokens: 2000, effort: 'low', signal };
+    let r;
+    try { r = await request({ ...args, model: JUDGE_MODEL }); }
+    catch (e) {
+      if (e.status !== 403 && e.status !== 404 || model(m) === JUDGE_MODEL) throw e;
+      r = await request({ ...args, model: m });
+    }
+    return r.same === true;
+  }
+
   // Can this user generate at all? Needs their own Claude API key.
   const canGenerate = apiKey => !!apiKey;
 
@@ -152,5 +167,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { generate, generateTopic, lecture, topics, review, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { generate, generateTopic, lecture, topics, review, judge, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();
