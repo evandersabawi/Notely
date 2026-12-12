@@ -504,8 +504,8 @@
         if (!correct) await showMiss(item, 'Wrong! The answer was "{answer}".');
         else await wait(350);
         if (!alive) return;
-        // A landed Finisher keeps the question on screen: its cut-scene fades it out.
-        if (!(correct && move === 'finisher')) $('#panel').innerHTML = '';
+        // A right answer keeps the question up: play() clears it, or a cut-scene fades it out.
+        if (!correct) $('#panel').innerHTML = '';
         await play(playTurn(S, move, correct));
       });
     }
@@ -563,13 +563,32 @@
     // the fighters fly to the middle of the screen and the move plays out; the battle waits until it's over.
     // With reduced motion it's a short still card instead. Tap, Esc, Enter or Space skips it.
     let scene = null;
+    // Which cut-scene a step plays, if any: the Finisher, the UEB, or the combo it lands (one step carries it).
+    const COMBO_SCENES = ['triple', 'counter', 'thunder', 'overload', 'ricochet', 'wind'];
+    const sceneOf = st => {
+      if (st.cined) return null;
+      if (st.fx === 'ultra') return 'ultra';
+      if (st.fx === 'hit' && st.move === 'finisher') return 'finisher';
+      if (st.combo && COMBO_SCENES.includes(st.combo.id) && (st.fx === 'hit' || st.fx === 'heal' || (st.fx === 'shield' && st.animated))) return st.combo.id;
+      return null;
+    };
+    // Things a combo scene shows that live on other steps: Ricochet's second hit, Overload's recoil, Second Wind's
+    // heal and overcharge. The steps it covers don't animate again afterwards.
+    function sceneExtras(steps, st) {
+      const id = st.combo && st.combo.id, rest = steps.slice(steps.indexOf(st) + 1), x = {};
+      if (id === 'ricochet') { const nx = rest.find(s => s.hit === 1 && (s.fx === 'hit' || s.fx === 'shield')); if (nx) { nx.cined = true; if (nx.fx === 'hit') x.dmg2 = nx.dmg; } }
+      if (id === 'overload') { const h = rest.find(s => s.fx === 'hurt' && s.self); if (h) x.recoil = h.dmgYou; }
+      if (id === 'wind') { x.heal = st.heal; x.overcharge = rest.some(s => s.fx === 'overcharge'); }
+      return x;
+    }
     async function cinema(kind, st) {
       const clear = () => {
         const p = $('#panel'); if (p) p.innerHTML = '';
         if (kind === 'ultra') { $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); } // the overcharge is spent
       };
       if (!window.NotemonCinema || !$('#p-sprite') || !$('#m-sprite')) return clear();
-      scene = NotemonCinema.play(kind, { root, me: $('#p-sprite'), mon: $('#m-sprite'), dmg: st.dmg, name: MOVES[kind].name, onHidden: clear });
+      const name = MOVES[kind] ? MOVES[kind].name : st.combo.name;
+      scene = NotemonCinema.play(kind, { root, me: $('#p-sprite'), mon: $('#m-sprite'), dmg: st.dmg, name, extra: st.extra, onHidden: clear });
       await scene.done;
       scene = null;
     }
@@ -599,7 +618,9 @@
     }
     const moveSprite = (sel, cls) => flash(sel, cls);
     async function attackFX(st) {
-      if (st.fx === 'hit' && st.move === 'finisher') { const t0 = Date.now(); await cinema('finisher', st); return Date.now() - t0; }
+      if (st.cined) return 0; // already shown in a cut-scene
+      const sc = sceneOf(st);
+      if (sc && sc !== 'ultra') { const t0 = Date.now(); await cinema(sc, st); st.cined = true; return Date.now() - t0; }
       if (reduceMotion()) return 0;
       const me = centre('#p-sprite'), mon = centre('#m-sprite');
       if (!me || !mon) return 0;
@@ -660,12 +681,14 @@
 
     // Step 3: show what happened, one step at a time.
     async function play(steps) {
+      if (!steps.some(sceneOf)) { const p = $('#panel'); if (p) p.innerHTML = ''; }
+      steps.forEach(st => { const sc = sceneOf(st); if (sc && COMBO_SCENES.includes(sc)) st.extra = sceneExtras(steps, st); });
       for (const st of steps) {
         if (!alive) return;
         if (st.end === 'won') return win();
         if (st.end === 'lost') { await wait(500); return lose(); }
         if (st.newMonster) { frame(); refresh(); }
-        if (st.combo) {
+        if (st.combo && !sceneOf(st)) {
           const p = $('#combo-pop');
           p.innerHTML = `<span>Combo!</span> <b>${st.combo.name}</b>`;
           p.classList.remove('show'); void p.offsetWidth; p.classList.add('show');
