@@ -90,6 +90,12 @@ const API = (() => {
     return request({ apiKey, model: m, system: SYSTEM, content: Prompts.setContent(images, name, mode, instructions), schema: SCHEMA, signal });
   }
 
+  // A typed topic (no photos) -> study set, written from Claude's own knowledge.
+  async function generateTopic({ topic, name, mode, instructions, langName, apiKey, model: m, signal }) {
+    if (!String(topic || '').trim()) throw new Error('Type a topic to study.');
+    return request({ apiKey, model: m, system: Prompts.TOPIC_SYSTEM, content: Prompts.topicContent(topic, name, mode, instructions, langName), schema: SCHEMA, signal });
+  }
+
   // Study set -> spoken lecture script (text only, no photos needed).
   async function lecture({ creation, apiKey, model: m }) {
     return request({ apiKey, model: m, system: LECTURE_SYSTEM, content: Prompts.lectureContent(creation), schema: LECTURE_SCHEMA, maxTokens: 8000, effort: 'medium' });
@@ -144,5 +150,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { generate, lecture, topics, review, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { generate, generateTopic, lecture, topics, review, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();
