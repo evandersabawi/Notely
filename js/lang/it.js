@@ -298,6 +298,8 @@ I18N.register('it', {
   "Correct.": "Corretto.",
   "Not quite.": "Non proprio.",
   "The answer is": "La risposta è",
+  "Your answer means the same as": "La tua risposta significa lo stesso di",
+  "Checking your answer…": "Controllo la tua risposta…",
   "Review ({n})": "Ripasso ({n})",
   "Outstanding": "Eccezionale",
   "Nice work": "Ottimo lavoro",

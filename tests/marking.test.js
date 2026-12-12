@@ -1,7 +1,8 @@
 // Marking typed quiz answers (js/marking.js). Run: node --test
 const test = require('node:test');
 const assert = require('node:assert');
-const { markWritten, forms } = require('../js/marking.js');
+const Marking = require('../js/marking.js');
+const { markWritten, forms } = Marking;
 
 const ok = (typed, answer, extra = {}) => assert.ok(markWritten(typed, { answer, ...extra }), `"${typed}" should count for "${answer}"`);
 const no = (typed, answer, extra = {}) => assert.ok(!markWritten(typed, { answer, ...extra }), `"${typed}" should not count for "${answer}"`);
@@ -84,4 +85,16 @@ test('accepted wordings and bracketed answers', () => {
   ok('DNA', 'Deoxyribonucleic acid', { accepted: ['DNA'] });
   ok('Calvin cycle', 'Light-independent reactions / Calvin cycle');
   no('', 'Ellipsis');
+});
+
+test('alternatives: a typed answer offering choices is split so each can be checked', () => {
+  assert.deepEqual(Marking.alternatives('major assertions or major claims'), ['major assertions', 'major claims']);
+  assert.deepEqual(Marking.alternatives('mitosis / meiosis'), ['mitosis', 'meiosis']);
+  assert.deepEqual(Marking.alternatives('a; b, c'), ['a', 'b', 'c']);
+  assert.deepEqual(Marking.alternatives('1,000'), ['1,000']);
+  assert.deepEqual(Marking.alternatives('salt and pepper'), ['salt and pepper']);
+  assert.deepEqual(Marking.alternatives('Major claims'), ['Major claims']);
+  // Each part on its own: only the right one passes, so "X or Y" with a wrong guess can't pass as a whole.
+  const item = { answer: 'Major claims' };
+  assert.deepEqual(Marking.alternatives('major claims or evidence').map(p => Marking.markWritten(p, item)), [true, false]);
 });

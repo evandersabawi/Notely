@@ -326,6 +326,20 @@ const Roadmap = (() => {
       asked: [...(c.questions || []), ...(c.written || [])].filter(q => q.topic === id).map(q => q.question),
     }));
   }
+  // For the quiz: asks Claude whether a typed answer that the local marking turned down means the same as the
+  // expected one, with the flash cards on the same topic as context (the set keeps no other copy of the notes).
+  // null without a key, so the quiz marks locally only.
+  function judgeFor(c, ctx) {
+    const s = ctx.settings();
+    if (!s.apiKey) return null;
+    return (item, typed) => {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+      const context = activeCards(c).filter(k => k.front && k.back && (!item.topic || k.topic === item.topic)).slice(0, 40)
+        .map(k => `${k.front} → ${k.back}`);
+      return API.judge({ item: { question: item.q, answer: item.answer, accepted: item.accepted || [], explanation: item.explanation || '', setName: c.name || '', context },
+        typed, apiKey: s.apiKey, model: s.model, signal: ctl.signal }).finally(() => clearTimeout(timer));
+    };
+  }
   function startLesson(c, step, ctx) {
     const key = jobKey(c, step), s = ctx.settings();
     if (step.lesson || jobs.has(key) || !s.apiKey) return;
@@ -624,6 +638,7 @@ const Roadmap = (() => {
       const tx = textFor(step);
       Games.quizRun(root, items, {
         top: `<div class="rm-steptop"><span>${I('quiz')} ${tx.title}</span></div>`,
+        judge: judgeFor(c, ctx),
         onFinish: res => quizDone(step, res),
       });
     }

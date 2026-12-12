@@ -298,6 +298,8 @@ I18N.register('ko', {
   "Correct.": "정답.",
   "Not quite.": "아쉬워요.",
   "The answer is": "정답은",
+  "Your answer means the same as": "당신의 답은 다음과 같은 뜻입니다:",
+  "Checking your answer…": "답을 확인하는 중…",
   "Review ({n})": "복습({n})",
   "Outstanding": "훌륭해요",
   "Nice work": "잘했어요",
