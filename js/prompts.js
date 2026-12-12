@@ -166,10 +166,24 @@ Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence ho
     return content;
   }
 
-  // A topic typed by the student (no photos) -> the user message for a study set. `langName` is the
+  // A topic AND photos of the student's notes: the notes come first, Claude's knowledge fills the gaps.
+  const TOPIC_NOTES_SYSTEM = TOPIC_SYSTEM.replace(' The student has no notes or photos to give you: this is for things they cannot photograph, such as a book they read, a historical event, a language skill, or a subject they want to revise.', '') + `
+
+The student has also attached photos of their own notes on this topic. Use both:
+- Read every photo carefully, including margins, diagrams, tables, and small annotations. The notes are the main source: cover everything important in them, and where the notes and your knowledge differ on how something is defined or named, follow the notes (they show what the class is taught), unless the notes are plainly wrong.
+- Then add what the topic needs that the notes leave out, from your own knowledge, under the same accuracy rules as above. Keep the set centred on the topic the student typed.
+- The student never sees the photos while studying, so never refer to them ("in your notes", "the diagram", "on page 2"). State everything needed inside the question itself.
+- Ask only about the subject matter. Never write cards or questions about details that just come with the notes: the student's or teacher's name, the class, lesson, or chapter title, page numbers, the dates the notes were written, school name, headers, footers, or doodles. A date, name, or title is fair game only when it is part of the content itself (for example the year a battle happened).
+- Write in the language of the student's request; if that is unclear, the language of the notes.`;
+
+  // A topic typed by the student (photos optional) -> the user message for a study set. `langName` is the
   // language of the app, used only when the request itself does not make the language clear.
-  function topicContent(topic, name, mode, instructions, langName) {
-    let text = `Build a complete study set on this topic from your own knowledge:\n<topic>\n${String(topic || '').trim().slice(0, 200)}\n</topic>`;
+  function topicContent(topic, name, mode, instructions, langName, images = []) {
+    const content = images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }));
+    let text = images.length
+      ? `Here are ${images.length} photo(s) of my notes. Build a complete study set on this topic from my notes and your own knowledge:\n<topic>`
+      : `Build a complete study set on this topic from your own knowledge:\n<topic>`;
+    text += `\n${String(topic || '').trim().slice(0, 200)}\n</topic>`;
     if (name) text += `\nI call this set "${name}".`;
     const hint = modeHint(mode);
     if (hint) text += ' ' + hint;
@@ -178,7 +192,8 @@ Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence ho
       text += `\n\nMy special instructions for this set (follow them when choosing what to cover and how to write the cards and questions, as long as they fit the required output format):\n<special_instructions>\n${extra}\n</special_instructions>`;
     }
     if (langName) text += `\n\nMy app is set to ${langName}. Use ${langName} unless my topic or instructions are clearly written in another language.`;
-    return [{ type: 'text', text }];
+    content.push({ type: 'text', text });
+    return content;
   }
 
   // Study set -> the user message for a spoken lecture (text only, no photos needed).
@@ -320,7 +335,7 @@ Write in the same language as the study set. Plain text only, no markdown.`;
     return [{ type: 'text', text: lines.join('\n') }];
   }
 
-  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent };
+  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, TOPIC_NOTES_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent };
   if (typeof module !== 'undefined' && module.exports) module.exports = Prompts;
   else root.Prompts = Prompts;
 })(typeof self !== 'undefined' ? self : this);
