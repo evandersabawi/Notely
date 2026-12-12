@@ -1,0 +1,141 @@
+// Marking typed answers in quizzes. No DOM, so it also runs in Node for the tests:
+//   node --test
+//
+// A typed answer counts when it is the answer (or one of its `accepted` wordings) give or take:
+// case, accents, punctuation, extra spaces and a leading "the/a/an"; singular or plural ("ellipsis" or
+// "ellipses", "bacterium" or "bacteria"); and spelling slips, allowing more for longer words. Doubled letters
+// ("elipsis") and swapped letters ("recieve") count as small slips. A slip is not allowed to turn the answer
+// into a different term: numbers must match, the first letter must match (a silent first letter may be
+// dropped: "sychology"), known opposite prefixes and endings must match ("hypertonic" is not "hypotonic",
+// "lactase" is not "lactose"), and an answer that is as close to another term from the same set (say
+// "meiosis" when the answer is "mitosis") is wrong.
+const Marking = (() => {
+  const ARTICLES = /^(the|a|an|el|la|los|las|le|les|l|der|die|das|il|lo|gli|o|os|as|un|une|una|uno|ein|eine)\s+/;
+  function norm(s) {
+    let t = String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      .replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return t.replace(ARTICLES, '');
+  }
+
+  // Edit distance where a typo costs 1, two swapped neighbours cost 1, and adding or dropping a doubled
+  // letter costs 0.5 ("ellipsis" → "elipsis").
+  function distance(a, b) {
+    a = [...a]; b = [...b];
+    const n = a.length, m = b.length;
+    const d = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    const del = i => (i > 1 && a[i - 1] === a[i - 2]) || (i < n && a[i - 1] === a[i]) ? 0.5 : 1;
+    const ins = j => (j > 1 && b[j - 1] === b[j - 2]) || (j < m && b[j - 1] === b[j]) ? 0.5 : 1;
+    for (let i = 1; i <= n; i++) d[i][0] = d[i - 1][0] + del(i);
+    for (let j = 1; j <= m; j++) d[0][j] = d[0][j - 1] + ins(j);
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + del(i), d[i][j - 1] + ins(j), d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[n][m];
+  }
+
+  // How many slips a word of this length may have (a doubled letter is half a slip). Words of 4 letters or
+  // fewer must be exact.
+  const tolerance = len => len <= 4 ? 0 : len <= 7 ? 1 : len <= 15 ? 1.5 : 2;
+
+  // The singular and plural forms of one (lower-case) word, the word itself first.
+  function forms(w) {
+    const out = new Set([w]);
+    if (w.length < 4 || /\d/.test(w)) return [...out];
+    const add = x => { if (x.length >= 3) out.add(x); };
+    const cut = k => w.slice(0, -k);
+    if (/is$/.test(w)) add(cut(2) + 'es');                       // ellipsis → ellipses
+    if (/[^aeiou]y$/.test(w)) add(cut(1) + 'ies');               // theory → theories
+    if (/ies$/.test(w)) { add(cut(3) + 'y'); add(cut(3) + 'is'); }
+    if (/(s|x|z|ch|sh)$/.test(w) && !/is$/.test(w)) add(w + 'es'); // process → processes
+    if (/es$/.test(w)) { add(cut(2)); add(cut(2) + 'is'); }      // hypotheses → hypothesis
+    if (/s$/.test(w) && !/(ss|us|is)$/.test(w)) add(cut(1));    // cells → cell
+    if (/us$/.test(w)) add(cut(2) + 'i');                        // nucleus → nuclei
+    if (/i$/.test(w)) add(cut(1) + 'us');
+    if (/um$/.test(w)) add(cut(2) + 'a');                        // bacterium → bacteria
+    if (/on$/.test(w)) add(cut(2) + 'a');                        // phenomenon → phenomena
+    if (/a$/.test(w)) { add(cut(1) + 'um'); add(cut(1) + 'on'); add(w + 'e'); } // larva → larvae
+    if (/ae$/.test(w)) add(cut(1));
+    if (/fe?$/.test(w)) add(w.replace(/fe?$/, 'ves'));           // leaf → leaves
+    if (/ves$/.test(w)) { add(cut(3) + 'f'); add(cut(3) + 'fe'); }
+    if (!/(s|x|z|ch|sh|y)$/.test(w)) add(w + 's');
+    return [...out];
+  }
+
+  // Prefixes and endings that change the meaning while changing only a letter or two.
+  const PREFIXES = [['hyper', 'hypo'], ['endo', 'exo', 'ecto'], ['intra', 'inter', 'extra'], ['homo', 'hetero'],
+    ['pre', 'post'], ['sub', 'super', 'supra'], ['ante', 'anti'], ['micro', 'macro'], ['ab', 'ad']];
+  const ENDINGS = [['philic', 'phobic'], ['blast', 'clast', 'cyte'], ['ase', 'ose'], ['trophic', 'tropic']];
+  const longest = (w, group, at) => group.filter(x => at === 'start' ? w.startsWith(x) : w.endsWith(x)).sort((x, y) => y.length - x.length)[0];
+  function clash(a, t) {
+    for (const g of PREFIXES) { const x = longest(a, g, 'start'), y = longest(t, g, 'start'); if (x && y && x !== y) return true; }
+    for (const g of ENDINGS) { const x = longest(a, g, 'end'), y = longest(t, g, 'end'); if (x && y && x !== y) return true; }
+    return false;
+  }
+
+  // Does typed word t pass for answer word a (both normalised, a single word)?
+  // `form` is true when a is the singular or plural made from the answer word: that allows half a slip less.
+  function wordMatches(t, a, form = false) {
+    if (t === a) return true;
+    if (/\d/.test(t) || /\d/.test(a)) return false;
+    if (t[0] !== a[0] && t[0] !== a[1]) return false;
+    if (clash(a, t)) return false;
+    const len = [...a].length;
+    return distance(a, t) <= tolerance(len) - (form ? 0.5 : 0);
+  }
+  const anyForm = (t, w) => forms(w).some((f, i) => wordMatches(t, f, i > 0));
+
+  // Does the typed text (normalised) pass for one answer wording (normalised)?
+  function phraseMatches(t, a) {
+    if (t === a) return true;
+    const digits = x => (x.match(/\d+/g) || []).join(' ');
+    if (digits(a) !== digits(t)) return false;
+    const tw = t.split(' '), aw = a.split(' ');
+    // Same number of words: each word on its own, so a slip in a short word ("Louis XIV") is not hidden by a
+    // long one. The last word may be singular or plural.
+    if (tw.length === aw.length) return aw.every((w, i) => i === aw.length - 1 ? anyForm(tw[i], w) : wordMatches(tw[i], w));
+    // Otherwise compare without spaces ("photo synthesis").
+    const ts = tw.join(''), as = aw.join('');
+    if (ts === as) return true;
+    return aw.length === 1 || tw.length === 1 ? anyForm(ts, as) : false;
+  }
+
+  // The wordings of an answer worth accepting: the whole thing, the part before a bracket, and the part
+  // inside it ("RuBP (ribulose bisphosphate)" accepts either), and each side of " / ".
+  function variants(ans) {
+    const out = [ans];
+    const m = String(ans).match(/^(.*?)\s*\((.+)\)\s*$/);
+    if (m) out.push(m[1], m[2]);
+    if (/\s\/\s/.test(ans)) out.push(...String(ans).split(/\s\/\s/));
+    return out;
+  }
+  const wordings = item => [...new Set([item.answer, ...(item.accepted || [])].flatMap(variants).map(norm).filter(Boolean))];
+
+  // Is o the same term as a, give or take singular/plural?
+  function sameTerm(o, a) {
+    if (o === a) return true;
+    const ow = o.split(' '), aw = a.split(' ');
+    return ow.length === aw.length && ow.slice(0, -1).join(' ') === aw.slice(0, -1).join(' ') && forms(aw[aw.length - 1]).includes(ow[ow.length - 1]);
+  }
+
+  // How close typed text is to a wording, for telling two near matches apart (smaller is closer).
+  const closeness = (t, a) => distance(t.replace(/ /g, ''), a.replace(/ /g, '')) / Math.max(1, a.replace(/ /g, '').length);
+
+  // item: { answer, accepted?: [], others?: [] }. `others` are other terms from the same set (other answers,
+  // wrong choices) that a near miss must not be closer to.
+  function markWritten(typed, item) {
+    const t = norm(typed);
+    if (!t) return false;
+    const mine = wordings(item);
+    if (mine.includes(t)) return true;
+    const hits = mine.filter(a => phraseMatches(t, a));
+    if (!hits.length) return false;
+    const best = Math.min(...hits.map(a => closeness(t, a)));
+    // Other terms that are really this answer, or its plural, don't count against it.
+    const rivals = (item.others || []).map(norm).filter(o => o && !mine.some(a => sameTerm(o, a)));
+    return !rivals.some(o => o === t || (phraseMatches(t, o) && closeness(t, o) <= best));
+  }
+
+  return { norm, distance, forms, markWritten };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = Marking;

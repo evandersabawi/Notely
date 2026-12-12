@@ -13,6 +13,7 @@ Layout: a top bar with log in / sign up / log out, a sidebar with Home, Your cre
 - `js/cloud.js`, `js/firebase-config.js` – Firebase cloud accounts and set sync
 - `js/audiogen.js`, `js/kokoro-worker.js` – lecture audio generation (in-browser Kokoro or the local helper)
 - `js/games.js` – the flash card deck and quiz runner the roadmap is built from
+- `js/marking.js` – marks typed quiz answers: forgives case, accents, singular/plural and small spelling slips (more for longer words), but not a slip that makes a different term. Tests: `node --test` (in `tests/`)
 - `js/roadmap.js` – the Roadmap: study, quiz, then a review of your weakest topics (a short lesson Claude writes about your mistakes, plus their cards) and a quiz on them, repeating until every topic is mastered (80% of its questions right in one quiz). Progress is saved on the set
 - `js/notemon.js` – Notemon, the monster battle: moves, combos, monster personalities and wild events. Its rules run in Node too, for balance checks (see the top of the file)
 - `js/lecture.js` – Lecture mode: Claude writes a spoken lecture; pre-generated Kokoro audio plays while the transcript highlights each word
