@@ -836,4 +836,9 @@ I18N.register('de', {
   "Add photos of your notes, type a topic, or both.": "Füge Fotos deiner Notizen hinzu, gib ein Thema ein oder beides.",
   "Topic": "Thema",
   "For things you can't photograph, like a book you read. Claude adds what it knows about the topic, so check anything that matters.": "Für alles, was du nicht fotografieren kannst, etwa ein Buch, das du gelesen hast. Claude ergänzt sein Wissen zum Thema, also prüfe alles Wichtige.",
+  "Guard blocked {b}.": "Abwehr hat {b} geblockt.",
+  "Your Guard blocks most of it if you answer right.": "Deine Abwehr blockt das meiste, wenn du richtig antwortest.",
+  "Counter: you take no damage if you answer right.": "Konter: Du nimmst keinen Schaden, wenn du richtig antwortest.",
+  "Thunderclap stuns it first if you answer right.": "Donnerschlag betäubt es zuerst, wenn du richtig antwortest.",
+  "It’s stunned and will skip this turn.": "Es ist betäubt und setzt diese Runde aus.",
 });

@@ -836,4 +836,9 @@ I18N.register('ko', {
   "Add photos of your notes, type a topic, or both.": "노트 사진을 추가하거나, 주제를 입력하거나, 둘 다 해도 돼요.",
   "Topic": "주제",
   "For things you can't photograph, like a book you read. Claude adds what it knows about the topic, so check anything that matters.": "읽은 책처럼 사진으로 찍을 수 없는 것에 사용하세요. Claude가 주제에 대해 아는 내용을 더하므로 중요한 내용은 확인하세요.",
+  "Guard blocked {b}.": "방어로 {b}을(를) 막았다.",
+  "Your Guard blocks most of it if you answer right.": "정답을 맞히면 방어로 대부분 막아요.",
+  "Counter: you take no damage if you answer right.": "반격: 정답을 맞히면 피해를 받지 않아요.",
+  "Thunderclap stuns it first if you answer right.": "정답을 맞히면 천둥이 먼저 기절시켜요.",
+  "It’s stunned and will skip this turn.": "기절해서 이번 턴을 쉬어요.",
 });

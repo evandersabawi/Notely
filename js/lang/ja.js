@@ -836,4 +836,9 @@ I18N.register('ja', {
   "Add photos of your notes, type a topic, or both.": "ノートの写真を追加するか、トピックを入力するか、その両方でもOKです。",
   "Topic": "トピック",
   "For things you can't photograph, like a book you read. Claude adds what it knows about the topic, so check anything that matters.": "読んだ本など、写真に撮れないもの向けです。Claude がトピックについての知識を加えるので、大事な点は確認してください。",
+  "Guard blocked {b}.": "ガードで {b} 防いだ。",
+  "Your Guard blocks most of it if you answer right.": "正解すれば、ガードでほとんど防げる。",
+  "Counter: you take no damage if you answer right.": "カウンター：正解すればダメージを受けない。",
+  "Thunderclap stuns it first if you answer right.": "正解すれば、サンダークラップが先に相手をスタンさせる。",
+  "It’s stunned and will skip this turn.": "スタンしているので、このターンは動けない。",
 });

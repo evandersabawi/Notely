@@ -836,4 +836,9 @@ I18N.register('zh', {
   "Add photos of your notes, type a topic, or both.": "添加笔记照片、输入主题，或两者都用。",
   "Topic": "主题",
   "For things you can't photograph, like a book you read. Claude adds what it knows about the topic, so check anything that matters.": "适用于无法拍照的内容，比如读过的书。Claude 会补充它对该主题的了解，重要内容请自行核对。",
+  "Guard blocked {b}.": "防御挡下了 {b}。",
+  "Your Guard blocks most of it if you answer right.": "答对的话，你的防御能挡下大部分伤害。",
+  "Counter: you take no damage if you answer right.": "反击：答对的话你不会受到伤害。",
+  "Thunderclap stuns it first if you answer right.": "答对的话，雷鸣会先把它击晕。",
+  "It’s stunned and will skip this turn.": "它被击晕了，这回合无法行动。",
 });
