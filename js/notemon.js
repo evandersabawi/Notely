@@ -55,7 +55,7 @@
     { jab: 3, vanish: 3, drain: 2 },                      // ghost: slippery, sometimes hides what it's doing
     { fire: 3, jab: 3, charge: 2, roar: 1 },              // dragon boss: burns, roars, gets angry at half HP
   ];
-  const HIDDEN_CHANCE = [0, 0, 0, 0.45, 0.15];
+  const HIDDEN_CHANCE = [0.15, 0.25, 0.25, 0.45, 0.3]; // chance each monster hides its next move, so you can't always plan your Guard
 
   const EVENTS = [
     { id: 'lucky',  w: 3, text: 'Lucky star! Your next hit is a sure crit.' },
@@ -89,9 +89,14 @@
     S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false };
     rollIntent(S);
   }
-  const monLo = S => Math.round(4 + 1.5 * S.mi), monHi = S => Math.round(7 + 2.5 * S.mi);
-  const CATCH_HEAL = 40;
-  const GUARD_MULT = 0.25;
+  const monLo = S => Math.round(4 + 1 * S.mi), monHi = S => Math.round(7 + 2 * S.mi);
+  const CATCH_HEAL = 35;
+  const GUARD_MULT = 0.4;   // Guard blocks 60% of a hit
+  const GUARD_HEAL = 3;
+  // A hot streak fires the monster up: from 3 right answers in a row it hits harder, +12% per answer, up to +48% at 6.
+  // It uses your streak from before the turn, so the damage shown in the intent is what you'll really take.
+  const FURY_STEP = 0.12, FURY_FROM = 2, FURY_MAX_STREAK = 6;
+  const fury = streak => 1 + FURY_STEP * Math.max(0, Math.min(streak, FURY_MAX_STREAK) - FURY_FROM);
 
   // How hard each attacking intent hits: one entry per hit, as a multiple of the monster's base roll.
   const HITS = { jab: [1], double: [0.65, 0.65], mega: [2.4], drain: [0.6], fire: [0.9] };
@@ -101,7 +106,7 @@
   function incoming(S, move) {
     const m = S.mon, k = HITS[m.intent];
     if (!k) return null;
-    const enr = m.enraged ? 1.25 : 1;
+    const enr = (m.enraged ? 1.25 : 1) * fury(S.streak);
     const roll = base => k.reduce((t, x) => t + Math.round(base * x * enr), 0);
     const raw = { lo: roll(monLo(S)), hi: roll(monHi(S)) };
     let why = null, mult = 1;
@@ -166,6 +171,7 @@
     const r = S.rng, you = S.you, m = S.mon, name = S.names[S.mi], steps = [];
     const add = st => { st.snap = snapshot(S); steps.push(st); return st; };
     S.turn++;
+    const fierce = fury(S.streak); // streak before this turn's answer, as the intent showed
     let guardMult = 1, noDamage = false, instant = false;
 
     if (move === 'ultra') {
@@ -199,7 +205,7 @@
 
       if (move === 'guard') {
         guardMult = GUARD_MULT;
-        const heal = Math.min(you.max - you.hp, combo && combo.id === 'wind' ? 20 : 6);
+        const heal = Math.min(you.max - you.hp, combo && combo.id === 'wind' ? 20 : GUARD_HEAL);
         you.hp += heal;
         if (combo && combo.id === 'wind') {
           const was = you.energy; you.energy = gain(you.energy, OVERCHARGE);
@@ -261,7 +267,7 @@
     if (instant) { rollIntent(S); return steps; }
 
     // Monster's action.
-    const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * (m.enraged ? 1.25 : 1));
+    const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * (m.enraged ? 1.25 : 1) * fierce);
     const hurtYou = (raw, log, extra = {}) => {
       let dmg = noDamage ? 0 : Math.round(raw * guardMult);
       const blocked = raw - dmg;
@@ -296,37 +302,49 @@
     return steps;
   }
 
-  // Rough balance check: a player who answers right with probability `acc` and picks moves sensibly.
-  function simulate(acc, runs = 4000) {
-    let wins = 0, caught = 0, turns = 0, combos = 0, ultraTries = 0, ultras = 0;
+  // Rough balance check: a player who answers right with probability `acc`.
+  // player 'random' (default) picks moves loosely; 'careful' reads the intent: Guards what it can see coming,
+  // takes the combos that help and saves Overload for when it can afford the recoil.
+  // lowestHP = the lowest your HP got during the run (averaged), lowHP30 = share of runs that dipped to 30 or below.
+  function simulate(acc, runs = 4000, player = 'random') {
+    let wins = 0, caught = 0, turns = 0, combos = 0, ultraTries = 0, ultras = 0, lowSum = 0, low30 = 0;
     const names = ['A', 'B', 'C', 'D', 'E'];
     for (let i = 0; i < runs; i++) {
       const S = newBattle(names, Math.random);
-      let over = false;
+      let over = false, low = S.you.hp;
+      const play = (...a) => { const steps = playTurn(...a); steps.forEach(st => { if (st.snap) low = Math.min(low, st.snap.you.hp); }); low = Math.min(low, S.you.hp);
+        const e = steps.find(st => st.end); if (e) { over = true; if (e.end === 'won') wins++; } };
       while (!over && S.turn < 400) {
         rollEvent(S);
         let move;
         const c = ['strike', 'blast', 'guard'].map(mv => [mv, comboFor(S.chain, mv)]).filter(([, k]) => k);
         if (canUse(S, 'ultra')) {
           let right = 0; while (right < ULTRA_QUESTIONS && Math.random() < acc) right++;
-          const steps = playTurn(S, 'ultra', right === ULTRA_QUESTIONS, right);
-          const e = steps.find(s => s.end); if (e) { over = true; if (e.end === 'won') wins++; }
+          play(S, 'ultra', right === ULTRA_QUESTIONS, right);
           continue;
         }
+        const seen = S.mon.hidden ? null : incoming(S);
         if (canUse(S, 'finisher')) move = 'finisher';
-        else if (['mega', 'charge'].includes(S.mon.intent) && S.mon.intent === 'mega') move = 'guard';
+        else if (S.mon.intent === 'mega' && !S.mon.hidden) move = 'guard';
+        else if (player === 'careful') {
+          const good = c.find(([, k]) => k.id !== 'overload' || S.you.hp > 40);
+          if (good) move = good[0];
+          else if (seen && seen.hi >= 12) move = 'guard';
+          else move = S.chain[S.chain.length - 1] === 'strike' ? 'blast' : 'strike';
+        }
         else if (c.length && Math.random() < 0.7) move = c[0][0];
         else move = ['strike', 'strike', 'blast', 'guard'][Math.floor(Math.random() * 4)];
-        const steps = playTurn(S, move, Math.random() < acc);
-        const e = steps.find(s => s.end); if (e) { over = true; if (e.end === 'won') wins++; }
+        play(S, move, Math.random() < acc);
       }
       caught += S.caught.length; turns += S.turn; combos += S.combos; ultras += S.ultras || 0; ultraTries += S.ultraTries || 0;
+      lowSum += low; if (low <= 30) low30++;
     }
-    return { acc, winRate: +(wins / runs).toFixed(2), avgCaught: +(caught / runs).toFixed(2), avgTurns: Math.round(turns / runs), avgCombos: +(combos / runs).toFixed(1),
+    return { acc, player, winRate: +(wins / runs).toFixed(2), lowestHP: Math.round(lowSum / runs), lowHP30: +(low30 / runs).toFixed(2),
+      avgCaught: +(caught / runs).toFixed(2), avgTurns: Math.round(turns / runs), avgCombos: +(combos / runs).toFixed(1),
       ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { MOVES, COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming };
+  const Engine = { MOVES, COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -365,8 +383,9 @@
       return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' ? 'danger' : ''}" title="What it will do next">${I(it.icon)}<span>${it.label}</span>${range}</div>${note}`;
     };
     const badge = (on, cls, label, extra = '') => on ? `<span class="badge ${cls}"><span>${label}</span>${extra}</span>` : '';
-    const monBadges = (m = S.mon) => {
-      return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned');
+    const monBadges = (m = S.mon, streak = S.streak) => {
+      const f = Math.round((Engine.fury(streak) - 1) * 100);
+      return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(f > 0, 'bad', 'Fired up', ` <b>+${f}%</b>`) + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned');
     };
     const youBadges = (y = S.you) => {
       return badge(y.energy >= OVERCHARGE, 'ultra', 'Overcharged') + badge(y.burn > 0, 'bad', 'Burned') + badge(y.weak, 'bad', 'Weakened') + badge(y.lucky, 'gold', 'Lucky') + badge(y.double, 'gold', 'Double damage');
@@ -421,7 +440,7 @@
       set('#m-num', esc(`${sn.name} ${sn.mon.hp}/${sn.mon.max}`));
       set('#y-energy', energyHTML(sn.you.energy));
       set('#y-badges', youBadges(sn.you));
-      set('#m-badges', monBadges(sn.mon));
+      set('#m-badges', monBadges(sn.mon, sn.streak));
       set('#t-streak', `streak ${sn.streak}`);
       set('#t-caught', `${sn.caught} caught`);
     }

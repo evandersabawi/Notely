@@ -465,6 +465,7 @@ I18N.register('ko', {
   "What it will do next": "다음에 할 행동",
   "Shield": "방패",
   "Enraged": "분노",
+  "Fired up": "흥분",
   "Vanished": "사라짐",
   "Stunned": "기절",
   "Burned": "화상",

@@ -465,6 +465,7 @@ I18N.register('ja', {
   "What it will do next": "次にすること",
   "Shield": "シールド",
   "Enraged": "激怒",
+  "Fired up": "燃え上がり",
   "Vanished": "姿なし",
   "Stunned": "しびれ",
   "Burned": "やけど",
