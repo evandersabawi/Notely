@@ -73,21 +73,49 @@
     },
   };
 
+  // Guidelines shared by sets made from photos of notes and sets made from a topic alone.
+  const G = {
+    topics: `- topics: split the material into 3-8 topics (fewer for short notes), each a coherent idea the student can master on its own, such as "The Calvin cycle" or "Causes of the war". Name them in plain words, not "Topic 1". The student's study roadmap tracks how well they know each topic and sends them back to the ones they get wrong, so give every topic at least 2 multiple-choice questions and spread the cards and questions across all topics.`,
+    cards: `- cards: cover ALL important content. Typically 15-40 cards depending on how dense the notes are. Fronts are short prompts; backs are concise answers (under 15 words when possible). Each card also has 3 "wrong" answers, shown beside the back when the card becomes a multiple-choice question (see "Wrong choices" below).`,
+    questions: `- questions: 12-25 multiple-choice questions. Each has exactly 4 choices and exactly one correct. Vary which index is correct. Aim at exam difficulty: include questions that require applying, comparing, or connecting ideas, not just recall.`,
+    wrong: `- Wrong choices (for questions and for each card's "wrong"): a student who has not learned the material must not be able to find the answer by elimination. Every wrong choice comes from the same topic as the question and is the same kind of answer as the correct one. If the answer is a Spanish number word, the wrong choices are other number words (preferably easy to mix up, such as "sesenta" and "setenta"); if it is a list of letter-to-sound pairs, they are other letter-to-sound pairs; if it is a date, other dates from the same period; if it is a step of a process, other steps of the same process. Match the correct answer's length, format, and level of detail. Prefer common mistakes and things students easily confuse. Never use joke choices, "all of the above", "none of the above", or choices from another topic. Each wrong choice must still be definitely wrong.`,
+    written: `- written: 12-20 short written-answer questions (at least 2 per topic, more for dense notes), where the student types the answer from memory. Quizzes lean heavily on these, so write plenty. Use them for key terms, names, numbers, and short facts whose answer is 1-4 words and that only one answer fits (not "Name one example of..." or anything with several valid answers). Put the main answer in "answer", and list in "accepted" every other wording that should count as correct (synonyms, abbreviations, singular/plural, with and without units). Do not repeat a multiple-choice question as a written one.`,
+    monsters: `- monsters: exactly 5 punny names tied to the subject, ordered weakest to strongest (the last one is the boss).`,
+  };
+
   const SYSTEM = `You turn photos of a student's handwritten or typed notes into study material.
 
 Read every photo carefully, including margins, diagrams, tables, and small annotations. Transcribe accurately: do not invent facts that are not in the notes, but you may use general knowledge to make definitions clearer or to write plausible wrong answers.
 
 Guidelines:
-- topics: split the material into 3-8 topics (fewer for short notes), each a coherent idea the student can master on its own, such as "The Calvin cycle" or "Causes of the war". Name them in plain words, not "Topic 1". The student's study roadmap tracks how well they know each topic and sends them back to the ones they get wrong, so give every topic at least 2 multiple-choice questions and spread the cards and questions across all topics.
-- cards: cover ALL important content. Typically 15-40 cards depending on how dense the notes are. Fronts are short prompts; backs are concise answers (under 15 words when possible). Each card also has 3 "wrong" answers, shown beside the back when the card becomes a multiple-choice question (see "Wrong choices" below).
-- questions: 12-25 multiple-choice questions. Each has exactly 4 choices and exactly one correct. Vary which index is correct. Aim at exam difficulty: include questions that require applying, comparing, or connecting ideas, not just recall.
-- Wrong choices (for questions and for each card's "wrong"): a student who has not learned the material must not be able to find the answer by elimination. Every wrong choice comes from the same topic as the question and is the same kind of answer as the correct one. If the answer is a Spanish number word, the wrong choices are other number words (preferably easy to mix up, such as "sesenta" and "setenta"); if it is a list of letter-to-sound pairs, they are other letter-to-sound pairs; if it is a date, other dates from the same period; if it is a step of a process, other steps of the same process. Match the correct answer's length, format, and level of detail. Prefer common mistakes and things students easily confuse. Never use joke choices, "all of the above", "none of the above", or choices from another topic. Each wrong choice must still be definitely wrong.
-- written: 12-20 short written-answer questions (at least 2 per topic, more for dense notes), where the student types the answer from memory. Quizzes lean heavily on these, so write plenty. Use them for key terms, names, numbers, and short facts whose answer is 1-4 words and that only one answer fits (not "Name one example of..." or anything with several valid answers). Put the main answer in "answer", and list in "accepted" every other wording that should count as correct (synonyms, abbreviations, singular/plural, with and without units). Do not repeat a multiple-choice question as a written one.
+${G.topics}
+${G.cards}
+${G.questions}
+${G.wrong}
+${G.written}
 - Every card and question must stand completely on its own. The student will see ONLY the text you write, never the photos. Do not write anything that needs a diagram, figure, graph, table, map, picture, worked example, or passage from the notes in order to be answered. Never use phrases such as "in the diagram", "the figure above", "as shown", "in the example", "according to the notes", "on page 2", "label A", or "the following table". If a fact comes from a diagram or example, either rewrite it so all the needed information is stated in words inside the question itself (for example give the numbers, names, or description directly), or leave it out. If it cannot be asked fairly in text alone, skip it.
 - Ask only about the subject matter the notes teach. Notes often carry details that are not part of what is being studied: the student's name, the teacher's name, the class or course name, the lesson, unit, or chapter title, page numbers, dates the notes were written, school name, headers, footers, and doodles. Never write cards or questions about these, such as "Whose notes are these?", "What is the title of this lesson?", "What date were these notes taken?", or "Which class are these notes for?". A date, name, or title is fair game only when it is part of the content itself (for example the year a battle happened or the scientist who proposed a theory).
 - Before finishing, reread each card and question as someone who has never seen the notes. If it cannot be answered from its own text plus subject knowledge, fix it or remove it.
-- monsters: exactly 5 punny names tied to the subject, ordered weakest to strongest (the last one is the boss).
+${G.monsters}
 - Write in the same language as the notes.`;
+
+  // A set made from a topic the student types (no photos), e.g. "Animal Farm reading comprehension".
+  // Claude writes it from its own knowledge, so the notes-only and metadata rules above do not apply.
+  const TOPIC_SYSTEM = `You write study material on a topic a student names, from your own knowledge. The student has no notes or photos to give you: this is for things they cannot photograph, such as a book they read, a historical event, a language skill, or a subject they want to revise.
+
+Work out what the student needs to know about the topic at the level the request suggests (for school subjects, assume a typical high-school or early-university course unless told otherwise), and teach that. Accuracy matters more than coverage: include only facts you are confident are true and widely accepted. For a book, play, or film, use its well-established plot, characters, settings, themes, symbols, and the author's purpose and context; for "reading comprehension", ask about what happens and why, character motives and changes, cause and effect, themes, symbolism, and the meaning of key moments. Never invent quotations, page numbers, or chapter-by-chapter details you are not sure of. If the topic is broad, cover its core ideas; if the student narrows it (certain chapters, a level, a focus), stay inside that. Where the output format mentions "the notes", read it as the topic.
+
+Guidelines:
+${G.topics.replace('(fewer for short notes)', '(fewer for narrow topics)')}
+${G.cards.replace('how dense the notes are', 'how big the topic is')}
+${G.questions}
+${G.wrong}
+${G.written.replace('more for dense notes', 'more for big topics')}
+- Every card and question must stand completely on its own: the student sees only the text you write. Do not refer to a passage, excerpt, diagram, or page the student does not have. If a question is about a moment in a book, describe the moment in the question itself.
+- Ask about the subject itself, not about the request: no questions about what the student typed or how this set was made.
+- Before finishing, reread each card and question as a student who studied the topic in class. If one is ambiguous, could have two right answers, or rests on a detail you are not sure of, fix it or remove it.
+${G.monsters}
+- Write in the language the student wrote their request in. If that is unclear (for example the topic is only a title), use the language named in the request.`;
 
   const LECTURE_SCHEMA = {
     type: 'object',
@@ -136,6 +164,21 @@ Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence ho
     }
     content.push({ type: 'text', text });
     return content;
+  }
+
+  // A topic typed by the student (no photos) -> the user message for a study set. `langName` is the
+  // language of the app, used only when the request itself does not make the language clear.
+  function topicContent(topic, name, mode, instructions, langName) {
+    let text = `Build a complete study set on this topic from your own knowledge:\n<topic>\n${String(topic || '').trim().slice(0, 200)}\n</topic>`;
+    if (name) text += `\nI call this set "${name}".`;
+    const hint = modeHint(mode);
+    if (hint) text += ' ' + hint;
+    const extra = String(instructions || '').trim().slice(0, 1000);
+    if (extra) {
+      text += `\n\nMy special instructions for this set (follow them when choosing what to cover and how to write the cards and questions, as long as they fit the required output format):\n<special_instructions>\n${extra}\n</special_instructions>`;
+    }
+    if (langName) text += `\n\nMy app is set to ${langName}. Use ${langName} unless my topic or instructions are clearly written in another language.`;
+    return [{ type: 'text', text }];
   }
 
   // Study set -> the user message for a spoken lecture (text only, no photos needed).
@@ -277,7 +320,7 @@ Write in the same language as the study set. Plain text only, no markdown.`;
     return [{ type: 'text', text: lines.join('\n') }];
   }
 
-  const Prompts = { SCHEMA, SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, lectureContent, topicsContent, reviewContent };
+  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent };
   if (typeof module !== 'undefined' && module.exports) module.exports = Prompts;
   else root.Prompts = Prompts;
 })(typeof self !== 'undefined' ? self : this);
