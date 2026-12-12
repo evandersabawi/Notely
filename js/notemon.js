@@ -18,7 +18,7 @@
     ultra:    { name: 'Ultra Energy Blast', icon: 'burst', lo: 95, hi: 125, desc: 'Answer 3 in a row against the clock. Fires instantly and can’t be dodged or blocked.' },
   };
   const MAX_ENERGY = 3, OVERCHARGE = 4;
-  const ULTRA_QUESTIONS = 3, ULTRA_SECONDS = 15;
+  const ULTRA_QUESTIONS = 3, ULTRA_SECONDS = 10;
 
   // Checked longest first. `seq` is the end of your chain of landed moves.
   const COMBOS = [
@@ -221,15 +221,15 @@
           if (you.double) { dmg *= 2; you.double = false; }
           if (you.weak) { dmg *= 0.5; you.weak = false; }
           dmg = Math.round(dmg);
-          if (m.vanish && !pierce && r.chance(0.5)) { m.vanish = false; add({ who: 'mon', fx: 'dodge', log: '{name} dodged your attack!' }); continue; }
+          if (m.vanish && !pierce && r.chance(0.5)) { m.vanish = false; add({ who: 'mon', fx: 'dodge', move, combo: h === 0 ? combo : null, log: '{name} dodged your attack!' }); continue; }
           m.vanish = false;
           let absorbed = 0;
           if (m.shield > 0 && move !== 'finisher') { absorbed = Math.min(m.shield, dmg); m.shield -= absorbed; dmg -= absorbed; }
           m.hp = Math.max(0, m.hp - dmg);
           S.bestHit = Math.max(S.bestHit, dmg);
           const log = combo && h === 0 ? 'Combo! {name} takes {n}!' : crit ? 'Critical hit! {name} takes {n}!' : 'You hit {name} for {n}!';
-          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, combo: h === 0 ? combo : null, fx: 'hit', log, n: dmg });
-          if (absorbed) add({ who: 'mon', fx: 'shield', combo: dmg > 0 || h > 0 ? null : combo, log: '{name}’s shield absorbed {n}.', n: absorbed });
+          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, combo: h === 0 ? combo : null, move, hit: h, fx: 'hit', log, n: dmg });
+          if (absorbed) add({ who: 'mon', fx: 'shield', combo: dmg > 0 || h > 0 ? null : combo, move, hit: h, animated: dmg > 0 || !absorbed ? false : true, log: '{name}’s shield absorbed {n}.', n: absorbed });
         }
         if (combo && combo.id === 'thunder' && m.hp > 0) m.stun = true;
         if (combo && combo.id === 'counter') noDamage = true;
@@ -269,7 +269,7 @@
       // Say what Guard took off in the same line, so the number you take never looks smaller than promised.
       if (noDamage) log = '{name} attacks, but you dodge!';
       else if (blocked > 0) log += ' · Guard blocked {b}.';
-      add(Object.assign({ who: 'mon', fx: 'attack', log, n: dmg, b: blocked, dmgYou: dmg }, extra));
+      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, log, n: dmg, b: blocked, dmgYou: dmg }, extra));
     };
     if (m.stun) {
       m.stun = false;
@@ -431,7 +431,13 @@
       f.textContent = text; f.className = 'float ' + (which === 'me' ? 'me ' : 'mon ') + cls;
       void f.offsetWidth; f.classList.add('show');
     }
-    function flash(el, cls) { const e = $(el); if (!e) return; e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
+    // Replay a one-off CSS animation. The class comes off again when it ends (except 'caught', which must stay
+    // hidden), so one sprite can lunge, then shake, then pulse without the classes fighting each other.
+    function flash(el, cls) {
+      const e = $(el); if (!e) return;
+      e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls);
+      if (cls !== 'caught') e.addEventListener('animationend', function off(ev) { if (ev.target !== e) return; e.classList.remove(cls); e.removeEventListener('animationend', off); });
+    }
 
     // Step 1: choose a move.
     function chooseMove(msg) {
@@ -511,7 +517,7 @@
         const timeUp = new Promise(res => {
           tick = setInterval(() => {
             left--; const el = $('#u-secs'); if (el) el.textContent = Math.max(0, left);
-            if (left <= 5) root.querySelector('.ultra-clock')?.classList.add('low');
+            if (left <= 3) root.querySelector('.ultra-clock')?.classList.add('low');
             if (left <= 0) res({ correct: false, timeout: true });
           }, 1000);
         });
@@ -562,6 +568,96 @@
       setTimeout(() => fx.remove(), 1400);
     }
 
+    // ---- attack animations ----
+    // Every move and monster action gets a short CSS effect (.afx-* in styles.css) drawn in the arena between the
+    // two fighters. attackFX plays the wind-up and resolves at the moment of impact with how long that took, so the
+    // damage number lands with the hit. With reduced motion there are no effects and no wait.
+    const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function centre(sel) {
+      const arena = root.querySelector('.arena'), el = $(sel);
+      if (!arena || !el) return null;
+      const box = arena.getBoundingClientRect(), r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top };
+    }
+    // Put one effect element in the arena at `at`, aimed at `to` (sets --dx/--dy/--len/--ang), gone after `life` ms.
+    function fxEl(cls, at, to, vars = {}, life = 1100) {
+      const arena = root.querySelector('.arena'); if (!arena || !at) return null;
+      const e = document.createElement('span');
+      e.className = 'afx ' + cls; e.setAttribute('aria-hidden', 'true');
+      const v = Object.assign({ x: at.x + 'px', y: at.y + 'px' }, vars);
+      if (to) { const dx = to.x - at.x, dy = to.y - at.y; Object.assign(v, { dx: dx + 'px', dy: dy + 'px', len: Math.hypot(dx, dy) + 'px', ang: Math.atan2(dy, dx) + 'rad' }); }
+      e.style.cssText = Object.entries(v).map(([k, val]) => `--${k}:${val}`).join(';');
+      arena.appendChild(e);
+      setTimeout(() => e.remove(), life);
+      return e;
+    }
+    const moveSprite = (sel, cls) => flash(sel, cls);
+    async function attackFX(st) {
+      if (reduceMotion()) return 0;
+      const me = centre('#p-sprite'), mon = centre('#m-sprite');
+      if (!me || !mon) return 0;
+      const t0 = Date.now(), done = () => Date.now() - t0;
+      const pop = (at, c = 'var(--accent)', size = 1) => fxEl('afx-pop', at, null, { c, k: size });
+      const kind = st.combo ? st.combo.id : st.move;
+      // Your attacks: the first hit of a move plays the full effect; Ricochet's second hit bounces in from above.
+      if ((st.fx === 'hit' || st.fx === 'dodge' || (st.fx === 'shield' && st.animated)) && st.move) {
+        const target = st.fx === 'dodge' ? { x: mon.x + 30, y: mon.y } : mon;
+        if (st.hit === 1) {
+          fxEl('afx-orb', { x: mon.x - 60, y: mon.y - 90 }, target); await wait(200);
+          pop(target); return done();
+        }
+        if (kind === 'strike' || kind === 'counter' || kind === 'triple') {
+          if (kind === 'counter') { fxEl('afx-shield', me, null, { c: 'var(--accent)' }, 700); await wait(160); }
+          moveSprite('#p-sprite', 'lunge-r'); await wait(150);
+          const cuts = kind === 'triple' ? [[-35, 0], [30, 70], [-10, 140]] : [[-35, 0], [35, 40]];
+          cuts.forEach(([deg, t]) => setTimeout(() => fxEl('afx-slash', target, null, { r: deg + 'deg', c: kind === 'counter' ? 'var(--gold-fill)' : 'var(--accent)' }, 600), t));
+          await wait(kind === 'triple' ? 160 : 60);
+          return done();
+        }
+        if (kind === 'blast' || kind === 'overload' || kind === 'ricochet' || kind === 'thunder') {
+          moveSprite('#p-sprite', 'recoil');
+          fxEl('afx-orb' + (kind === 'overload' ? ' big' : ''), me, target, {}, 700);
+          await wait(240);
+          if (kind === 'thunder') { fxEl('afx-bolt', target, null, {}, 700); await wait(90); }
+          pop(target, kind === 'overload' ? 'var(--gold-fill)' : 'var(--accent)', kind === 'overload' ? 1.8 : 1);
+          return done();
+        }
+        if (kind === 'finisher') {
+          moveSprite('#p-sprite', 'leap'); await wait(120);
+          fxEl('afx-star', me, target, {}, 800); await wait(300);
+          pop(target, 'var(--gold-fill)', 2.2); fxEl('afx-pop', target, null, { c: 'var(--gold-fill)', k: 1.2, d: '120ms' });
+          flash('.arena', 'jolt');
+          return done();
+        }
+      }
+      if (st.fx === 'guard') { fxEl('afx-shield', me, null, { c: 'var(--accent)' }, 800); return 0; }
+      if (st.fx === 'heal' && st.combo) { [-24, 0, 24, -12, 12].forEach((dx, i) => fxEl('afx-plus', { x: me.x + dx, y: me.y + 10 }, null, { t: i * 70 + 'ms', c: 'var(--ok)' }, 1100)); return 0; }
+      if (st.fx === 'hurt' && !st.self) { fxEl('afx-flame', { x: me.x, y: me.y + 20 }, { x: me.x, y: me.y - 40 }, { w: '60px' }, 700); await wait(120); return done(); }
+      if (st.fx === 'hurt' && st.self) { pop(me, 'var(--bad)', 0.8); return 0; }
+      // The monster's turn.
+      if (st.fx === 'attack') {
+        const it = st.intent;
+        if (it === 'mega') { moveSprite('#m-sprite', 'recoil-l'); fxEl('afx-beam', mon, me, { c: 'var(--bad)' }, 800); await wait(260); pop(me, 'var(--bad)', 1.8); flash('.arena', 'jolt'); return done(); }
+        if (it === 'fire') { fxEl('afx-flame', mon, me, { w: '84px' }, 800); await wait(300); return done(); }
+        if (it === 'drain') {
+          moveSprite('#m-sprite', 'lunge-l'); await wait(140); pop(me, 'var(--bad)');
+          [0, 90, 180, 270].forEach(t => setTimeout(() => fxEl('afx-orb drain', me, mon, {}, 700), t));
+          return done();
+        }
+        moveSprite('#m-sprite', 'lunge-l'); await wait(150);
+        pop(me, 'var(--bad)', 1.6);
+        if (it === 'double') { await wait(140); moveSprite('#m-sprite', 'lunge-l'); await wait(120); pop({ x: me.x + 10, y: me.y - 12 }, 'var(--bad)', 1.4); }
+        return done();
+      }
+      if (st.fx === 'screech' || st.fx === 'roar') { [0, 140, 280].forEach(t => setTimeout(() => fxEl('afx-wave', mon, null, { c: st.fx === 'roar' ? 'var(--bad)' : 'var(--gold)' }, 900), t)); if (st.fx === 'roar') flash('.arena', 'jolt'); return 0; }
+      if (st.fx === 'shieldUp') { fxEl('afx-shield', mon, null, { c: 'var(--accent)' }, 900); return 0; }
+      if (st.fx === 'monHeal') { [-24, 0, 24, -12, 12].forEach((dx, i) => fxEl('afx-plus', { x: mon.x + dx, y: mon.y + 10 }, null, { t: i * 70 + 'ms', c: 'var(--ok)' }, 1100)); return 0; }
+      if (st.fx === 'charge') { fxEl('afx-gather', mon, null, { c: 'var(--bad)' }, 900); return 0; }
+      if (st.fx === 'vanish') { moveSprite('#m-sprite', 'vanish-fx'); return 0; }
+      if (st.fx === 'stunned') { [0, 1, 2].forEach(i => fxEl('afx-dizzy', { x: mon.x, y: mon.y - 52 }, null, { t: -i * 233 + 'ms' }, 1000)); return 0; }
+      return 0;
+    }
+
     // Step 3: show what happened, one step at a time.
     async function play(steps) {
       for (const st of steps) {
@@ -583,6 +679,8 @@
           flash('#m-sprite', 'ultra-hit');
           floatNum('mon', '-' + st.dmg, 'big ultra');
         }
+        const lead = await attackFX(st);
+        if (!alive) return;
         if (st.fx === 'overcharge') flash('#p-sprite', 'pulse');
         if (st.fx === 'fizzle') flash('#p-sprite', 'hit');
         if (st.fx === 'hit') { flash('#m-sprite', 'hit'); floatNum('mon', (st.crit ? '★ ' : '') + '-' + st.dmg, st.crit || st.combo ? 'big' : ''); }
@@ -596,7 +694,8 @@
         if (st.fx === 'monHeal') floatNum('mon', '+' + st.n, 'ok');
         say(st.log, { n: st.n, b: st.b, name: st.snap.name });
         refresh(st.snap);
-        await wait(st.fx === 'ultra' ? 1500 : st.fx === 'caught' ? 1300 : st.combo || st.fx === 'overcharge' ? 1200 : 950);
+        // The wind-up already took `lead` ms, so the turn isn't any longer than before.
+        await wait(Math.max(450, (st.fx === 'ultra' ? 1500 : st.fx === 'caught' ? 1300 : st.combo || st.fx === 'overcharge' ? 1200 : 950) - lead));
       }
       if (!alive) return;
       const ev = rollEvent(S);
