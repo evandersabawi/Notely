@@ -317,11 +317,12 @@ const Roadmap = (() => {
   const jobKey = (c, step) => c.id + '/' + step.id;
 
   function reviewFocus(c, step) {
+    const gone = droppedTexts(c); // Not needed cards and their questions stay out of the lesson and the new questions
     return step.topics.map(id => ({
       name: (topicById(c, id) || {}).name || id,
       accuracy: lastPct(c, id) ?? 0,
       cards: (c.cards || []).filter(k => k.topic === id && isActive(k)),
-      missed: (step.missed || []).filter(m => m.topic === id).map(m => ({ question: m.q, answer: m.answer, studentAnswer: m.yours })),
+      missed: (step.missed || []).filter(m => m.topic === id && !gone.has(m.q)).map(m => ({ question: m.q, answer: m.answer, studentAnswer: m.yours })),
       asked: [...(c.questions || []), ...(c.written || [])].filter(q => q.topic === id).map(q => q.question),
     }));
   }

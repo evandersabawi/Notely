@@ -25,9 +25,20 @@ const Games = (() => {
     + 'term word called name named known mean means meaning define definition example true false following').split(' '));
   const toks = s => new Set(norm(s).split(' ').filter(w => w && (/\d/.test(w) || (w.length >= 3 && !STOP.has(w)))).map(w => w.slice(0, 6)));
   const overlap = (a, b) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n; };
-  function sameFact(q, k) {
+  function sameFact(q, k, common = new Set()) {
     const answers = q.choices ? [q.choices[q.answer] ?? ''] : [q.answer, ...(q.accepted || [])];
-    return answers.some(ans => sameAnswer(q, ans, k));
+    return answers.some(ans => sameAnswer(q, ans, k)) || sameSubject(q, k, common);
+  }
+  // A question built out of the card's own words is about the same fact even when it asks for a different
+  // answer ("The Sacred Congregation for Propagating the Faith spread the beliefs of which church?" beside the
+  // card whose answer is that congregation): at least 3 words shared with the card's answer, half of the shorter one. Words found on
+  // many of the set's cards (the set's subject, like "propaganda" in a set about propaganda) don't count.
+  function sameSubject(q, k, common) {
+    const Q = new Set([...toks(q.question)].filter(w => !common.has(w)));
+    // Only the card's answer side: sharing the front's words means the same subject, not the same fact.
+    const S = new Set([...toks(k.back)].filter(w => !common.has(w)));
+    const n = overlap(Q, S);
+    return n >= 3 && n / Math.min(Q.size, S.size) >= 0.5;
   }
   function sameAnswer(q, ans, k) {
     const A = toks(ans), Q = toks(q.question);
@@ -51,10 +62,14 @@ const Games = (() => {
     const gone = (c.cards || []).filter(k => k && k.excluded && k.front);
     if (!gone.length) return out;
     const goneFronts = new Set(gone.map(k => norm(k.front)));
+    // Words on more than a quarter of the cards are the set's subject, not one card's fact.
+    const cards = (c.cards || []).filter(k => k && k.front), df = new Map();
+    for (const k of cards) for (const w of new Set([...toks(k.front), ...toks(k.back)])) df.set(w, (df.get(w) || 0) + 1);
+    const common = new Set(cards.length >= 8 ? [...df].filter(([, n]) => n > cards.length / 4).map(([w]) => w) : []);
     for (const q of [...(c.questions || []), ...(c.written || [])]) {
       if (!q || q.excluded || !q.question) continue;
       if (q.card && goneFronts.has(norm(q.card))) { out.add(q); continue; }
-      if (gone.some(k => sameFact(q, k))) out.add(q);
+      if (gone.some(k => sameFact(q, k, common))) out.add(q);
     }
     return out;
   }
