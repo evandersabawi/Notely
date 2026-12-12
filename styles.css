@@ -310,15 +310,38 @@ select.input { cursor: pointer; }
 .tile-prep .ico { width: 14px; height: 14px; }
 .tile-prep.ok .ico { color: var(--ok); }
 
+/* sets being made in the background (placeholder tiles, Create page rows, nav count) */
+.job-tile .tile-cover { opacity: .55; }
+.job-tile .tile-kicker .spinner { width: 12px; height: 12px; color: var(--accent); }
+.job-tile.failed { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.job-tile.failed .tile-kicker { color: var(--bad); }
+.job-tile .tile-actions .btn.secondary { flex-basis: 100%; }
+.job-tile.failed .tile-actions .btn.secondary { flex-basis: 0; }
+.job-error { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.job-error .btn.small { margin-top: var(--s2); }
+.jobs { margin-top: var(--s4); }
+.jobs-head { margin: 0 0 var(--s3); }
+.job-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.job-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.job-row.failed { border-left: 3px solid var(--bad); }
+.job-row.done { border-left: 3px solid var(--ok); }
+.job-ico { flex: 0 0 auto; display: inline-flex; color: var(--accent); }
+.job-ico .ico { width: 18px; height: 18px; }
+.job-row.failed .job-ico { color: var(--bad); }
+.job-row.done .job-ico { color: var(--ok); }
+.job-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.job-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-text small { color: var(--muted); font-size: var(--fs-xs); }
+.job-text small .btn.small { margin-top: var(--s1); }
+.job-actions { flex: 0 0 auto; display: flex; gap: var(--s2); }
+.jobs .hint { margin: var(--s2) 0 0; }
+.nav-jobs { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.nav-jobs .spinner { width: 11px; height: 11px; }
+@media (max-width: 560px) { .job-row { flex-wrap: wrap; align-items: flex-start; } .job-ico { margin-top: 3px; } .job-text { flex: 1 1 calc(100% - 18px - var(--s3)); } .job-actions { margin-left: calc(18px + var(--s3)); } }
+
 /* ---------- create ---------- */
 .create { max-width: 720px; }
-.seg { display: inline-flex; gap: 2px; padding: 3px; margin-top: var(--s4); border-radius: var(--r); background: var(--raised); border: 1px solid var(--line); max-width: 100%; }
-.seg-btn { display: inline-flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; transition: background .15s, color .15s; }
-.seg-btn .ico { width: 16px; height: 16px; }
-.seg-btn:hover { color: var(--text); }
-.seg-btn[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
-:root:not([data-mode="light"]) .seg-btn[aria-pressed="true"] { background: var(--line); }
-@media (max-width: 420px) { .seg { display: flex; } .seg-btn { flex: 1 1 0; justify-content: center; padding: 0 var(--s2); } }
+.create .lead { margin: var(--s2) 0 0; color: var(--muted); }
 .dropzone {
   display: flex; flex-direction: column; align-items: center; gap: var(--s2); border: 1.5px dashed var(--line); border-radius: var(--r-lg);
   padding: var(--s6) var(--s4); text-align: center; cursor: pointer; transition: border-color .15s, background .15s;

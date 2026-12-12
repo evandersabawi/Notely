@@ -26,13 +26,14 @@
 //               was passed and no topic has slipped since
 //   c.cards[i].excluded, c.questions[i].excluded, c.written[i].excluded = true when the student marked it "Not needed":
 //               it is left out of every study step, quiz and the final check (a card takes the quiz and written
-//               questions made from it along). A topic with nothing left in it drops off the roadmap and out of the
-//               mastery count; the side list lets the student bring items back.
+//               questions made from it along, and Claude's questions on the same fact: c.questions[i].card names
+//               the card's front on newer sets, older ones are matched by answer, see Games._kit.hiddenBy).
+//               A topic with nothing left in it drops off the roadmap and out of the mastery count; the side list lets the student bring items back.
 //   step      = { id, kind: 'study' | 'quiz' | 'review', topics: [ids] (empty = all), state: 'todo' | 'done' | 'skipped',
 //                 final?, recheck? (older sets), missed?: [missedItem], lesson?: { lessons: [{ topic, paragraphs, keyPoints, tip }] }, result? }
 const Roadmap = (() => {
   const I = Icons.icon;
-  const { buildMC, buildWritten, endScreen, shuffle, esc, pct, hideUndo } = Games._kit;
+  const { buildMC, buildWritten, hiddenBy, liveIn, endScreen, shuffle, esc, pct, hideUndo } = Games._kit;
   const MASTERY = 80;   // % of a topic's questions right in one quiz
   const FOCUS_MAX = 3;  // weak topics per review step
   const FOCUS_QUIZ_MAX = 12;
@@ -130,14 +131,16 @@ const Roadmap = (() => {
   // Topics that still have something to study: one whose every card and question is marked Not needed leaves
   // the roadmap, so it can't hold back mastery or the final check.
   const allIds = c => {
-    const live = new Set(KINDS.flatMap(k => (c[k] || []).filter(isActive).map(it => it.topic)));
+    const ok = liveIn(c), live = new Set(KINDS.flatMap(k => (c[k] || []).filter(ok).map(it => it.topic)));
     return (c.topics || []).map(t => t.id).filter(id => live.has(id));
   };
   const keepActive = (c, ids) => { const live = new Set(allIds(c)); return (ids || []).filter(id => live.has(id)); };
   const stepTopics = (c, step) => step.topics && step.topics.length ? keepActive(c, step.topics) : allIds(c);
   // Question texts the student marked Not needed (a card's front is the question made from it).
+  // A card also takes the questions that test the same fact (Games._kit.hiddenBy).
   const droppedTexts = c => new Set([...(c.cards || []).filter(k => k.excluded).map(k => k.front),
-    ...[...(c.questions || []), ...(c.written || [])].filter(q => q.excluded).map(q => q.question)]);
+    ...[...(c.questions || []), ...(c.written || [])].filter(q => q.excluded).map(q => q.question),
+    ...[...hiddenBy(c)].map(q => q.question)]);
   function dropped(c) {
     return KINDS.flatMap(k => (c[k] || []).map((it, i) => it && it.excluded ? { kind: k, i, text: k === 'cards' ? it.front : it.question } : null)).filter(Boolean);
   }
@@ -314,11 +317,12 @@ const Roadmap = (() => {
   const jobKey = (c, step) => c.id + '/' + step.id;
 
   function reviewFocus(c, step) {
+    const gone = droppedTexts(c); // Not needed cards and their questions stay out of the lesson and the new questions
     return step.topics.map(id => ({
       name: (topicById(c, id) || {}).name || id,
       accuracy: lastPct(c, id) ?? 0,
-      cards: (c.cards || []).filter(k => k.topic === id),
-      missed: (step.missed || []).filter(m => m.topic === id).map(m => ({ question: m.q, answer: m.answer, studentAnswer: m.yours })),
+      cards: (c.cards || []).filter(k => k.topic === id && isActive(k)),
+      missed: (step.missed || []).filter(m => m.topic === id && !gone.has(m.q)).map(m => ({ question: m.q, answer: m.answer, studentAnswer: m.yours })),
       asked: [...(c.questions || []), ...(c.written || [])].filter(q => q.topic === id).map(q => q.question),
     }));
   }
@@ -346,18 +350,21 @@ const Roadmap = (() => {
       model: r._model, createdAt: Date.now(),
     };
     const known = new Set([...(c.questions || []), ...(c.written || [])].map(q => normName(q.question)));
+    // The card a new question tests, as Claude named it (its front), kept only when it is one of the set's cards.
+    const fronts = new Set((c.cards || []).map(k => normName(k.front)));
+    const cardOf = q => q.card && fronts.has(normName(q.card)) ? { card: str(q.card) } : {};
     for (const q of r.questions || []) {
       const topic = tidFor(q.topic);
       if (!topic || !q.question || !Array.isArray(q.choices) || q.choices.length !== 4 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3 || known.has(normName(q.question))) continue;
       known.add(normName(q.question));
-      c.questions.push({ question: str(q.question), choices: q.choices.map(str), answer: q.answer, explanation: str(q.explanation), topic, origin: stepId });
+      c.questions.push({ question: str(q.question), choices: q.choices.map(str), answer: q.answer, explanation: str(q.explanation), topic, origin: stepId, ...cardOf(q) });
     }
     c.written = c.written || [];
     for (const q of r.written || []) {
       const topic = tidFor(q.topic);
       if (!topic || !q.question || !q.answer || known.has(normName(q.question))) continue;
       known.add(normName(q.question));
-      c.written.push({ question: str(q.question), answer: str(q.answer), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(str).filter(Boolean), explanation: str(q.explanation), topic, origin: stepId });
+      c.written.push({ question: str(q.question), answer: str(q.answer), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(str).filter(Boolean), explanation: str(q.explanation), topic, origin: stepId, ...cardOf(q) });
     }
     await ctx.save(c);
   }

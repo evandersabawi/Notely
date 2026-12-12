@@ -13,10 +13,73 @@ const Games = (() => {
   // here keeps `src`, the card or question it came from, so the study pieces know what to mark.
   const active = it => it && !it.excluded;
 
+  // Claude also writes its own quiz and written questions, and many of them test the same fact as a card
+  // ("Where did the term 'propaganda' originate?" beside the card on it). Those go when the card goes, and come
+  // back when it is restored: nothing is saved on them, they are worked out from the cards each time.
+  // Newer sets say which card a question tests (`card` = that card's front). For older sets, and as a backup,
+  // a question counts as the card's when its answer matches the card's answer (or front) and its wording shares
+  // a word with the rest of the card.
+  const STOP = new Set(('the and for are but not you all any can had her was one our out has him his how its may new now old see two way who '
+    + 'did does what when where which why with from that this there their they them then than into onto over under about after before '
+    + 'between during each other some such only also more most very just been being have were will would could should these those '
+    + 'term word called name named known mean means meaning define definition example true false following').split(' '));
+  const toks = s => new Set(norm(s).split(' ').filter(w => w && (/\d/.test(w) || (w.length >= 3 && !STOP.has(w)))).map(w => w.slice(0, 6)));
+  const overlap = (a, b) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n; };
+  function sameFact(q, k, common = new Set()) {
+    const answers = q.choices ? [q.choices[q.answer] ?? ''] : [q.answer, ...(q.accepted || [])];
+    return answers.some(ans => sameAnswer(q, ans, k)) || sameSubject(q, k, common);
+  }
+  // A question built out of the card's own words is about the same fact even when it asks for a different
+  // answer ("The Sacred Congregation for Propagating the Faith spread the beliefs of which church?" beside the
+  // card whose answer is that congregation): at least 3 words shared with the card's answer, half of the shorter one. Words found on
+  // many of the set's cards (the set's subject, like "propaganda" in a set about propaganda) don't count.
+  function sameSubject(q, k, common) {
+    const Q = new Set([...toks(q.question)].filter(w => !common.has(w)));
+    // Only the card's answer side: sharing the front's words means the same subject, not the same fact.
+    const S = new Set([...toks(k.back)].filter(w => !common.has(w)));
+    const n = overlap(Q, S);
+    return n >= 3 && n / Math.min(Q.size, S.size) >= 0.5;
+  }
+  function sameAnswer(q, ans, k) {
+    const A = toks(ans), Q = toks(q.question);
+    // The answer is this side of the card, and the question shares a word (not one of the answer's) with the other side.
+    const matches = (side, other) => {
+      // Same answer: the same text, or most of the shorter one's words (at least 2, so one word that happens
+      // to appear in a long definition is not enough; a one-word answer must match a short side).
+      const S = toks(side), n = overlap(A, S), min = Math.min(A.size, S.size);
+      const same = (norm(ans) && norm(ans) === norm(side))
+        || (min >= 2 && n >= 2 && n / min >= 0.6) || (A.size === 1 && n === 1 && S.size <= 2);
+      if (!same) return false;
+      const O = toks(other);
+      for (const w of Q) if (O.has(w) && !A.has(w)) return true;
+      return false;
+    };
+    return matches(k.back, k.front) || matches(k.front, k.back);
+  }
+  // The quiz and written questions that a card marked Not needed takes with it.
+  function hiddenBy(c) {
+    const out = new Set();
+    const gone = (c.cards || []).filter(k => k && k.excluded && k.front);
+    if (!gone.length) return out;
+    const goneFronts = new Set(gone.map(k => norm(k.front)));
+    // Words on more than a quarter of the cards are the set's subject, not one card's fact.
+    const cards = (c.cards || []).filter(k => k && k.front), df = new Map();
+    for (const k of cards) for (const w of new Set([...toks(k.front), ...toks(k.back)])) df.set(w, (df.get(w) || 0) + 1);
+    const common = new Set(cards.length >= 8 ? [...df].filter(([, n]) => n > cards.length / 4).map(([w]) => w) : []);
+    for (const q of [...(c.questions || []), ...(c.written || [])]) {
+      if (!q || q.excluded || !q.question) continue;
+      if (q.card && goneFronts.has(norm(q.card))) { out.add(q); continue; }
+      if (gone.some(k => sameFact(q, k, common))) out.add(q);
+    }
+    return out;
+  }
+  // Is this card or question still part of the set's studying?
+  function liveIn(c) { const hidden = hiddenBy(c); return it => active(it) && !hidden.has(it); }
+
   // Build a pool of multiple-choice questions from Claude's questions + the flash cards. `all` keeps the items
   // marked Not needed (Notemon uses it so a battle never runs out of questions).
   function buildMC(c, { all = false } = {}) {
-    const use = it => all || active(it);
+    const live = liveIn(c), use = it => all || live(it);
     const fromQ = (c.questions || [])
       .filter(q => use(q) && Array.isArray(q.choices) && q.choices.length >= 2 && q.answer >= 0 && q.answer < q.choices.length)
       .map(q => ({ q: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation || '', topic: q.topic, src: q }));
@@ -109,11 +172,12 @@ const Games = (() => {
   // Written questions: Claude's own first, then flash cards whose answer is short enough to type. Cards add
   // to Claude's questions (not only stand in for them in older sets), so every topic has some to ask.
   function buildWritten(c, want) {
-    const authored = (c.written || []).filter(q => active(q) && q.question && q.answer)
+    const live = liveIn(c);
+    const authored = (c.written || []).filter(q => live(q) && q.question && q.answer)
       .map(q => ({ kind: 'written', q: q.question, answer: q.answer, accepted: q.accepted || [], explanation: q.explanation || '', topic: q.topic, src: q }));
     // Skip a card when Claude already asks for the same answer in the same topic.
     const taken = new Set(authored.map(i => (i.topic || '') + '|' + norm(i.answer)));
-    const short = (c.cards || []).filter(k => active(k) && k.front && k.back && k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back)
+    const short = (c.cards || []).filter(k => live(k) && k.front && k.back && k.back.split(/\s+/).length <= 3 && k.back.length <= 30 && !/,|\band\b/.test(k.back)
         && !taken.has((k.topic || '') + '|' + norm(k.back)))
       .map(k => ({ kind: 'written', q: k.front, answer: k.back, accepted: [], explanation: '', topic: k.topic, fromCard: true, src: k }));
     // Every term in the set, so a near miss that is really another term ("meiosis" for "mitosis") is marked wrong.
@@ -246,6 +310,6 @@ const Games = (() => {
   }
 
   // Shared pieces for game modes kept in their own files (js/notemon.js).
-  const _kit = { hideUndo, buildMC, pickDistractors, buildWritten, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct, norm, markWritten };
+  const _kit = { hideUndo, hiddenBy, liveIn, buildMC, pickDistractors, buildWritten, choicesHTML, askChoices, endScreen, shuffle, esc, wait, pct, norm, markWritten };
   return { flashDeck, quizRun, missedHTML, _kit };
 })();
