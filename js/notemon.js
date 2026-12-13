@@ -69,6 +69,8 @@
     drain:  { label: 'Energy drain', icon: 'target' },
     fire:   { label: 'Fire breath', icon: 'flame' },
     roar:   { label: 'Roar',        icon: 'dizzy' },
+    ultCharge: { label: 'Charging ultimate', icon: 'timer' },
+    ultimate:  { label: 'Ultimate',  icon: 'burst' }, // the label shown is the monster's own ultimate (ULTS)
   };
   const SPECIES = [
     { jab: 5, heal: 2, shield: 1 },                       // slime: tanky, patches itself up
@@ -77,6 +79,13 @@
     { jab: 3, vanish: 3, drain: 2 },                      // ghost: slippery, sometimes hides what it's doing
     { fire: 3, jab: 3, charge: 2, roar: 1 },              // dragon boss: burns, roars, gets angry at half HP
   ];
+  // Every monster has one ultimate per fight. It takes half your current HP (so on its own it can never knock you
+  // out) and ignores fury and rage. It is always telegraphed: the monster spends a whole turn charging it (doing
+  // nothing else), then fires on the next turn. A landed Guard cuts it to a fifth of your HP, Counter dodges it,
+  // and a stun (Thunderclap, or the monster tripping) breaks it for good.
+  // It becomes possible once the monster is down to ULT_FROM of its HP, and is certain by ULT_SURE.
+  const ULTS = ['Big Gulp', 'Night Swarm', 'Doom Gaze', 'Soul Siphon', 'Inferno Nova'];
+  const ULT_SHARE = 0.5, ULT_GUARD_MULT = 0.5, ULT_FROM = 0.7, ULT_SURE = 0.4, ULT_CHANCE = 0.4;
   const HIDDEN_CHANCE = [0.15, 0.25, 0.25, 0.45, 0.3]; // chance each monster hides its next move, so you can't always plan your Guard
 
   const EVENTS = [
@@ -107,11 +116,11 @@
     return S;
   }
   function startMonster(S) {
-    const max = 63 + S.mi * 26; // a little tougher since PR #46, to pay for the extra combos
-    S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false };
+    const max = 63 + S.mi * 26; // a little tougher than PR #46-48, to pay for the extra combos
+    S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false };
     rollIntent(S);
   }
-  const monLo = S => Math.round(4 + 1 * S.mi), monHi = S => Math.round(7 + 2 * S.mi);
+  const monLo = S => Math.round(4 + 1 * S.mi), monHi = S => Math.round(8 + 2 * S.mi);
   const CATCH_HEAL = 35;
   const GUARD_MULT = 0.4;   // Guard blocks 60% of a hit
   const GUARD_HEAL = 3;
@@ -127,10 +136,24 @@
   // Returns null when the intent isn't an attack; otherwise { lo, hi, raw: { lo, hi }, why }.
   function incoming(S, move) {
     const m = S.mon, k = HITS[m.intent];
-    if (!k) return null;
-    const enr = (m.enraged ? 1.25 : 1) * fury(S.streak);
-    const roll = base => k.reduce((t, x) => t + Math.round(base * x * enr), 0);
-    const raw = { lo: roll(monLo(S)), hi: roll(monHi(S)) };
+    if (!k && m.intent !== 'ultimate') return null;
+    let raw;
+    if (k) {
+      const enr = (m.enraged ? 1.25 : 1) * fury(S.streak);
+      const roll = base => k.reduce((t, x) => t + Math.round(base * x * enr), 0);
+      raw = { lo: roll(monLo(S)), hi: roll(monHi(S)) };
+    } else {
+      // The ultimate takes half the HP you'll have when it lands: after your Guard's heal or Overload's recoil.
+      let hp = S.you.hp;
+      if (move && canUse(S, move)) {
+        let combo = move === 'ultra' ? null : nextCombo(S, move);
+        if (combo && combo.secret && !(S.known || []).includes(combo.id)) combo = null; // don't give away a secret
+        if (move === 'guard') hp += Math.min(S.you.max - hp, combo && combo.id === 'wind' ? 20 : combo && combo.heal ? combo.heal : GUARD_HEAL);
+        else if (combo && combo.heal) hp += Math.min(S.you.max - hp, combo.heal);
+        if (combo && combo.id === 'overload') hp = Math.max(1, hp - 8);
+      }
+      const n = ultDamage(hp); raw = { lo: n, hi: n };
+    }
     let why = null, mult = 1;
     if (m.stun) why = 'stunned';
     else if (move) {
@@ -138,19 +161,22 @@
       if (combo && combo.secret && !(S.known || []).includes(combo.id)) combo = null; // don't give away a secret
       if (combo && combo.id === 'meteor') why = 'meteor';
       else if (combo && combo.noDamage) why = 'combo';
-      else if (combo && combo.guard) { why = 'guard'; mult = GUARD_MULT; }
+      else if (combo && combo.guard) { why = 'guard'; mult = k ? GUARD_MULT : ULT_GUARD_MULT; }
       else if (move === 'ultra') why = 'ultra';
       else if (combo && combo.id === 'counter') why = 'counter';
       else if (combo && combo.id === 'thunder') why = 'thunder';
-      else if (move === 'guard') { why = 'guard'; mult = GUARD_MULT; }
+      else if (move === 'guard') { why = 'guard'; mult = k ? GUARD_MULT : ULT_GUARD_MULT; }
     }
     if (why && why !== 'guard') return { lo: 0, hi: 0, raw, why };
     return { lo: Math.round(raw.lo * mult), hi: Math.round(raw.hi * mult), raw, why };
   }
 
+  const ultDamage = hp => Math.floor(hp * ULT_SHARE);
   function rollIntent(S) {
     const m = S.mon, r = S.rng;
+    if (m.ultCharging) { m.intent = 'ultimate'; m.hidden = false; return; }
     if (m.charged) { m.intent = 'mega'; m.hidden = false; return; }
+    if (!m.ultUsed && m.hp <= m.max * ULT_FROM && (m.hp <= m.max * ULT_SURE || r.chance(ULT_CHANCE))) { m.intent = 'ultCharge'; m.hidden = false; return; }
     const w = Object.assign({}, SPECIES[S.mi % SPECIES.length]);
     if (m.roared) w.roar = 0;
     if (m.hp >= m.max) w.heal = 0;
@@ -182,7 +208,7 @@
     return {
       name: S.names[Math.min(S.mi, S.names.length - 1)], mi: S.mi, streak: S.streak, caught: S.caught.length,
       you: { hp: y.hp, max: y.max, energy: y.energy, burn: y.burn, weak: y.weak, lucky: y.lucky, double: y.double },
-      mon: { hp: m.hp, max: m.max, shield: m.shield, enraged: m.enraged, vanish: m.vanish, stun: m.stun },
+      mon: { hp: m.hp, max: m.max, shield: m.shield, enraged: m.enraged, vanish: m.vanish, stun: m.stun, ultCharging: m.ultCharging },
     };
   }
 
@@ -269,11 +295,12 @@
         for (let h = 0; h < hits && m.hp > 0 && !(combo && combo.merge); h++) {
           const mv = MOVES[move];
           let dmg = r.int(combo && combo.id === 'thunder' ? 20 : combo && combo.lo || mv.lo, combo && combo.hi || mv.hi);
-          const crit = you.lucky || r.chance(0.08 + 0.04 * Math.min(S.streak, 5));
+          const sure = you.lucky, crit = sure || r.chance(0.08 + 0.04 * Math.min(S.streak, 5));
           if (crit) { dmg *= 1.5; you.lucky = false; }
           if (combo && (combo.id === 'triple' || combo.id === 'overload')) dmg *= 2;
           if (combo && combo.id === 'counter') dmg += 12;
           if (combo && combo.mult) dmg *= combo.mult;
+          const doubled = you.double, weak = you.weak;
           if (you.double) { dmg *= 2; you.double = false; }
           if (you.weak) { dmg *= 0.5; you.weak = false; }
           dmg = Math.round(dmg);
@@ -284,7 +311,7 @@
           m.hp = Math.max(0, m.hp - dmg);
           S.bestHit = Math.max(S.bestHit, dmg);
           const log = combo && h === 0 ? (combo.secret ? 'Secret combo! {name} takes {n}!' : 'Combo! {name} takes {n}!') : crit ? 'Critical hit! {name} takes {n}!' : 'You hit {name} for {n}!';
-          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, combo: h === 0 ? combo : null, move, hit: h, fx: 'hit', log, n: dmg });
+          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, sure: crit && sure, doubled, weak, absorbed, combo: h === 0 ? combo : null, move, hit: h, fx: 'hit', log, n: dmg });
           if (absorbed) add({ who: 'mon', fx: 'shield', combo: dmg > 0 || h > 0 ? null : combo, move, hit: h, animated: dmg > 0 || !absorbed ? false : true, log: '{name}’s shield absorbed {n}.', n: absorbed });
         }
         if (combo && (combo.id === 'thunder' || combo.id === 'meteor') && m.hp > 0) m.stun = true;
@@ -332,11 +359,12 @@
       // Say what Guard took off in the same line, so the number you take never looks smaller than promised.
       if (noDamage) log = '{name} attacks, but you dodge!';
       else if (blocked > 0) log += ' · Guard blocked {b}.';
-      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, log, n: dmg, b: blocked, dmgYou: dmg }, extra));
+      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, mi: S.mi, log, n: dmg, b: blocked, dmgYou: dmg, guarded: !noDamage && blocked > 0, dodged: noDamage }, extra));
     };
     if (m.stun) {
       m.stun = false;
-      add({ who: 'mon', fx: 'stunned', log: '{name} is stunned and can’t move!' });
+      if (m.ultCharging) { m.ultCharging = false; add({ who: 'mon', fx: 'ultBreak', log: '{name} is stunned and its ultimate fizzles!' }); }
+      else add({ who: 'mon', fx: 'stunned', log: '{name} is stunned and can’t move!' });
       if (m.intent === 'mega') m.charged = true; // still holding the charge
     } else {
       const it = m.intent;
@@ -350,6 +378,8 @@
       else if (it === 'vanish') { m.vanish = true; add({ who: 'mon', fx: 'vanish', log: '{name} vanishes! Your next attack may miss.' }); }
       else if (it === 'drain') { you.energy = Math.max(0, you.energy - 1); hurtYou(dmgRoll(0.6), '{name} drains your energy and hits for {n}.'); }
       else if (it === 'fire') { hurtYou(dmgRoll(0.9), '{name} breathes fire for {n}! You’re burned.'); if (!noDamage && guardMult === 1) you.burn = 2; }
+      else if (it === 'ultCharge') { m.ultCharging = true; m.ultUsed = true; add({ who: 'mon', fx: 'ultCharge', mi: S.mi, log: '{name} is gathering power for its ultimate!' }); }
+      else if (it === 'ultimate') { m.ultCharging = false; const gm = guardMult; if (guardMult < 1) guardMult = ULT_GUARD_MULT; hurtYou(ultDamage(you.hp), '{name} unleashes its ultimate for {n}!', { ultimate: true }); guardMult = gm; }
       else if (it === 'roar') { m.roared = true; m.enraged = true; add({ who: 'mon', fx: 'roar', log: '{name} roars and becomes enraged!' }); }
     }
 
@@ -384,7 +414,7 @@
         }
         const seen = S.mon.hidden ? null : incoming(S);
         if (canUse(S, 'finisher')) move = 'finisher';
-        else if (S.mon.intent === 'mega' && !S.mon.hidden) move = 'guard';
+        else if ((S.mon.intent === 'mega' || S.mon.intent === 'ultimate') && !S.mon.hidden) move = 'guard';
         else if (player === 'hunter' && S.you.energy === 2 && ['strike', 'blast'].includes(S.chain[S.chain.length - 1])) move = 'guard';
         else if (player === 'hunter' && S.you.energy === 1 && !(S.mon.intent === 'mega' && !S.mon.hidden)) move = 'blast';
         else if (player === 'careful' || player === 'hunter') {
@@ -405,7 +435,7 @@
       secretsPerGame: +(secrets / runs).toFixed(2), ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  const Engine = { ULTS, ULT_SHARE, ultDamage, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -446,6 +476,11 @@
       stunned: 'It’s stunned and will skip this turn.',
       ultra: 'Land all 3 and it doesn’t get a turn.',
     };
+    // Notes under the two ultimate intents, so the danger and the ways out are always spelled out.
+    const ULT_NOTE = {
+      ultCharge: 'Its ultimate comes next turn and takes half your HP.',
+      ultimate: 'Guard halves it, Counter dodges it, a stun breaks it.',
+    };
     const span = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
     const intentHTML = move => {
       const m = S.mon;
@@ -453,8 +488,10 @@
       const it = INTENTS[m.intent], d = Engine.incoming(S, move);
       const cut = d && (d.lo !== d.raw.lo || d.hi !== d.raw.hi);
       const range = !d ? '' : cut ? ` <s>${span(d.raw.lo, d.raw.hi)}</s> <b class="ok">${span(d.lo, d.hi)}</b>` : ` <b>${span(d.lo, d.hi)}</b>`;
-      const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : '';
-      return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' ? 'danger' : ''}" title="What it will do next">${I(it.icon)}<span>${it.label}</span>${range}</div>${note}`;
+      const ult = m.intent === 'ultCharge' || m.intent === 'ultimate';
+      const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : ult ? `<p class="intent-note">${ULT_NOTE[m.intent]}</p>` : '';
+      const label = m.intent === 'ultimate' ? Engine.ULTS[S.mi % Engine.ULTS.length] : it.label;
+      return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' ? 'danger' : ult ? 'danger ult' : ''}" title="What it will do next">${I(it.icon)}<span>${label}</span>${range}</div>${note}`;
     };
     const badge = (on, cls, label, extra = '') => on ? `<span class="badge ${cls}"><span>${label}</span>${extra}</span>` : '';
     const monBadges = (m = S.mon, streak = S.streak) => {
@@ -499,7 +536,7 @@
           <div class="vs">VS</div>
           <div class="fighter monster">
             <div class="badges" id="m-badges">${monBadges()}</div>
-            <div class="sprite ${S.mi === 4 ? 'boss' : ''}" id="m-sprite">${Icons.monster(S.mi)}</div>
+            <div class="sprite mon mon-${S.mi % 5} ${S.mi === 4 ? 'boss' : ''}" id="m-sprite">${Icons.monster(S.mi)}</div>
             <div class="hpbar mon"><i id="m-hp" style="width:${pct(S.mon.hp, S.mon.max)}%"></i></div>
             <div class="hpnum" id="m-num">${esc(monName())} ${S.mon.hp}/${S.mon.max}</div>
             <div class="foot" id="m-intent">${intentHTML()}</div>
@@ -523,6 +560,13 @@
       set('#m-badges', monBadges(sn.mon, sn.streak));
       set('#t-streak', `streak ${sn.streak}`);
       set('#t-caught', `${sn.caught} caught`);
+      // The monster's mood shows in how it moves: charging its ultimate, enraged (faster), or worn out (slower).
+      const ms = $('#m-sprite');
+      if (ms) {
+        ms.classList.toggle('ult-charging', !!sn.mon.ultCharging);
+        ms.classList.toggle('angry', !!sn.mon.enraged);
+        ms.classList.toggle('weary', sn.mon.hp > 0 && sn.mon.hp <= sn.mon.max * 0.3 && !sn.mon.enraged);
+      }
     }
     const say = (text, vars = {}) => { const l = $('#log'); if (l) l.classList.remove('event'); if (l) l.textContent = fillName(text, Object.assign({ name: monName() }, vars)); };
     function floatNum(which, text, cls) {
@@ -663,6 +707,7 @@
     const sceneOf = st => {
       if (st.cined) return null;
       if (st.fx === 'ultra') return 'ultra';
+      if (st.fx === 'attack' && st.ultimate && st.dmgYou > 0) return 'ult';
       if (st.combo && COMBO_SCENES.includes(st.combo.id) && (st.fx === 'hit' || st.fx === 'heal' || (st.fx === 'shield' && st.animated))) return st.combo.id;
       if (st.fx === 'hit' && st.move === 'finisher') return 'finisher';
       return null;
@@ -687,8 +732,10 @@
         if (kind === 'ultra') { $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); } // the overcharge is spent
       };
       if (!window.NotemonCinema || !$('#p-sprite') || !$('#m-sprite')) return clear();
-      const name = MOVES[kind] ? MOVES[kind].name : st.combo.name;
-      scene = NotemonCinema.play(kind, { root, me: $('#p-sprite'), mon: $('#m-sprite'), dmg: st.dmg, name, extra: st.extra, onHidden: clear });
+      const ult = kind === 'ult', mi = (st.mi || 0) % Engine.ULTS.length;
+      const name = ult ? Engine.ULTS[mi] : MOVES[kind] ? MOVES[kind].name : st.combo.name;
+      const extra = ult ? { mi, guarded: st.guarded, blocked: st.b } : st.extra;
+      scene = NotemonCinema.play(kind, { root, me: $('#p-sprite'), mon: $('#m-sprite'), dmg: ult ? st.dmgYou : st.dmg, name, extra, onHidden: clear });
       await scene.done;
       scene = null;
     }
@@ -726,9 +773,53 @@
       if (!me || !mon) return 0;
       const t0 = Date.now(), done = () => Date.now() - t0;
       const pop = (at, c = 'var(--accent)', size = 1) => fxEl('afx-pop', at, null, { c, k: size });
-      const kind = st.combo ? st.combo.id : st.move;
       // Your attacks: the first hit of a move plays the full effect; Ricochet's second hit bounces in from above.
+      // A sure crit (Lucky star) locks on first. Crits, double damage, shields and dodges add their own touch at impact.
       if ((st.fx === 'hit' || st.fx === 'dodge' || (st.fx === 'shield' && st.animated)) && st.move) {
+        if (st.sure) { await lockOn(mon); }
+        await yourAttack(st, me, mon);
+        hitExtras(st, me, mon);
+        return done();
+      }
+      return otherFX(st, me, mon, t0, done, pop);
+    }
+    // A sure crit: a gold sight closes in on the monster before you strike.
+    async function lockOn(mon) {
+      fxEl('afx-lock', mon, null, {}, 900);
+      [0, 90, 180, 270].forEach(r => fxEl('afx-tick', mon, null, { r: r + 'deg' }, 900));
+      await wait(420);
+    }
+    // What lands with the hit, on top of the move's own effect.
+    function hitExtras(st, me, mon) {
+      const at = st.fx === 'dodge' ? { x: mon.x + 30, y: mon.y } : mon;
+      if (st.fx === 'dodge') { fxEl('afx-whiff', { x: mon.x - 10, y: mon.y }, null, {}, 600); return; }
+      if (st.absorbed) {
+        fxEl('afx-hex', mon, null, {}, 700);
+        [200, 240, 280, 160, 320].forEach((deg, i) => fxEl('afx-spark', mon, null, { r: deg + 'deg', t: i * 20 + 'ms', c: 'var(--accent)' }, 600));
+      }
+      if (st.fx !== 'hit') return;
+      if (st.sure) {
+        fxEl('afx-star', at, null, {}, 1000);
+        fxEl('afx-rays', at, null, { c: 'var(--gold-fill)' }, 900);
+        fxEl('afx-veil', { x: 0, y: 0 }, null, { c: 'var(--gold-fill)' }, 500);
+        flash('.arena', 'jolt-big');
+      } else if (st.crit) {
+        fxEl('afx-slash', at, null, { r: '45deg', c: '#fff', w: '150px' }, 600);
+        fxEl('afx-slash', at, null, { r: '-45deg', c: '#fff', w: '150px' }, 600);
+        fxEl('afx-pop', at, null, { c: '#fff', k: 2.2 }, 600);
+        for (let i = 0; i < 8; i++) fxEl('afx-spark', at, null, { r: i * 45 + 22 + 'deg', c: 'var(--gold-fill)' }, 600);
+        fxEl('afx-veil', { x: 0, y: 0 }, null, { c: '#fff' }, 400);
+        flash('.arena', 'jolt');
+      }
+      if (st.doubled) setTimeout(() => { fxEl('afx-pop', { x: at.x + 14, y: at.y - 10 }, null, { c: 'var(--gold-fill)', k: 1.6 }, 600); fxEl('afx-echo', at, null, {}, 700); }, 130);
+      if (st.weak && !st.crit) fxEl('afx-pop', at, null, { c: 'var(--muted)', k: 0.6 }, 500);
+    }
+    // Your move's own effect. Resolves at impact with how long it took.
+    async function yourAttack(st, me, mon) {
+      const t0 = Date.now(), done = () => Date.now() - t0;
+      const pop = (at, c = 'var(--accent)', size = 1) => fxEl('afx-pop', at, null, { c, k: size });
+      const kind = st.combo ? st.combo.id : st.move;
+      {
         const target = st.fx === 'dodge' ? { x: mon.x + 30, y: mon.y } : mon;
         if (st.hit === 1) {
           fxEl('afx-orb', { x: mon.x - 60, y: mon.y - 90 }, target); await wait(200);
@@ -750,26 +841,72 @@
           pop(target, kind === 'overload' ? 'var(--gold-fill)' : 'var(--accent)', kind === 'overload' ? 1.8 : 1);
           return done();
         }
+        pop(target); return done(); // the Finisher outside a cut-scene (reduced motion is handled before)
       }
+    }
+    async function otherFX(st, me, mon, t0, done, pop) {
       if (st.fx === 'guard') { fxEl('afx-shield', me, null, { c: 'var(--accent)' }, 800); return 0; }
       if (st.fx === 'heal' && st.combo) { [-24, 0, 24, -12, 12].forEach((dx, i) => fxEl('afx-plus', { x: me.x + dx, y: me.y + 10 }, null, { t: i * 70 + 'ms', c: 'var(--ok)' }, 1100)); return 0; }
       if (st.fx === 'hurt' && !st.self) { fxEl('afx-flame', { x: me.x, y: me.y + 20 }, { x: me.x, y: me.y - 40 }, { w: '60px' }, 700); await wait(120); return done(); }
       if (st.fx === 'hurt' && st.self) { pop(me, 'var(--bad)', 0.8); return 0; }
       // The monster's turn.
-      if (st.fx === 'attack') {
-        const it = st.intent;
-        if (it === 'mega') { moveSprite('#m-sprite', 'recoil-l'); fxEl('afx-beam', mon, me, { c: 'var(--bad)' }, 800); await wait(260); pop(me, 'var(--bad)', 1.8); flash('.arena', 'jolt'); return done(); }
-        if (it === 'fire') { fxEl('afx-flame', mon, me, { w: '84px' }, 800); await wait(300); return done(); }
+      if (st.fx === 'attack') return monsterAttack(st, me, mon, done, pop);
+      if (st.fx === 'ultCharge') { fxEl('afx-gather', mon, null, { c: 'var(--bad)' }, 900); setTimeout(() => fxEl('afx-gather', mon, null, { c: 'var(--gold-fill)' }, 900), 250); flash('.arena', 'jolt'); return 0; }
+      if (st.fx === 'ultBreak') { [0, 1, 2].forEach(i => fxEl('afx-dizzy', { x: mon.x, y: mon.y - 52 }, null, { t: -i * 233 + 'ms' }, 1000)); for (let i = 0; i < 8; i++) fxEl('afx-shard', mon, null, { r: i * 45 + 'deg' }, 800); return 0; }
+      return otherFX2(st, me, mon);
+    }
+    // Each monster attacks in its own way (set --tx/--ty so the sprite knows how far away you are).
+    // Guarded hits clang off a shield, and a Counter makes you sidestep. Resolves at impact.
+    async function monsterAttack(st, me, mon, done, pop) {
+      const it = st.intent, sp = $('#m-sprite'), k = (st.mi || 0) % 5;
+      const landed = () => {
+        if (st.dodged) { flash('#p-sprite', 'dodge'); fxEl('afx-whiff', { x: me.x + 10, y: me.y }, null, {}, 600); return; }
+        if (st.guarded) {
+          fxEl('afx-shield', me, null, { c: 'var(--accent)' }, 700);
+          [300, 330, 30, 60, 0].forEach((deg, i) => fxEl('afx-spark', { x: me.x + 30, y: me.y }, null, { r: deg + 'deg', t: i * 20 + 'ms', c: 'var(--accent)' }, 600));
+        }
+      };
+      if (sp) { sp.style.setProperty('--tx', (me.x - mon.x + 70) + 'px'); sp.style.setProperty('--ty', (me.y - mon.y) + 'px'); }
+      if (it === 'ultimate') { moveSprite('#m-sprite', 'lunge-l'); await wait(150); landed(); return done(); } // dodged: no cut-scene
+      {
+        if (it === 'mega') {
+          const eye = k === 2 ? { x: mon.x, y: mon.y - 4 } : mon;
+          moveSprite('#m-sprite', 'recoil-l'); fxEl('afx-beam', eye, me, { c: k === 4 ? '#ff8a3d' : 'var(--bad)' }, 800); await wait(260); pop(me, 'var(--bad)', st.guarded ? 1.1 : 1.8); landed(); flash('.arena', 'jolt'); return done();
+        }
+        if (it === 'fire') { moveSprite('#m-sprite', 'atk-rear'); await wait(160); fxEl('afx-flame', { x: mon.x - 20, y: mon.y + 8 }, me, { w: '84px' }, 800); await wait(300); landed(); return done(); }
         if (it === 'drain') {
-          moveSprite('#m-sprite', 'lunge-l'); await wait(140); pop(me, 'var(--bad)');
+          moveSprite('#m-sprite', 'atk-phase'); await wait(340); pop(me, 'var(--bad)'); landed();
           [0, 90, 180, 270].forEach(t => setTimeout(() => fxEl('afx-orb drain', me, mon, {}, 700), t));
           return done();
         }
-        moveSprite('#m-sprite', 'lunge-l'); await wait(150);
-        pop(me, 'var(--bad)', 1.6);
-        if (it === 'double') { await wait(140); moveSprite('#m-sprite', 'lunge-l'); await wait(120); pop({ x: me.x + 10, y: me.y - 12 }, 'var(--bad)', 1.4); }
+        const times = it === 'double' ? 2 : 1;
+        for (let i = 0; i < times; i++) {
+          const at = i ? { x: me.x + 10, y: me.y - 12 } : me, big = st.guarded ? 1 : i ? 1.4 : 1.6;
+          if (k === 0) { // slime: hops over and belly-flops on you
+            moveSprite('#m-sprite', 'atk-hop'); await wait(380);
+            pop(at, 'var(--bad)', big); [200, 250, 290, 340, 20].forEach(deg => fxEl('afx-drop', at, null, { r: deg + 'deg', c: '#7ee787' }, 700));
+          } else if (k === 1) { // bat: dives in and bites
+            moveSprite('#m-sprite', 'atk-swoop'); await wait(i ? 230 : 270);
+            fxEl('afx-fang', at, null, {}, 500); pop(at, 'var(--bad)', big * 0.8);
+          } else if (k === 2) { // cyclops: a quick laser from its eye
+            moveSprite('#m-sprite', 'atk-glare'); await wait(220);
+            fxEl('afx-beam thin', { x: mon.x, y: mon.y - 4 }, at, { c: '#fb923c' }, 600); await wait(120); pop(at, '#fb923c', big);
+          } else if (k === 3) { // ghost: vanishes, comes out of nowhere beside you and claws
+            moveSprite('#m-sprite', 'atk-phase'); await wait(340);
+            [-14, 0, 14].forEach((dy, j) => setTimeout(() => fxEl('afx-slash', { x: at.x, y: at.y + dy }, null, { r: '-60deg', c: '#93c5fd' }, 500), j * 40));
+            pop(at, '#93c5fd', big * 0.8);
+          } else { // dragon: a heavy claw swipe
+            moveSprite('#m-sprite', 'atk-claw'); await wait(280);
+            [-16, 0, 16].forEach(dx => fxEl('afx-slash', { x: at.x + dx, y: at.y }, null, { r: '70deg', c: 'var(--bad)', w: '90px' }, 600));
+            pop(at, 'var(--bad)', big); flash('.arena', 'jolt');
+          }
+          if (i === 0) landed();
+          if (i + 1 < times) await wait(k === 1 ? 160 : 260);
+        }
         return done();
       }
+    }
+    function otherFX2(st, me, mon) {
       if (st.fx === 'screech' || st.fx === 'roar') { [0, 140, 280].forEach(t => setTimeout(() => fxEl('afx-wave', mon, null, { c: st.fx === 'roar' ? 'var(--bad)' : 'var(--gold)' }, 900), t)); if (st.fx === 'roar') flash('.arena', 'jolt'); return 0; }
       if (st.fx === 'shieldUp') { fxEl('afx-shield', mon, null, { c: 'var(--accent)' }, 900); return 0; }
       if (st.fx === 'monHeal') { [-24, 0, 24, -12, 12].forEach((dx, i) => fxEl('afx-plus', { x: mon.x + dx, y: mon.y + 10 }, null, { t: i * 70 + 'ms', c: 'var(--ok)' }, 1100)); return 0; }
@@ -781,7 +918,8 @@
 
     // Step 3: show what happened, one step at a time.
     async function play(steps) {
-      if (!steps.some(sceneOf)) { const p = $('#panel'); if (p) p.innerHTML = ''; }
+      // Your own cut-scene fades the question out itself; otherwise clear it now (a monster's ultimate comes later).
+      if (!steps.some(st => sceneOf(st) && sceneOf(st) !== 'ult')) { const p = $('#panel'); if (p) p.innerHTML = ''; }
       steps.forEach(st => { const sc = sceneOf(st); if (sc && COMBO_SCENES.includes(sc)) st.extra = sceneExtras(steps, st); });
       for (const st of steps) {
         if (!alive) return;
@@ -790,8 +928,15 @@
         if (st.newMonster) { frame(); refresh(); }
         if (st.combo && !sceneOf(st)) {
           const p = $('#combo-pop');
+          p.className = 'combo-pop';
           p.innerHTML = `<span>Combo!</span> <b>${st.combo.name}</b>`;
           p.classList.remove('show'); void p.offsetWidth; p.classList.add('show');
+        }
+        if (st.fx === 'ultCharge') {
+          const p = $('#combo-pop');
+          p.className = 'combo-pop ult';
+          p.innerHTML = `<span>Ultimate</span> <b>${Engine.ULTS[(st.mi || 0) % Engine.ULTS.length]}</b>`;
+          void p.offsetWidth; p.classList.add('show');
         }
         if (st.fx === 'ultra') {
           await cinema('ultra', st);
@@ -811,19 +956,20 @@
         }
         if (st.fx === 'overcharge') flash('#p-sprite', 'pulse');
         if (st.fx === 'fizzle') flash('#p-sprite', 'hit');
-        if (st.fx === 'hit') { flash('#m-sprite', 'hit'); floatNum('mon', (st.crit ? '★ ' : '') + '-' + st.dmg, st.crit || st.combo ? 'big' : ''); }
+        if (st.fx === 'hit') { flash('#m-sprite', st.crit ? 'crit-hit' : 'hit'); floatNum('mon', (st.crit ? '★ ' : '') + '-' + st.dmg + (st.doubled ? ' ×2' : ''), (st.crit || st.combo || st.doubled ? 'big' : '') + (st.sure ? ' sure' : st.crit ? ' crit' : '')); }
         if (st.dmgYou) { flash('#p-sprite', 'hit'); floatNum('me', '-' + st.dmgYou, ''); }
         if (st.dmgYou === 0 && st.fx === 'attack') floatNum('me', '0', 'ok');
         if (st.heal && st.fx !== 'caught') floatNum('me', '+' + st.heal, 'ok');
         if (st.fx === 'dodge') { flash('#m-sprite', 'dodge'); floatNum('mon', 'Miss', ''); }
         if (st.fx === 'miss') flash('#p-sprite', 'hit');
         if (st.fx === 'caught') flash('#m-sprite', 'caught');
-        if (st.fx === 'roar' || st.fx === 'charge') flash('#m-sprite', 'pulse');
+        if (st.fx === 'roar' || st.fx === 'charge' || st.fx === 'ultCharge') flash('#m-sprite', 'pulse');
+        if (st.fx === 'ultBreak') { flash('#m-sprite', 'hit'); floatNum('mon', 'Broken!', 'ok'); }
         if (st.fx === 'monHeal') floatNum('mon', '+' + st.n, 'ok');
         say(st.log, { n: st.n, b: st.b, name: st.snap.name });
         refresh(st.snap);
         // The wind-up already took `lead` ms, so the turn isn't any longer than before.
-        await wait(found ? 1800 : st.covered ? 450 : Math.max(450, (st.fx === 'ultra' ? 1500 : st.fx === 'caught' ? 1300 : st.combo || st.fx === 'overcharge' ? 1200 : 950) - lead));
+        await wait(found ? 1800 : st.covered ? 450 : Math.max(450, (st.fx === 'ultra' ? 1500 : st.fx === 'caught' ? 1300 : st.combo || st.fx === 'overcharge' || st.fx === 'ultCharge' || st.crit ? 1200 : 950) - lead));
       }
       if (!alive) return;
       const ev = rollEvent(S);
