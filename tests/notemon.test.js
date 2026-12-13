@@ -71,3 +71,52 @@ test('a hot streak fires the monster up, and the intent shows the real damage', 
     assert.ok(d.hi > Math.round(E.monHi(S)), 'harder than a calm monster');
   }
 });
+
+// ---- monster ultimates ----
+function ultReady(hp = 80) {
+  const S = battle(); S.mon.max = 100; S.mon.hp = 100; S.you.hp = hp;
+  S.mon.intent = 'ultimate'; S.mon.ultCharging = true; S.mon.ultUsed = true; S.mon.hidden = false;
+  return S;
+}
+
+test('a monster charges its ultimate for a turn (doing nothing else), never hidden, once per monster', () => {
+  const S = battle(); S.mon.max = 100; S.mon.hp = 20; // below ULT_SURE, so it must charge next
+  S.mon.intent = 'jab'; E.playTurn(S, 'guard', true);
+  assert.strictEqual(S.mon.intent, 'ultCharge'); assert.strictEqual(S.mon.hidden, false);
+  const hp = S.you.hp, steps = E.playTurn(S, 'guard', true);
+  assert.ok(steps.some(s => s.fx === 'ultCharge'));
+  assert.strictEqual(S.you.hp, Math.min(100, hp + 3), 'charging turn deals no damage');
+  assert.strictEqual(S.mon.intent, 'ultimate');
+  E.playTurn(S, 'blast', false);
+  assert.ok(S.mon.ultUsed); assert.notStrictEqual(S.mon.intent, 'ultCharge');
+});
+
+test('the ultimate takes half your current HP, ignoring fury, and can never knock you out alone', () => {
+  const S = ultReady(80); S.streak = 6;
+  assert.deepStrictEqual([E.incoming(S).lo, E.incoming(S).hi], [40, 40]);
+  const steps = E.playTurn(S, 'strike', false);
+  const hit = steps.find(s => s.ultimate);
+  assert.strictEqual(hit.dmgYou, 40); assert.strictEqual(S.you.hp, 40);
+  const S1 = ultReady(1); E.playTurn(S1, 'strike', false);
+  assert.strictEqual(S1.you.hp, 1);
+});
+
+test('Guard halves the ultimate, Counter dodges it, a stun breaks it', () => {
+  const g = ultReady(81); // Guard heals 3 first: 84 -> half is 42 -> Guard halves it to 21
+  assert.strictEqual(E.incoming(g, 'guard').hi, 21);
+  E.playTurn(g, 'guard', true);
+  assert.strictEqual(g.you.hp, 84 - 21);
+  const c = ultReady(80); c.chain = ['guard'];
+  assert.strictEqual(E.incoming(c, 'strike').hi, 0);
+  E.playTurn(c, 'strike', true); assert.strictEqual(c.you.hp, 80);
+  const t = ultReady(80); t.chain = ['strike'];
+  const steps = E.playTurn(t, 'blast', true);
+  assert.ok(steps.some(s => s.fx === 'ultBreak'));
+  assert.strictEqual(t.you.hp, 80); assert.strictEqual(t.mon.ultCharging, false); assert.notStrictEqual(t.mon.intent, 'ultimate');
+});
+
+test('a Lucky star crit is marked as a sure crit', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 500; S.you.lucky = true;
+  const hit = E.playTurn(S, 'strike', true).find(s => s.fx === 'hit');
+  assert.ok(hit.crit && hit.sure);
+});
