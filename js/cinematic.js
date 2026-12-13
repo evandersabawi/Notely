@@ -9,7 +9,8 @@
 //  - dev tools (or the frame-capture script) can slow the whole scene down evenly.
 // With reduced motion it's a short, still title card with the move's name and the damage instead.
 //
-//   const scene = NotemonCinema.play('finisher' | 'ultra', { root, me, mon, dmg, name, onHidden });
+//   const scene = NotemonCinema.play('finisher' | 'ultra' | <combo id> | 'ult', { root, me, mon, dmg, name, extra, onHidden });
+//   ('ult' is a monster's ultimate: extra.mi picks the monster, extra.guarded shows your shield, dmg is what you lose.)
 //   await scene.done;     // scene.stop() tears it down at once (used when you leave the battle)
 (() => {
   const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -84,9 +85,9 @@
   }
 
   // ---------- stage ----------
-  function makeStage(kind) {
+  function makeStage(kind, o) {
     const st = document.createElement('div');
-    st.className = `cine cine-${kind}`;
+    st.className = `cine cine-${kind}` + (kind === 'ult' ? ` cine-ult-${o.extra && o.extra.mi || 0}` : '');
     st.setAttribute('aria-hidden', 'true');
     st.innerHTML = `<div class="cine-bg"></div><div class="cine-tint"></div>
       <div class="cine-cam"><div class="cine-shake">
@@ -103,7 +104,7 @@
     const r = src.getBoundingClientRect();
     const w = r.width || 84, h = r.height || 84;
     const f = document.createElement('div');
-    f.className = 'cine-f ' + who;
+    f.className = 'cine-f ' + who + ([...src.classList].find(k => /^mon-\d$/.test(k)) ? ' mon ' + [...src.classList].find(k => /^mon-\d$/.test(k)) : '');
     f.style.cssText = `width:${w}px;height:${h}px;margin:${-h / 2}px 0 0 ${-w / 2}px`;
     f.innerHTML = `<span class="cine-glow"></span>${who === 'me' ? '<span class="cine-aura"><i></i><i></i></span><span class="cine-comet"></span>' : ''}<div class="cine-body">${src.innerHTML}</div>`;
     layer.appendChild(f);
@@ -858,7 +859,245 @@
     tl.key(last, TG, { opacity: 0.25, transform: 'scale(1)' }); tl.key(last, TG + 120, { opacity: 1, transform: 'scale(1.9)' }); tl.key(last, TG + 320, { opacity: 1, transform: 'scale(1)' });
     return { end: TG + 650, me: me.p, mon: mon.p };
   }
-  const BUILD = { finisher: buildFinisher, ultra: buildUltra, triple: buildTriple, counter: buildCounter, thunder: buildThunder, overload: buildOverload, ricochet: buildRicochet, wind: buildWind };
+  // ---------- monster ultimates ----------
+  // Every monster has an ultimate that takes half your HP. Each gets a short scene of its own (about 3s), with the
+  // monster in the lead and its own cut-in. With a Guard up, a shield takes the edge off the hit.
+  function ultSetup(c) {
+    const { tl, FS, cx, cy } = c;
+    const sP = FS / c.me.w, sM = (FS * 1.15) / c.mon.w;
+    const P = { x: cx - c.D, y: cy + FS * 0.05 }, M = { x: cx + c.D, y: cy };
+    const me = mover(tl, c.me.el, { x: c.me.x, y: c.me.y, gc: 'rgba(120,190,255,.9)' }), mon = mover(tl, c.mon.el, { x: c.mon.x, y: c.mon.y, gc: 'rgba(255,90,80,.95)' });
+    intro(c, P, M, sP, sM, me, mon, 0.6);
+    tl.key(c.skipEl, 600, { opacity: 0 }); tl.key(c.skipEl, 800, { opacity: 0.75 });
+    banner(c, 380, 1080, c.name, 'mon');
+    return { tl, R: c.R, FS, P, M, me, mon, sP, sM };
+  }
+  // You take a hit pushing you along (dx, dy).
+  function struck(c, me, P, t, dx, dy, k = 1, back = 320) {
+    me.go(t);
+    me.go(t + 40, { x: P.x + dx * c.FS * 0.25 * k, y: P.y + dy * c.FS * 0.25 * k, b: 2.2, r: dx * 14 * k, sx: 0.88, sy: 1.08 }, 'ease-out');
+    me.go(t + back, { x: P.x, y: P.y, b: 1, r: 0, sx: 1, sy: 1 }, 'cubic-bezier(.2,.7,.3,1)');
+  }
+  // Your Guard, if you landed one: a shield flares up around you from t0 to t1.
+  function guardUp(c, P, t0, t1) {
+    if (!c.extra.guarded) return;
+    const sh = put(c.fx, 'cine-shield', P.x, P.y, c.FS * 1.7, c.FS * 1.7);
+    [[t0 - 120, 0, 0.5], [t0, 1, 1.06], [t0 + 100, 0.9, 1], [t1 - 60, 0.9, 1], [t1, 1, 1.18], [t1 + 260, 0, 1.4]]
+      .forEach(([t, o, k]) => c.tl.key(sh, t, { opacity: o, transform: `scale(${k})` }, 'ease-out'));
+  }
+  const ouch = (c, t, P) => { if (c.dmg) damage(c, t, { x: P.x, y: P.y - c.FS * 1.3 }, '-' + c.dmg, 'ouch'); };
+
+  // Big Gulp (slime): it swells up, leaps and swallows you whole, sloshes you around, then spits you out.
+  function buildGulp(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    [[560, 1.12, 0.9, 1.1], [700, 0.94, 1.12, 1.18], [840, 1.2, 0.86, 1.28], [980, 0.96, 1.18, 1.36], [1120, 1.26, 0.88, 1.45]]
+      .forEach(([t, sx, sy, k]) => mon.go(t, { sx, sy, s: sM * k, g: 16 }, 'ease-in-out'));
+    mon.go(1260, { sx: 1.45, sy: 0.68, y: M.y + FS * 0.2 }, 'ease-out');
+    const up = { x: (P.x + M.x) / 2 - FS * 0.3, y: Math.min(P.y, M.y) - FS * 1.55 };
+    mon.go(1480, { x: up.x, y: up.y, sx: 0.88, sy: 1.22, r: -18 }, 'cubic-bezier(.2,.8,.4,1)');
+    const TS = 1700;
+    mon.go(TS, { x: P.x, y: P.y - FS * 0.05, s: sM * 2.05, sx: 1.35, sy: 0.7, r: 0 }, 'cubic-bezier(.7,0,1,.5)');
+    guardUp(c, P, TS, 2400);
+    me.go(TS - 30); me.go(TS, { sy: 0.72, sx: 1.2, b: 0.6, o: 0.55 });
+    impact(c, TS, { x: P.x, y: P.y + FS * 0.2 }, -90, 1.6, 'green'); shake(c, TS, 380, FS * 0.14); flash(c, TS, 0.35, 20, 200);
+    for (let i = 0; i < 10; i++) {
+      const d = put(c.fx, 'cine-drop', P.x, P.y + FS * 0.3, FS * 0.14, FS * 0.14), a = Math.PI + R() * Math.PI, len = FS * (0.9 + R());
+      tl.key(d, TS - 1, { opacity: 0, transform: xf(0, 0) }); tl.key(d, TS + 20, { opacity: 1, transform: xf(0, 0) });
+      tl.key(d, TS + 460, { opacity: 0, transform: xf(Math.cos(a) * len, Math.sin(a) * len * 0.6 + FS * 0.4, 0.6) }, 'cubic-bezier(.2,.8,.5,1)');
+    }
+    // Sloshing around inside, with bubbles.
+    [[1900, 1.22, 0.82, -6], [2080, 1.3, 0.74, 5], [2260, 1.2, 0.84, -4]].forEach(([t, sx, sy, r]) => mon.go(t, { sx, sy }, 'ease-in-out') || me.go(t, { r, x: P.x + r * 2 }, 'ease-in-out'));
+    for (let i = 0; i < 12; i++) {
+      const b = put(c.fx, 'cine-bubble', P.x + (R() * 2 - 1) * FS * 0.55, P.y + FS * 0.25, FS * (0.08 + R() * 0.1), FS * (0.08 + R() * 0.1)), t = 1780 + i * 50;
+      tl.key(b, t, { opacity: 0, transform: xf(0, 0) }); tl.key(b, t + 80, { opacity: 0.9, transform: xf(0, -FS * 0.1) });
+      tl.key(b, t + 520, { opacity: 0, transform: xf((R() - 0.5) * FS * 0.3, -FS * 0.75, 1.3) }, 'ease-out');
+    }
+    // Spat out.
+    const TO = 2420;
+    mon.go(TO - 80, { sx: 1.1, sy: 1.12 }); mon.go(TO, { sx: 1.5, sy: 0.7 });
+    mon.go(TO + 220, { x: (P.x + M.x) / 2, y: M.y - FS * 0.9, s: sM * 1.2, sx: 1, sy: 1, r: 12 }, 'ease-out');
+    mon.go(TO + 480, { x: M.x, y: M.y, s: sM, r: 0, g: 0 }, 'cubic-bezier(.5,0,.6,1)');
+    mon.go(TO + 560, { sx: 1.15, sy: 0.85 }); mon.go(TO + 680, { sx: 1, sy: 1 });
+    me.go(TO, { sy: 1, sx: 1, o: 1, b: 2 });
+    me.go(TO + 200, { x: P.x - FS * 0.55, y: P.y - FS * 0.5, r: -200, b: 1.3 }, 'ease-out');
+    me.go(TO + 440, { x: P.x, y: P.y, r: -360, b: 1 }, 'cubic-bezier(.5,0,.6,1)');
+    me.go(TO + 520, { sy: 0.85 }); me.go(TO + 640, { sy: 1 });
+    ouch(c, TO + 60, P);
+    return { end: TO + 700, me: me.p, mon: mon.p };
+  }
+
+  // Night Swarm (bat): under a full moon it screeches, and a swarm of bats tears through you, then it dives in itself.
+  function buildSwarm(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    const moon = put(c.back, 'cine-moon', c.vw * 0.78, Math.max(c.vh * 0.105 + FS * 0.6, c.vh * 0.24), FS * 1.3, FS * 1.3);
+    tl.key(moon, 420, { opacity: 0, transform: 'scale(.6)' }); tl.key(moon, 900, { opacity: 1, transform: 'scale(1)' }, 'ease-out');
+    const dark = put(c.back, 'cine-dark', c.vw / 2, c.vh / 2, c.vw, c.vh);
+    tl.key(dark, 420, { opacity: 0 }); tl.key(dark, 900, { opacity: 0.6 });
+    // The screech.
+    [820, 960, 1100].forEach(t => {
+      const r = put(c.fx, 'cine-ring red', M.x, M.y, FS * 0.8, FS * 0.8);
+      tl.key(r, t - 1, { opacity: 0, transform: 'scale(.4)' }); tl.key(r, t, { opacity: 1, transform: 'scale(.5)' });
+      tl.key(r, t + 450, { opacity: 0, transform: 'scale(4)' }, 'cubic-bezier(.1,.7,.3,1)');
+    });
+    for (let t = 800, i = 0; t < 1250; t += 45, i++) mon.go(t, { r: i % 2 ? 6 : -6, sy: 1.12, sx: 0.94, g: 18 });
+    mon.go(1280, { r: 0, sy: 1, sx: 1 });
+    shake(c, 800, 450, FS * 0.05);
+    // The swarm.
+    const TS = 1250, n = 26, hits = [];
+    for (let i = 0; i < n; i++) {
+      const y0 = P.y + (R() * 2 - 1) * FS * 1.4, y1 = P.y + (R() * 2 - 1) * FS * 0.5, t0 = TS + i * 38 + R() * 30, dur = 420 + R() * 200, sz = FS * (0.28 + R() * 0.2);
+      const b = put(c.fx, 'cine-minibat', c.vw + FS, y0, sz, sz * 0.55);
+      b.innerHTML = '<i></i>';
+      tl.key(b, t0, { opacity: 0, transform: xf(0, 0) }); // translates are from the start point, off the right edge
+      tl.key(b, t0 + 30, { opacity: 1, transform: xf(-FS * 0.3, 0) });
+      tl.key(b, t0 + dur * 0.6, { opacity: 1, transform: xf(P.x - c.vw - FS, y1 - y0) }, 'ease-in');
+      tl.key(b, t0 + dur, { opacity: 0, transform: xf(-c.vw - FS * 2, y1 - y0 - FS * 0.8 * (R() - 0.3)) });
+      if (i % 5 === 2) hits.push(t0 + dur * 0.6);
+    }
+    hits.forEach((t, i) => { impact(c, t, { x: P.x + (R() - 0.5) * FS * 0.5, y: P.y + (R() - 0.5) * FS * 0.5 }, 0, 0.7, 'red'); struck(c, me, P, t, -1, (i % 2 ? 1 : -1) * 0.3, 0.6, 140); });
+    guardUp(c, P, TS + 200, 2480);
+    // The bat itself dives through you.
+    const TD = 2380;
+    mon.go(TD - 180, { y: M.y - FS * 0.6, r: -20, s: sM * 1.1 }, 'ease-out');
+    mon.go(TD, { x: P.x + FS * 0.35, y: P.y, r: -40 }, 'cubic-bezier(.6,0,1,.6)');
+    mon.go(TD + 150, { x: P.x - FS * 0.9, y: P.y - FS * 0.7, r: -60, o: 0.9 }, 'ease-out');
+    mon.go(TD + 151, { x: c.vw + FS, y: M.y - FS * 0.8, o: 0, r: 0 });
+    mon.go(TD + 240, { o: 1 });
+    mon.go(TD + 520, { x: M.x, y: M.y, s: sM, g: 0 }, 'cubic-bezier(.2,.8,.3,1)');
+    streak(c, TD - 120, TD + 150, { x: M.x, y: M.y - FS * 0.6 }, { x: P.x - FS * 0.9, y: P.y - FS * 0.7 }, 1, 'red');
+    impact(c, TD, { x: P.x + FS * 0.2, y: P.y }, 0, 1.5, 'red'); struck(c, me, P, TD, -1, 0.2, 1.2);
+    flash(c, TD, 0.4, 20, 180); shake(c, TD, 320, FS * 0.14);
+    ouch(c, TD + 40, P);
+    tl.key(moon, TD + 300, { opacity: 1 }); tl.key(dark, TD + 300, { opacity: 0.6 });
+    return { end: TD + 650, me: me.p, mon: mon.p };
+  }
+
+  // Doom Gaze (cyclops): the camera pushes into its eye, the pupil narrows, and a huge beam burns through you.
+  function buildGaze(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    const Z = 1.8, zoom = `translate(${(c.cx - M.x) * Z}px,${(c.cy - M.y) * Z}px) scale(${Z})`;
+    tl.key(c.cam, 450, { transform: 'translate(0px,0px) scale(1)' });
+    tl.key(c.cam, 1000, { transform: zoom }, 'cubic-bezier(.6,0,.2,1)');
+    tl.key(c.cam, 1380, { transform: zoom });
+    tl.key(c.cam, 1520, { transform: 'translate(0px,0px) scale(1)' }, 'cubic-bezier(.5,0,.2,1)');
+    mon.go(500, { g: 0 }); mon.go(1000, { g: 26, b: 1.15 }, 'ease-in');
+    for (let t = 1000, i = 0; t < 1380; t += 40, i++) mon.go(t, { x: M.x + (i % 2 ? 1 : -1) * FS * 0.015 });
+    const glint = put(c.fx, 'cine-glint red', M.x, M.y, FS * 0.7, FS * 0.7);
+    tl.key(glint, 1100, { opacity: 0, transform: 'rotate(0deg) scale(0)' });
+    tl.key(glint, 1260, { opacity: 1, transform: 'rotate(45deg) scale(1)' }, 'ease-out');
+    tl.key(glint, 1420, { opacity: 0, transform: 'rotate(90deg) scale(.3)' }, 'ease-in');
+    // The beam.
+    const TB = 1560, len = M.x + FS;
+    const beam = put(c.fx, 'cine-beam red', M.x, M.y, len, FS * 0.75, true);
+    beam.innerHTML = '<i></i>';
+    const bt = (k, sy = 1) => `rotate(180deg) scaleX(${k}) scaleY(${sy})`;
+    tl.key(beam, TB - 1, { opacity: 0, transform: bt(0) });
+    tl.key(beam, TB + 110, { opacity: 1, transform: bt(1) }, 'ease-out');
+    for (let t = TB + 160, i = 0; t < 2420; t += 70, i++) tl.key(beam, t, { opacity: 1, transform: bt(1, i % 2 ? 1.12 : 0.92) });
+    tl.key(beam, 2640, { opacity: 0, transform: bt(1, 0.08) }, 'ease-in');
+    mon.go(TB); mon.go(TB + 100, { x: M.x + FS * 0.18, sx: 0.92 }, 'ease-out'); mon.go(2500, { x: M.x + FS * 0.12 }); mon.go(2750, { x: M.x, sx: 1, g: 0, b: 1 }, 'ease-in-out');
+    guardUp(c, P, TB + 100, 2480);
+    negative(c, TB + 110, 60); flash(c, TB + 110, 0.6, 30, 260);
+    shake(c, TB + 110, 900, p => FS * (0.14 - 0.08 * p), 34);
+    me.go(TB + 100);
+    for (let t = TB + 120, i = 0; t < 2440; t += 60, i++) me.go(t, { x: P.x - FS * (0.12 + (i % 2) * 0.05), b: i % 2 ? 2.6 : 1.4, r: i % 2 ? -8 : -4, sat: 0.4 });
+    me.go(2700, { x: P.x, b: 1, r: 0, sat: 1 }, 'cubic-bezier(.2,.7,.3,1)');
+    [TB + 120, 1900, 2180].forEach((t, i) => impact(c, t, { x: P.x + FS * 0.1, y: P.y + (R() - 0.5) * FS * 0.3 }, 0, i ? 1 : 1.5, 'red'));
+    const scorch = put(c.back, 'cine-pillar red', P.x, P.y, FS * 1.6, FS * 2.4);
+    tl.key(scorch, TB + 100, { opacity: 0, transform: 'scaleX(1)' }); tl.key(scorch, TB + 160, { opacity: 0.8, transform: 'scaleX(1)' });
+    tl.key(scorch, 2700, { opacity: 0, transform: 'scaleX(.2)' }, 'ease-out');
+    ouch(c, 1900, P);
+    return { end: 2900, me: me.p, mon: mon.p };
+  }
+
+  // Soul Siphon (ghost): everything goes cold, it vanishes and appears right behind you, and pulls your spirit out.
+  function buildSiphon(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    const cold = put(c.back, 'cine-cold', c.vw / 2, c.vh / 2, c.vw, c.vh);
+    tl.key(cold, 500, { opacity: 0 }); tl.key(cold, 1000, { opacity: 1 }, 'ease-in'); tl.key(cold, 2500, { opacity: 1 }); tl.key(cold, 2950, { opacity: 0 });
+    mon.go(600, { s: sM * 1.1, o: 1 }); mon.go(950, { s: sM * 1.3, o: 0, r: 12 }, 'ease-in');
+    const B = { x: P.x - FS * 0.55, y: P.y - FS * 0.4 };
+    mon.go(1140, { x: B.x, y: B.y, s: sM * 1.35, r: 8, o: 0 });
+    mon.go(1340, { o: 0.88, g: 18, gc: 'rgba(150,220,255,.9)' }, 'ease-out');
+    for (let t = 1150, i = 0; t < 1520; t += 40, i++) me.go(t, { x: P.x + (i % 2 ? 1 : -1) * FS * 0.03, sat: 0.7 });
+    me.go(1540, { x: P.x });
+    // The pull.
+    const TP = 1560, soul = put(c.fx, 'cine-soul', P.x, P.y, c.me.w * (FS / c.me.w), c.me.h * (FS / c.me.w));
+    soul.innerHTML = c.me.el.querySelector('.cine-body').innerHTML;
+    tl.key(soul, TP, { opacity: 0, transform: xf(0, 0, 1) });
+    tl.key(soul, TP + 200, { opacity: 0.75, transform: xf(0, -FS * 0.25, 1) }, 'ease-out');
+    tl.key(soul, TP + 500, { opacity: 0.8, transform: xf(-FS * 0.1, -FS * 0.38, 0.9, -8) }, 'ease-in-out');
+    tl.key(soul, TP + 800, { opacity: 0.7, transform: xf(B.x - P.x, B.y - P.y, 0.25, -30) }, 'ease-in');
+    tl.key(soul, TP + 860, { opacity: 0, transform: xf(B.x - P.x, B.y - P.y, 0.1) });
+    for (let i = 0; i < 14; i++) {
+      const w = put(c.fx, 'cine-mote soul', P.x + (R() - 0.5) * FS * 0.6, P.y + (R() - 0.5) * FS * 0.6, FS * 0.1, FS * 0.1), t = TP + i * 45;
+      const dx = B.x - P.x, dy = B.y - P.y;
+      tl.key(w, t, { opacity: 0, transform: xf(0, 0) }); tl.key(w, t + 100, { opacity: 1, transform: xf(0, -FS * 0.15) });
+      tl.key(w, t + 520, { opacity: 0, transform: xf(dx + (R() - 0.5) * FS * 0.3, dy + (R() - 0.5) * FS * 0.3, 0.4) }, 'ease-in');
+    }
+    me.go(TP); me.go(TP + 300, { sat: 0.15, b: 0.7, sy: 0.92, r: 6 }, 'ease-out');
+    guardUp(c, P, TP, TP + 800);
+    mon.go(TP + 300, { s: sM * 1.4, g: 24 }); mon.go(TP + 860, { s: sM * 1.55, g: 36, b: 1.4 }, 'ease-in');
+    impact(c, TP + 860, B, 180, 1.1, 'violet'); flash(c, TP + 860, 0.3, 0, 200); shake(c, TP + 860, 240, FS * 0.08);
+    ouch(c, TP + 880, P);
+    // Cackles, then floats back.
+    const TR = TP + 1000;
+    mon.go(TR, { r: -10 }, 'ease-in-out'); mon.go(TR + 120, { r: 10 }, 'ease-in-out'); mon.go(TR + 240, { r: -6 }, 'ease-in-out');
+    mon.go(TR + 560, { x: M.x, y: M.y, s: sM, r: 0, o: 1, g: 0, b: 1 }, 'cubic-bezier(.4,0,.2,1)');
+    me.go(TR + 100); me.go(TR + 560, { sat: 1, b: 1, sy: 1, r: 0 }, 'ease-in-out');
+    return { end: TR + 600, me: me.p, mon: mon.p };
+  }
+
+  // Inferno Nova (dragon): it rises, gathers a small sun above its head and hurls it down on you.
+  function buildNova(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    const heat = put(c.back, 'cine-heat', M.x, M.y, c.vw * 1.4, c.vw * 1.4);
+    tl.key(heat, 500, { opacity: 0 }); tl.key(heat, 1700, { opacity: 0.85 }, 'ease-in');
+    const H = { x: M.x, y: M.y - FS * 0.45 }, O = { x: M.x - FS * 0.1, y: Math.max(c.vh * 0.105 + FS * 0.7, H.y - FS * 1.3) };
+    mon.go(500, { g: 0 }); mon.go(900, { x: H.x, y: H.y, g: 24, gc: 'rgba(255,150,60,.95)' }, 'ease-out');
+    for (let t = 1000, i = 0; t < 1850; t += 120, i++) mon.go(t, { y: H.y + (i % 2 ? 1 : -1) * FS * 0.04, sy: i % 2 ? 1.04 : 0.98 }, 'ease-in-out');
+    const nova = put(c.fx, 'cine-nova', O.x, O.y, FS * 1.5, FS * 1.5);
+    nova.innerHTML = '<i></i>';
+    tl.key(nova, 700, { opacity: 0, transform: xf(0, 0, 0.05) });
+    tl.key(nova, 900, { opacity: 1, transform: xf(0, 0, 0.2) });
+    [[1150, 0.45], [1300, 0.4], [1500, 0.7], [1650, 0.64], [1850, 1]].forEach(([t, k]) => tl.key(nova, t, { opacity: 1, transform: xf(0, 0, k) }, 'ease-in-out'));
+    for (let i = 0; i < 18; i++) {
+      const a = R() * Math.PI * 2, d = FS * (1.2 + R() * 1.2), t = 850 + i * 50;
+      const e = put(c.fx, 'cine-mote ember', O.x + Math.cos(a) * d, O.y + Math.sin(a) * d, FS * 0.09, FS * 0.09);
+      tl.key(e, t, { opacity: 0, transform: xf(0, 0) }); tl.key(e, t + 60, { opacity: 1, transform: xf(0, 0) });
+      tl.key(e, t + 420, { opacity: 0, transform: xf(-Math.cos(a) * d, -Math.sin(a) * d, 0.4) }, 'ease-in');
+    }
+    shake(c, 900, 1000, p => FS * (0.01 + 0.05 * p), 40);
+    // The throw.
+    const TT = 1950, TI = 2280, mid = { x: (O.x + P.x) / 2, y: O.y - FS * 0.3 };
+    mon.go(TT - 100, { sy: 0.92, r: 10 }); mon.go(TT + 80, { x: H.x - FS * 0.2, sy: 1.08, r: -12 }, 'ease-out');
+    tl.key(nova, TT, { opacity: 1, transform: xf(0, 0, 1) });
+    tl.key(nova, TT + 160, { opacity: 1, transform: xf(mid.x - O.x, mid.y - O.y, 0.9) }, 'ease-out');
+    tl.key(nova, TI, { opacity: 1, transform: xf(P.x - O.x, P.y - O.y, 0.8) }, 'ease-in');
+    tl.key(nova, TI + 40, { opacity: 0, transform: xf(P.x - O.x, P.y - O.y, 2) });
+    streak(c, TT + 60, TI, mid, P, 1.6, 'red');
+    guardUp(c, P, TI - 80, TI + 300);
+    negative(c, TI, 70); flash(c, TI, 1, 80, 420); shake(c, TI, 650, FS * 0.22);
+    const boom = put(c.fx, 'cine-boom', P.x, P.y, FS * 2.6, FS * 2.6);
+    tl.key(boom, TI - 1, { opacity: 0, transform: 'scale(.2)' }); tl.key(boom, TI + 30, { opacity: 1, transform: 'scale(.6)' });
+    tl.key(boom, TI + 380, { opacity: 0, transform: 'scale(1.5)' }, 'ease-out');
+    const col = put(c.back, 'cine-pillar red', P.x, c.vh / 2, FS * 1.6, c.vh * 1.3);
+    tl.key(col, TI - 1, { opacity: 0, transform: 'scaleX(1)' }); tl.key(col, TI + 20, { opacity: 1, transform: 'scaleX(1)' }); tl.key(col, TI + 560, { opacity: 0, transform: 'scaleX(.15)' }, 'ease-out');
+    impact(c, TI, P, -45, 2, 'red');
+    for (let i = 0; i < 14; i++) {
+      const a = -Math.PI * (0.1 + R() * 0.8), len = FS * (1 + R() * 1.4);
+      const e = put(c.fx, 'cine-mote ember', P.x, P.y, FS * 0.11, FS * 0.11);
+      tl.key(e, TI, { opacity: 0, transform: xf(0, 0) }); tl.key(e, TI + 20, { opacity: 1, transform: xf(0, 0) });
+      tl.key(e, TI + 600, { opacity: 0, transform: xf(Math.cos(a) * len, Math.sin(a) * len + FS * 0.8, 0.5) }, 'cubic-bezier(.2,.8,.6,1)');
+    }
+    struck(c, me, P, TI, -1, 0.1, 1.3, 420);
+    ouch(c, TI + 120, P);
+    mon.go(TI + 120); mon.go(TI + 520, { x: M.x, y: M.y, s: sM, sy: 1, r: 0, g: 0 }, 'cubic-bezier(.4,0,.2,1)');
+    tl.key(heat, TI, { opacity: 0.85 }); tl.key(heat, TI + 600, { opacity: 0.3 });
+    return { end: TI + 800, me: me.p, mon: mon.p };
+  }
+  const ULT_BUILD = [buildGulp, buildSwarm, buildGaze, buildSiphon, buildNova];
+  const BUILD = { ult: c => ULT_BUILD[(c.extra.mi || 0) % ULT_BUILD.length](c), finisher: buildFinisher, ultra: buildUltra, triple: buildTriple, counter: buildCounter, thunder: buildThunder, overload: buildOverload, ricochet: buildRicochet, wind: buildWind };
 
   // Reduced motion: no movement at all, just a title card with the move and the damage, then back to the battle.
   function buildReduced(c, kind) {
@@ -900,7 +1139,7 @@
   }
 
   function play(kind, o) {
-    const stage = makeStage(kind);
+    const stage = makeStage(kind, o);
     document.body.appendChild(stage);
     const q = s => stage.querySelector(s);
     const [barT, barB] = stage.querySelectorAll('.cine-bars i');
@@ -916,7 +1155,7 @@
     const fighters = q('.cine-fighters');
     c.me = fighter(fighters, o.me, 'me');
     c.mon = fighter(fighters, o.mon, 'mon');
-    c.portrait = o.me.innerHTML;
+    c.portrait = kind === 'ult' ? o.mon.innerHTML : o.me.innerHTML; // whoever's move it is gets the cut-in
 
     let stopped = false, skipping = false, cur = null;
     const all = [];
