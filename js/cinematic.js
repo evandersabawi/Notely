@@ -105,7 +105,7 @@
     const r = src.getBoundingClientRect();
     const w = r.width || 84, h = r.height || 84;
     const f = document.createElement('div');
-    f.className = 'cine-f ' + who + ([...src.classList].find(k => /^mon-\d$/.test(k)) ? ' mon ' + [...src.classList].find(k => /^mon-\d$/.test(k)) : '');
+    f.className = 'cine-f ' + who + ([...src.classList].find(k => /^mon-\d+$/.test(k)) ? ' mon ' + [...src.classList].find(k => /^mon-\d+$/.test(k)) : '');
     f.style.cssText = `width:${w}px;height:${h}px;margin:${-h / 2}px 0 0 ${-w / 2}px`;
     f.innerHTML = `<span class="cine-glow"></span>${who === 'me' ? '<span class="cine-aura"><i></i><i></i></span><span class="cine-comet"></span>' : ''}<div class="cine-body">${src.innerHTML}</div>`;
     layer.appendChild(f);
@@ -1710,7 +1710,227 @@
     tl.key(heat, TI, { opacity: 0.85 }); tl.key(heat, TI + 600, { opacity: 0.3 });
     return { end: TI + 800, me: me.p, mon: mon.p };
   }
-  const ULT_BUILD = [buildGulp, buildSwarm, buildGaze, buildSiphon, buildNova];
+  // A curling tentacle with suckers, drawn in SVG so it bends like one. The base is at the bottom.
+  const TENTACLE = '<svg viewBox="0 0 40 120" preserveAspectRatio="none"><defs><linearGradient id="cineTg" x1="0" x2="1"><stop offset="0" stop-color="#a21caf"/><stop offset=".45" stop-color="#f0abfc"/><stop offset="1" stop-color="#a21caf"/></linearGradient></defs>'
+    + '<path d="M6 120C4 92 29 78 25 52C22 32 6 30 11 14C14 4 25 3 26 12C27 19 19 20 19 14C15 26 31 33 34 53C37 80 19 94 32 120Z" fill="url(#cineTg)"/>'
+    + '<g fill="#fbcfe8"><circle cx="20" cy="108" r="3"/><circle cx="20" cy="92" r="2.8"/><circle cx="25" cy="76" r="2.6"/><circle cx="28" cy="60" r="2.3"/><circle cx="24" cy="44" r="2"/><circle cx="18" cy="32" r="1.7"/><circle cx="16" cy="21" r="1.4"/></g></svg>';
+  // keys = [[t, props, ease], ...] on one element.
+  const keysOf = (tl, el, keys) => keys.forEach(([t, p, e]) => tl.key(el, t, p, e));
+
+  // Spore Bloom (puffcap): it breathes in deep and lets out a cloud of spores, a ring of giant mushrooms
+  // sprouts up around you, and they all burst at once.
+  function buildBloom(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    // A deep breath in...
+    [[560, 1.06, 0.95, 1.08], [760, 0.94, 1.12, 1.2], [960, 0.9, 1.2, 1.32]].forEach(([t, sx, sy, k]) => mon.go(t, { sx, sy, s: sM * k, g: 14, gc: 'rgba(244,114,182,.9)' }, 'ease-in-out'));
+    // ...and out: a stream of spores rolls over you and hangs in the air as a pink haze.
+    const TB = 1080;
+    mon.go(TB, { sx: 1.3, sy: 0.78, s: sM * 1.1, x: M.x + FS * 0.08 }, 'ease-out');
+    mon.go(TB + 500, { sx: 1, sy: 1, s: sM, x: M.x }, 'ease-in-out');
+    const haze = put(c.back, 'cine-haze', c.vw / 2, c.vh / 2, c.vw, c.vh);
+    keysOf(tl, haze, [[TB + 100, { opacity: 0 }], [TB + 600, { opacity: 1 }, 'ease-out'], [2500, { opacity: 1 }], [2900, { opacity: 0 }]]);
+    for (let i = 0; i < 22; i++) {
+      const t = TB + i * 22, sz = FS * (0.35 + R() * 0.45), ty = (R() * 2 - 1) * FS * 0.8;
+      const pf = put(c.fx, 'cine-puff' + (i % 3 ? '' : ' lime'), M.x - FS * 0.3, M.y - FS * 0.1, sz, sz);
+      keysOf(tl, pf, [[t, { opacity: 0, transform: xf(0, 0, 0.3) }], [t + 60, { opacity: 0.9, transform: xf(-FS * 0.2, 0, 0.5) }],
+        [t + 520, { opacity: 0.75, transform: xf(P.x - M.x + FS * 0.3 + (R() - 0.5) * FS, ty, 1.3) }, 'cubic-bezier(.2,.6,.4,1)'], [t + 900, { opacity: 0, transform: xf(P.x - M.x + (R() - 0.5) * FS * 1.4, ty - FS * 0.4, 1.8) }, 'ease-out']]);
+    }
+    me.go(TB + 400); me.go(TB + 700, { sat: 0.6, r: -6 }, 'ease-in-out'); me.go(TB + 1000, { r: 5 }, 'ease-in-out'); me.go(TB + 1300, { r: -4 }, 'ease-in-out');
+    // The ring of mushrooms, popping up out of the ground one after another.
+    const G = P.y + FS * 0.62, spots = [[-1.05, 0.8], [1.0, 0.9], [-0.55, 1.15], [0.55, 1.05], [0, 1.35]];
+    const TS = 1450, caps = [];
+    spots.forEach(([dx, k], i) => {
+      const h = FS * 0.95 * k, sh = put(c.fx, 'cine-shroom', P.x + dx * FS, G - h / 2, h * 0.9, h);
+      sh.innerHTML = '<i></i>';
+      if (i === 4) sh.style.zIndex = -1;
+      const t = TS + i * 90;
+      keysOf(tl, sh, [[t - 1, { opacity: 0, transform: 'translateY(30%) scale(.1,0)' }], [t, { opacity: 1, transform: 'translateY(30%) scale(.2,.1)' }],
+        [t + 160, { opacity: 1, transform: 'translateY(0%) scale(.9,1.18)' }, 'cubic-bezier(.2,.9,.3,1.2)'], [t + 260, { opacity: 1, transform: 'translateY(0%) scale(1.08,.9)' }, 'ease-out'],
+        [t + 300, { opacity: 1, transform: 'translateY(0%) scale(1,1)' }, 'ease-out'],
+        [2120, { opacity: 1, transform: 'translateY(0%) scale(1,1)' }], [2260, { opacity: 1, transform: 'translateY(-4%) scale(1.25,1.3)' }, 'ease-in'], [2290, { opacity: 0, transform: 'translateY(-4%) scale(1.6,1.6)' }]]);
+      caps.push({ x: P.x + dx * FS, y: G - h * 0.75 });
+      shake(c, t, 120, FS * 0.03);
+    });
+    // They all burst.
+    const TX = 2280;
+    flash(c, TX, 0.55, 30, 300); shake(c, TX, 500, FS * 0.16);
+    caps.forEach((p, i) => impact(c, TX + i * 18, p, -90, 1, 'pink'));
+    for (let i = 0; i < 26; i++) {
+      const a = R() * Math.PI * 2, d = FS * (0.8 + R() * 1.6), sz = FS * (0.1 + R() * 0.12), o = caps[i % caps.length];
+      const sp = put(c.fx, 'cine-mote spore', o.x, o.y, sz, sz);
+      keysOf(tl, sp, [[TX - 1, { opacity: 0, transform: xf(0, 0) }], [TX + 20, { opacity: 1, transform: xf(0, 0) }], [TX + 700, { opacity: 0, transform: xf(Math.cos(a) * d, Math.sin(a) * d - FS * 0.3, 0.4) }, 'cubic-bezier(.1,.7,.4,1)']]);
+    }
+    guardUp(c, P, TX - 120, TX + 300);
+    struck(c, me, P, TX, -0.4, -1, 1.1, 460);
+    me.go(TX + 700, { sat: 1, r: 0 }, 'ease-out');
+    ouch(c, TX + 80, P);
+    return { end: TX + 750, me: me.p, mon: mon.p };
+  }
+
+  // Riptide Crush (crab): the sea rises, the crab rides a huge wave in and it breaks over you, then a giant claw
+  // snaps shut on you.
+  function buildRiptide(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    const water = put(c.back, 'cine-water', c.vw / 2, c.vh, c.vw * 1.2, c.vh * 0.7);
+    water.innerHTML = '<i></i>';
+    keysOf(tl, water, [[450, { opacity: 0, transform: 'translateY(0%)' }], [1000, { opacity: 1, transform: `translateY(${-c.vh * 0.12}px)` }, 'ease-out'], [2500, { opacity: 1, transform: `translateY(${-c.vh * 0.1}px)` }], [2900, { opacity: 0, transform: 'translateY(0%)' }]]);
+    // Riding the wave in.
+    const wave = put(c.fx, 'cine-bigwave', M.x + FS * 0.5, P.y + FS * 0.1, FS * 2.4, FS * 2.2);
+    wave.style.zIndex = -1;
+    const TW = 1000, TC = 1650; // wave builds, then crashes over you
+    keysOf(tl, wave, [[TW - 100, { opacity: 0, transform: 'translate(0px,40%) scale(.6,.2)' }], [TW + 200, { opacity: 1, transform: 'translate(0px,0%) scale(1,1)' }, 'cubic-bezier(.2,.8,.3,1)'],
+      [TC - 50, { opacity: 1, transform: `translate(${P.x - M.x - FS * 0.6}px,0%) scale(1.15,1.1)` }, 'cubic-bezier(.5,0,.8,.5)'],
+      [TC + 250, { opacity: 0, transform: `translate(${P.x - M.x - FS * 1.6}px,20%) scale(1.3,.5)` }, 'ease-out']]);
+    mon.go(TW); mon.go(TW + 200, { y: P.y - FS * 1.05, x: M.x + FS * 0.4, r: -12, g: 14, gc: 'rgba(45,212,191,.9)' }, 'cubic-bezier(.2,.8,.3,1)');
+    mon.go(TC - 50, { x: P.x + FS * 0.2, y: P.y - FS * 1.2, r: -24 }, 'cubic-bezier(.5,0,.8,.5)');
+    guardUp(c, P, TC - 100, 2400);
+    impact(c, TC, { x: P.x + FS * 0.2, y: P.y - FS * 0.1 }, 0, 1.4, 'aqua'); flash(c, TC, 0.35, 20, 200); shake(c, TC, 420, FS * 0.14);
+    for (let i = 0; i < 18; i++) {
+      const a = -Math.PI * (0.15 + R() * 0.7) + Math.PI * (R() > 0.5 ? 0 : 0), len = FS * (0.8 + R() * 1.3), sz = FS * (0.08 + R() * 0.1);
+      const d = put(c.fx, 'cine-drop aqua', P.x + FS * 0.1, P.y, sz, sz);
+      keysOf(tl, d, [[TC - 1, { opacity: 0, transform: xf(0, 0) }], [TC + 20, { opacity: 1, transform: xf(0, 0) }], [TC + 620, { opacity: 0, transform: xf(Math.cos(a) * len - FS * 0.4, Math.sin(a) * len + FS * 0.9, 0.6) }, 'cubic-bezier(.2,.8,.6,1)']]);
+    }
+    struck(c, me, P, TC, -1, 0.3, 1, 260);
+    // The claw: two jaws as big as you swing shut.
+    const TP = 2050, J = { x: P.x, y: P.y };
+    mon.go(TC + 150, { x: P.x + FS * 0.95, y: P.y - FS * 0.15, r: 0, s: sM * 1.15 }, 'cubic-bezier(.2,.8,.3,1)');
+    const top = put(c.fx, 'cine-jaw', J.x, J.y - FS * 0.32, FS * 1.5, FS * 0.62), bot = put(c.fx, 'cine-jaw b', J.x, J.y + FS * 0.32, FS * 1.5, FS * 0.62);
+    keysOf(tl, top, [[TC + 200, { opacity: 0, transform: 'rotate(-48deg)' }], [TC + 320, { opacity: 1, transform: 'rotate(-52deg)' }], [TP, { opacity: 1, transform: 'rotate(0deg)' }, 'cubic-bezier(.7,0,1,.6)'], [TP + 300, { opacity: 1, transform: 'rotate(-6deg)' }], [TP + 500, { opacity: 0, transform: 'rotate(-30deg)' }, 'ease-in']]);
+    keysOf(tl, bot, [[TC + 200, { opacity: 0, transform: 'rotate(48deg)' }], [TC + 320, { opacity: 1, transform: 'rotate(52deg)' }], [TP, { opacity: 1, transform: 'rotate(0deg)' }, 'cubic-bezier(.7,0,1,.6)'], [TP + 300, { opacity: 1, transform: 'rotate(6deg)' }], [TP + 500, { opacity: 0, transform: 'rotate(30deg)' }, 'ease-in']]);
+    negative(c, TP, 60); impact(c, TP, P, 0, 1.7, 'aqua'); flash(c, TP, 0.6, 40, 260); shake(c, TP, 520, FS * 0.2);
+    me.go(TP - 20); me.go(TP, { sy: 0.62, sx: 1.12, b: 2.2 }); me.go(TP + 300, { sy: 0.7, b: 1.4 }); me.go(TP + 520, { sy: 1, sx: 1, b: 1 }, 'cubic-bezier(.2,.7,.3,1.4)');
+    ouch(c, TP + 60, P);
+    mon.go(TP + 300); mon.go(TP + 700, { x: M.x, y: M.y, s: sM, g: 0 }, 'cubic-bezier(.4,0,.2,1)');
+    return { end: TP + 800, me: me.p, mon: mon.p };
+  }
+
+  // Landslide (golem): it raises its fists and smashes the ground, cracks race towards you, then the sky falls in
+  // rocks, finished off by one huge boulder.
+  function buildLandslide(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    mon.go(560, { g: 0 });
+    mon.go(1000, { y: M.y - FS * 1.0, s: sM * 1.3, sy: 1.12, r: 6, g: 26, gc: 'rgba(251,191,36,.95)' }, 'cubic-bezier(.2,.8,.3,1)');
+    for (let t = 1000, i = 0; t < 1180; t += 45, i++) mon.go(t, { x: M.x + (i % 2 ? 1 : -1) * FS * 0.02 });
+    const TS = 1250, G = { x: M.x, y: M.y + FS * 0.5 };
+    mon.go(TS, { x: M.x, y: M.y + FS * 0.08, sy: 0.78, sx: 1.2, r: 0, s: sM * 1.15 }, 'cubic-bezier(.8,0,1,.6)');
+    mon.go(TS + 200, { sy: 1, sx: 1, y: M.y, s: sM }, 'ease-out');
+    groundSlam(c, TS, G, 'amber');
+    // Cracks run along the ground to your feet.
+    [0, 1, 2].forEach(i => {
+      const k = put(c.back, 'cine-crack', G.x, G.y + (i - 1) * FS * 0.12, M.x - P.x, Math.max(3, FS * 0.05), true);
+      keysOf(tl, k, [[TS + 40 + i * 30, { opacity: 0, transform: `rotate(${180 + (i - 1) * 4}deg) scaleX(0)` }], [TS + 380 + i * 30, { opacity: 1, transform: `rotate(${180 + (i - 1) * 4}deg) scaleX(1)` }, 'cubic-bezier(.3,.6,.4,1)'], [2700, { opacity: 0.8, transform: `rotate(${180 + (i - 1) * 4}deg) scaleX(1)` }], [2900, { opacity: 0, transform: `rotate(${180 + (i - 1) * 4}deg) scaleX(1)` }]]);
+    });
+    // The rockfall.
+    const TR = TS + 420;
+    for (let i = 0; i < 9; i++) {
+      const t = TR + i * 70, x = P.x + (R() * 2 - 1) * FS * 0.75, sz = FS * (0.3 + R() * 0.28), y1 = P.y + (R() - 0.3) * FS * 0.4;
+      const rk = put(c.fx, 'cine-rock', x, -FS, sz, sz), spin = (R() * 2 - 1) * 300;
+      keysOf(tl, rk, [[t - 260, { opacity: 1, transform: 'translate(0px,0px) rotate(0deg)' }], [t, { opacity: 1, transform: `translate(0px,${y1 + FS}px) rotate(${spin}deg)` }, 'cubic-bezier(.6,0,1,.8)'],
+        [t + 40, { opacity: 1, transform: `translate(${(R() - 0.5) * FS * 0.3}px,${y1 + FS - FS * 0.25}px) rotate(${spin * 1.2}deg)` }, 'ease-out'], [t + 260, { opacity: 0, transform: `translate(${(R() - 0.5) * FS * 0.9}px,${y1 + FS + FS * 0.3}px) rotate(${spin * 1.5}deg)` }, 'ease-in']]);
+      if (i % 2 === 0) { impact(c, t, { x, y: y1 }, -90, 0.7, 'amber'); struck(c, me, P, t, (x > P.x ? -1 : 1) * 0.3, 0.6, 0.6, 140); }
+      shake(c, t, 120, FS * 0.06);
+    }
+    // The big one.
+    const TB = TR + 760, big = put(c.fx, 'cine-rock big', P.x, -FS * 2, FS * 1.5, FS * 1.4);
+    keysOf(tl, big, [[TB - 420, { opacity: 1, transform: 'translate(0px,0px) rotate(-30deg)' }], [TB, { opacity: 1, transform: `translate(0px,${P.y + FS * 1.7}px) rotate(20deg)` }, 'cubic-bezier(.7,0,1,.7)'],
+      [TB + 80, { opacity: 1, transform: `translate(0px,${P.y + FS * 1.95}px) rotate(24deg) scale(1.1,.85)` }, 'ease-out'], [TB + 160, { opacity: 0, transform: `translate(0px,${P.y + FS * 2}px) rotate(24deg) scale(1.4,.5)` }]]);
+    guardUp(c, P, TB - 150, TB + 280);
+    negative(c, TB, 70); flash(c, TB, 0.9, 60, 380); shake(c, TB, 650, FS * 0.24);
+    impact(c, TB, P, -90, 2, 'amber');
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1, d = put(c.fx, 'cine-dust', P.x + side * FS * 0.3, P.y + FS * 0.4, FS * (1 + R() * 0.6), FS * 0.8);
+      keysOf(tl, d, [[TB, { opacity: 0, transform: xf(0, 0, 0.4) }], [TB + 60, { opacity: 0.9, transform: xf(0, 0, 0.7) }], [TB + 700, { opacity: 0, transform: xf(side * FS * (0.8 + R()), -FS * 0.3, 1.6) }, 'ease-out']]);
+    }
+    me.go(TB - 10); me.go(TB + 10, { sy: 0.55, sx: 1.25, b: 0.6, y: P.y + FS * 0.2 }); me.go(TB + 400, { sy: 1, sx: 1, b: 1, y: P.y }, 'cubic-bezier(.2,.7,.3,1.4)');
+    ouch(c, TB + 100, P);
+    mon.go(TB + 200, { g: 0 });
+    return { end: TB + 700, me: me.p, mon: mon.p };
+  }
+
+  // Midnight Toll (clockwork owl): a giant clock face fills the sky, its hands race round to midnight, and the
+  // bell tolls three times, each chime a shockwave that hits you.
+  function buildToll(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    const dark = put(c.back, 'cine-dark', c.vw / 2, c.vh / 2, c.vw, c.vh);
+    keysOf(tl, dark, [[420, { opacity: 0 }], [900, { opacity: 0.7 }], [2700, { opacity: 0.7 }], [3000, { opacity: 0 }]]);
+    const C = { x: c.cx, y: c.cy - FS * 0.15 }, S = Math.min(c.vh * 0.78, FS * 3.6);
+    const clock = put(c.back, 'cine-clock', C.x, C.y, S, S);
+    clock.innerHTML = '<b class="h"></b><b class="m"></b><i></i>';
+    const [hh, mm] = clock.querySelectorAll('b');
+    keysOf(tl, clock, [[500, { opacity: 0, transform: 'scale(.6) rotate(-20deg)' }], [900, { opacity: 1, transform: 'scale(1) rotate(0deg)' }, 'cubic-bezier(.2,.8,.3,1)'], [2700, { opacity: 1, transform: 'scale(1) rotate(0deg)' }], [3000, { opacity: 0, transform: 'scale(1.15) rotate(0deg)' }]]);
+    // The hands race to midnight, then lock with a jolt.
+    const TM = 1650;
+    keysOf(tl, mm, [[600, { transform: 'rotate(120deg)' }], [TM, { transform: 'rotate(1440deg)' }, 'cubic-bezier(.5,0,.3,1)'], [TM + 60, { transform: 'rotate(1446deg)' }], [TM + 140, { transform: 'rotate(1440deg)' }]]);
+    keysOf(tl, hh, [[600, { transform: 'rotate(250deg)' }], [TM, { transform: 'rotate(360deg)' }, 'cubic-bezier(.5,0,.3,1)'], [TM + 60, { transform: 'rotate(364deg)' }], [TM + 140, { transform: 'rotate(360deg)' }]]);
+    for (let t = 700, i = 0; t < TM; t += 90, i++) mon.go(t, { r: i % 2 ? 8 : -8, g: 16, gc: 'rgba(252,211,77,.95)' });
+    mon.go(TM, { r: 0, s: sM * 1.12 }, 'ease-out');
+    shake(c, TM, 160, FS * 0.06); flash(c, TM, 0.25, 0, 140);
+    // Three chimes.
+    [0, 330, 660].forEach((d, i) => {
+      const t = TM + 200 + d, last = i === 2;
+      const ring = put(c.fx, 'cine-ring gold', C.x, C.y, S * 0.5, S * 0.5);
+      keysOf(tl, ring, [[t - 1, { opacity: 0, transform: 'scale(.5)' }], [t, { opacity: 1, transform: 'scale(.6)' }], [t + 520, { opacity: 0, transform: `scale(${last ? 4 : 3})` }, 'cubic-bezier(.1,.7,.3,1)']]);
+      const dong = put(c.hud, 'cine-dong', C.x, C.y + S * 0.24, FS * 1.4, FS * 0.4);
+      dong.textContent = 'DONG';
+      dong.style.fontSize = FS * (last ? 0.36 : 0.26) + 'px';
+      keysOf(tl, dong, [[t - 1, { opacity: 0, transform: 'scale(.5)' }], [t + 80, { opacity: 1, transform: 'scale(1.15)' }, 'ease-out'], [t + 260, { opacity: 0, transform: 'scale(1.3) translateY(-20%)' }, 'ease-in']]);
+      keysOf(tl, clock, [[t, { opacity: 1, transform: 'scale(1) rotate(0deg)' }], [t + 60, { opacity: 1, transform: `scale(${last ? 1.06 : 1.03}) rotate(${i % 2 ? 1.5 : -1.5}deg)` }], [t + 200, { opacity: 1, transform: 'scale(1) rotate(0deg)' }, 'ease-out']]);
+      const hit = t + 160;
+      impact(c, hit, P, 0, last ? 1.6 : 0.9, 'gold'); shake(c, hit, last ? 520 : 220, FS * (last ? 0.2 : 0.09));
+      struck(c, me, P, hit, -1, 0, last ? 1.3 : 0.7, last ? 420 : 200);
+      if (last) { negative(c, hit, 60); flash(c, hit, 0.6, 30, 300); }
+    });
+    guardUp(c, P, TM + 200, TM + 1000);
+    ouch(c, TM + 900, P);
+    mon.go(TM + 1000); mon.go(TM + 1300, { s: sM, g: 0 }, 'ease-in-out');
+    return { end: TM + 1350, me: me.p, mon: mon.p };
+  }
+
+  // Maelstrom (kraken): a whirlpool opens under you and drags you round and down, tentacles rise out of it to
+  // hold you, and a giant one comes crashing down on top.
+  function buildMaelstrom(c) {
+    const { tl, R, FS, P, M, me, mon, sM } = ultSetup(c);
+    const dark = put(c.back, 'cine-deep', c.vw / 2, c.vh / 2, c.vw, c.vh);
+    keysOf(tl, dark, [[420, { opacity: 0 }], [900, { opacity: 1 }], [2700, { opacity: 1 }], [3000, { opacity: 0 }]]);
+    const V = { x: P.x, y: P.y + FS * 0.45 };
+    const vortex = put(c.back, 'cine-vortex', V.x, V.y, FS * 3, FS * 1.1);
+    vortex.innerHTML = '<i></i>';
+    keysOf(tl, vortex, [[600, { opacity: 0, transform: 'scale(.2)' }], [1000, { opacity: 1, transform: 'scale(1)' }, 'cubic-bezier(.2,.8,.3,1)'], [2500, { opacity: 1, transform: 'scale(1.1)' }], [2900, { opacity: 0, transform: 'scale(.3)' }, 'ease-in']]);
+    for (let t = 600, i = 0; t < 1300; t += 140, i++) mon.go(t, { y: M.y + (i % 2 ? -1 : 1) * FS * 0.05, g: 18, gc: 'rgba(232,121,249,.9)' }, 'ease-in-out');
+    // Round and down.
+    me.go(900); me.go(1700, { r: -540, s: me.p.s * 0.78, y: P.y + FS * 0.22, sat: 0.6 }, 'cubic-bezier(.5,0,.5,1)');
+    // Tentacles rise and hold you.
+    const T0 = 1250;
+    [[-0.85, -14, 1.2], [0.8, 16, 1.1], [-0.4, -5, 0.9], [0.45, 7, 0.95]].forEach(([dx, rot, k], i) => {
+      const h = FS * 1.5 * k, te = put(c.fx, 'cine-tent', P.x + dx * FS, V.y - h / 2, FS * 0.5, h);
+      te.innerHTML = TENTACLE; if (dx > 0) te.classList.add('flip');
+      if (i > 1) te.style.zIndex = -1;
+      const t = T0 + i * 90, base = `rotate(${rot}deg)`;
+      keysOf(tl, te, [[t - 1, { opacity: 0, transform: `${base} scaleY(0)` }], [t, { opacity: 1, transform: `${base} scaleY(.1)` }], [t + 260, { opacity: 1, transform: `rotate(${rot * 1.6}deg) scaleY(1.05)` }, 'cubic-bezier(.2,.8,.3,1)'],
+        [t + 500, { opacity: 1, transform: `rotate(${-rot * 0.8}deg) scaleY(1)` }, 'ease-in-out'], [2050, { opacity: 1, transform: `rotate(${-rot * 0.5}deg) scaleY(.95)` }], [2400, { opacity: 0, transform: `rotate(${rot}deg) scaleY(0)` }, 'ease-in']]);
+    });
+    // The slam from above.
+    const TS = 2050, big = put(c.fx, 'cine-tent big', P.x + FS * 0.1, P.y - FS * 1.25, FS * 0.95, FS * 2.5);
+    big.innerHTML = TENTACLE;
+    keysOf(tl, big, [[TS - 380, { opacity: 0, transform: 'translateY(-20%) rotate(-95deg)' }], [TS - 220, { opacity: 1, transform: 'translateY(0%) rotate(-80deg)' }, 'ease-out'],
+      [TS, { opacity: 1, transform: 'translateY(0%) rotate(5deg)' }, 'cubic-bezier(.7,0,1,.6)'], [TS + 200, { opacity: 1, transform: 'translateY(0%) rotate(0deg)' }], [TS + 460, { opacity: 0, transform: 'translateY(-40%) rotate(-25deg)' }, 'ease-in']]);
+    guardUp(c, P, TS - 150, TS + 300);
+    negative(c, TS, 60); impact(c, TS, { x: P.x, y: P.y + FS * 0.1 }, -90, 1.8, 'pink'); flash(c, TS, 0.6, 40, 280); shake(c, TS, 600, FS * 0.22);
+    for (let i = 0; i < 16; i++) {
+      const a = -Math.PI * (0.1 + R() * 0.8), len = FS * (0.8 + R() * 1.2), sz = FS * (0.08 + R() * 0.1);
+      const d = put(c.fx, 'cine-drop aqua', V.x, V.y - FS * 0.2, sz, sz);
+      keysOf(tl, d, [[TS - 1, { opacity: 0, transform: xf(0, 0) }], [TS + 20, { opacity: 1, transform: xf(0, 0) }], [TS + 650, { opacity: 0, transform: xf(Math.cos(a) * len, Math.sin(a) * len + FS * 0.9, 0.6) }, 'cubic-bezier(.2,.8,.6,1)']]);
+    }
+    me.go(TS - 10); me.go(TS + 10, { sy: 0.6, sx: 1.2, b: 2 });
+    // Flung back out.
+    me.go(TS + 220, { y: P.y - FS * 0.7, x: P.x - FS * 0.3, sy: 1, sx: 1, r: -720, s: me.p.s / 0.78, b: 1.3 }, 'ease-out');
+    me.go(TS + 520, { y: P.y, x: P.x, r: -720, b: 1, sat: 1 }, 'cubic-bezier(.5,0,.6,1)');
+    me.go(TS + 600, { sy: 0.86 }); me.go(TS + 700, { sy: 1 });
+    ouch(c, TS + 80, P);
+    mon.go(TS + 300, { y: M.y, g: 0 }, 'ease-out');
+    return { end: TS + 800, me: me.p, mon: mon.p };
+  }
+  const ULT_BUILD = [buildGulp, buildSwarm, buildGaze, buildSiphon, buildNova, buildBloom, buildRiptide, buildLandslide, buildToll, buildMaelstrom];
   const BUILD = { ult: c => ULT_BUILD[(c.extra.mi || 0) % ULT_BUILD.length](c), finisher: buildFinisher, ultra: buildUltra, triple: buildTriple, counter: buildCounter, thunder: buildThunder, overload: buildOverload, ricochet: buildRicochet, wind: buildWind,
     meteor: buildMeteor, nova: buildSupernova, guardian: buildGuardian,
     riposte: buildRiposte, prism: buildPrism, fortress: buildFortress, breaker: buildBreaker, rapid: buildRapid, arc: buildArc, gale: buildGale };

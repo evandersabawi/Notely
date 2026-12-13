@@ -217,3 +217,97 @@ test('Fortress and Riposte block the whole hit; Shield Breaker smashes shields',
   assert.ok(!steps.some(s => s.fx === 'shield'));
   assert.strictEqual(S.mon.shield, 0);
 });
+
+// ---- the ten species and the random line-up ----
+test('each battle draws 5 different species out of 10, in a random order', () => {
+  const seen = new Set(), orders = new Set();
+  for (let i = 0; i < 200; i++) {
+    const S = E.newBattle(names);
+    assert.strictEqual(S.lineup.length, 5);
+    assert.strictEqual(new Set(S.lineup).size, 5, 'no species twice in one run');
+    S.lineup.forEach(k => { assert.ok(k >= 0 && k < E.SPECIES_COUNT); seen.add(k); });
+    orders.add(S.lineup.join());
+    assert.strictEqual(S.sp, S.lineup[0]);
+  }
+  assert.strictEqual(E.SPECIES_COUNT, 10);
+  assert.strictEqual(seen.size, 10, 'every species turns up');
+  assert.ok(orders.size > 100, 'line-ups are shuffled');
+  assert.strictEqual(E.ULTS.length, 10);
+});
+
+test('HP depends on the slot, not the species; the last slot is the boss', () => {
+  const a = E.newBattle(names, Math.random, [9, 0, 1, 2, 3]), b = E.newBattle(names, Math.random, [0, 9, 1, 2, 3]);
+  assert.strictEqual(a.mon.max, b.mon.max);
+  assert.strictEqual(a.sp, 9); assert.strictEqual(b.sp, 0);
+  // Knock out monster 1: the next one is the next species in the line-up.
+  a.you.energy = 3; a.mon.hp = 1; a.mon.intent = 'jab'; E.playTurn(a, 'finisher', true);
+  assert.strictEqual(a.mi, 1); assert.strictEqual(a.sp, 0); assert.strictEqual(a.caught[0].index, 9, 'caught list remembers the species');
+  // A boss of any species gets angry at half HP.
+  const S = E.newBattle(names, () => 0.5, [0, 1, 2, 3, 6]);
+  S.mi = 4; S.sp = 6; S.mon.max = S.mon.hp = 100; S.mon.intent = 'jab'; S.mon.hidden = false;
+  S.mon.hp = 52; E.playTurn(S, 'strike', true);
+  assert.ok(S.mon.phase2 && S.mon.enraged);
+});
+
+function as(sp, intent) { const S = E.newBattle(names, () => 0.5, [sp, 0, 1, 2, 3]); S.mon.intent = intent; S.mon.hidden = false; S.mon.max = S.mon.hp = 300; return S; }
+
+test('puffcap spores poison you for 3 turns, unless you Guard', () => {
+  const S = as(5, 'spores');
+  E.playTurn(S, 'strike', true);
+  assert.strictEqual(S.you.poison, E.POISON_TURNS - 1, 'ticked once already');
+  const T = as(5, 'spores'); E.playTurn(T, 'guard', true);
+  assert.strictEqual(T.you.poison, 0);
+});
+
+test('the crab’s spiky shell pricks back plain hits, but not combos or the Finisher', () => {
+  const S = as(6, 'shell'), hp = S.you.hp;
+  const steps = E.playTurn(S, 'strike', true);
+  const th = steps.find(s => s.fx === 'thorns'), hit = steps.find(s => s.fx === 'hit');
+  assert.ok(th && th.dmgYou === Math.round(hit.dmg * E.SPIKE_SHARE));
+  assert.ok(S.you.hp < hp - th.dmgYou + 1);
+  const F = as(6, 'shell'); F.you.energy = 3;
+  assert.ok(!E.playTurn(F, 'finisher', true).some(s => s.fx === 'thorns'));
+  const C = as(6, 'shell'); C.chain = ['guard'];
+  assert.ok(!E.playTurn(C, 'strike', true).some(s => s.fx === 'thorns'), 'Counter is a combo');
+  const G = as(6, 'shell');
+  assert.ok(!E.playTurn(G, 'guard', true).some(s => s.fx === 'thorns'));
+});
+
+test('the golem’s quake breaks your chain unless you Guard', () => {
+  const T = as(7, 'quake'); T.chain = ['guard', 'blast'].slice(1); // blast, then strike: no combo
+  const steps = E.playTurn(T, 'strike', true);
+  assert.deepStrictEqual(T.chain, []);
+  assert.ok(steps.some(s => s.broke));
+  const G = as(7, 'quake'); G.chain = ['strike']; G.lastCombo = null;
+  E.playTurn(G, 'guard', true); // strike, guard: no combo, chain kept
+  assert.deepStrictEqual(G.chain, ['strike', 'guard']);
+});
+
+test('the owl rewinds half the damage you dealt that turn', () => {
+  const S = as(8, 'rewind');
+  const steps = E.playTurn(S, 'strike', true);
+  const hit = steps.find(s => s.fx === 'hit'), rw = steps.find(s => s.fx === 'rewind');
+  assert.strictEqual(rw.n, Math.round(hit.dmg * E.REWIND_SHARE));
+  assert.strictEqual(S.mon.hp, 300 - hit.dmg + rw.n);
+});
+
+test('the kraken’s ink hides its next 2 moves, and the rising tide makes it hit harder', () => {
+  const S = as(9, 'ink');
+  E.playTurn(S, 'guard', true);
+  assert.ok(S.mon.hidden && S.mon.inkedNow);
+  E.playTurn(S, 'guard', true);
+  assert.ok(S.mon.hidden && S.mon.inkedNow);
+  const T = as(9, 'jab'), before = E.incoming(T);
+  T.mon.tide = 2;
+  const after = E.incoming(T);
+  assert.ok(after.hi > before.hi);
+  const U = as(9, 'tide'); E.playTurn(U, 'guard', true);
+  assert.strictEqual(U.mon.tide, 1);
+});
+
+test('balance with random line-ups stays near the targets', () => {
+  const r8 = E.simulate(0.8, 1500).winRate, r9 = E.simulate(0.9, 1500).winRate, c = E.simulate(1, 800, 'careful').winRate;
+  assert.ok(r8 > 0.45 && r8 < 0.62, '80%: ' + r8);
+  assert.ok(r9 > 0.68 && r9 < 0.86, '90%: ' + r9);
+  assert.ok(c > 0.92, 'careful: ' + c);
+});
