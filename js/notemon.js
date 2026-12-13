@@ -53,7 +53,8 @@
     const c = [...chain, move];
     return COMBOS.find(k => k.seq.length <= c.length && k.seq.every((m, i) => c[c.length - k.seq.length + i] === m)) || null;
   }
-  const nextCombo = (S, move) => comboFor(S.chain, move, S.lastCombo);
+  // `plain` = the player chose a normal hit instead of the combo this move would finish.
+  const nextCombo = (S, move, plain = false) => plain ? null : comboFor(S.chain, move, S.lastCombo);
   const ALL_COMBOS = [...COMBOS, ...CHAINS];
 
   // What each monster likes to do. Index = the monster's place in the line-up (and its sprite).
@@ -165,7 +166,7 @@
   // The damage the monster's intent will really do to you, using the same rounding as playTurn.
   // With a move, it assumes you answer right and land it (Guard blocks most, Counter and a stun block all).
   // Returns null when the intent isn't an attack; otherwise { lo, hi, raw: { lo, hi }, why }.
-  function incoming(S, move) {
+  function incoming(S, move, plain = false) {
     const m = S.mon, k = HITS[m.intent];
     if (!k && m.intent !== 'ultimate') return null;
     let raw;
@@ -177,7 +178,7 @@
       // The ultimate takes half the HP you'll have when it lands: after your Guard's heal or Overload's recoil.
       let hp = S.you.hp;
       if (move && canUse(S, move)) {
-        let combo = move === 'ultra' ? null : nextCombo(S, move);
+        let combo = move === 'ultra' ? null : nextCombo(S, move, plain);
         if (combo && combo.secret && !(S.known || []).includes(combo.id)) combo = null; // don't give away a secret
         if (move === 'guard') hp += Math.min(S.you.max - hp, combo && combo.id === 'wind' ? 20 : combo && combo.heal ? combo.heal : GUARD_HEAL);
         else if (combo && combo.heal) hp += Math.min(S.you.max - hp, combo.heal);
@@ -188,7 +189,7 @@
     let why = null, mult = 1;
     if (m.stun) why = 'stunned';
     else if (move) {
-      let combo = canUse(S, move) ? nextCombo(S, move) : null;
+      let combo = canUse(S, move) ? nextCombo(S, move, plain) : null;
       if (combo && combo.secret && !(S.known || []).includes(combo.id)) combo = null; // don't give away a secret
       if (combo && combo.id === 'meteor') why = 'meteor';
       else if (combo && combo.noDamage) why = 'combo';
@@ -253,7 +254,9 @@
   // Play one turn. Returns a list of steps for the screen to show one at a time:
   // { who: 'you'|'mon', log, dmg?, heal?, crit?, combo?, fx? } plus a final { end: 'caught'|'won'|'lost' } when relevant.
   // Ultra Energy Blast: `right` = how many of its questions were answered right (all of them lands it).
-  function playTurn(S, move, correct, right = correct ? 1 : 0) {
+  // `plain`: the player turned down the combo this move would finish and just does the move's normal hit.
+  // The move still joins the chain like any other move, but a combo waiting to grow is let go.
+  function playTurn(S, move, correct, right = correct ? 1 : 0, plain = false) {
     const r = S.rng, you = S.you, m = S.mon, name = S.names[S.mi], steps = [];
     const add = st => { st.snap = snapshot(S); steps.push(st); return st; };
     S.turn++;
@@ -287,7 +290,7 @@
       add({ who: 'you', fx: 'miss', log: 'Wrong answer! Your move missed.' });
     } else {
       S.answered++; S.correct++; S.streak++;
-      const combo = nextCombo(S, move);
+      const combo = nextCombo(S, move, plain);
       S.chain = combo ? [] : [...S.chain, move].slice(-2);
       S.lastCombo = combo && !combo.from && combo.seq.length === 2 ? combo.id : null; // only two-move combos can grow
       if (combo) S.combos++;
@@ -549,10 +552,10 @@
       tide: 'It hits 20% harder for the rest of the fight.',
     };
     const span = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
-    const intentHTML = move => {
+    const intentHTML = (move, plain = false) => {
       const m = S.mon;
       if (m.hidden) return `<div class="intent hidden" title="It’s hiding what it will do">${I('eyeOff')}<span>???</span></div>`;
-      const it = INTENTS[m.intent], d = Engine.incoming(S, move);
+      const it = INTENTS[m.intent], d = Engine.incoming(S, move, plain);
       const cut = d && (d.lo !== d.raw.lo || d.hi !== d.raw.hi);
       const range = !d ? '' : cut ? ` <s>${span(d.raw.lo, d.raw.hi)}</s> <b class="ok">${span(d.lo, d.hi)}</b>` : ` <b>${span(d.lo, d.hi)}</b>`;
       const ult = m.intent === 'ultCharge' || m.intent === 'ultimate';
@@ -691,6 +694,7 @@
         }).join('')}</div>
         <details class="combo-book"><summary>${I('layers')} <span>How combos work</span>${I('chevronDown', 'chev')}</summary>
           <p class="combo-intro">Land these moves one after another, answering right each time, to trigger a combo. A wrong answer resets your chain. Combo attacks can’t be dodged.</p>
+          <p class="combo-intro">When a move would finish a combo, you can fire the combo or just do a normal hit.</p>
           <ul>${COMBOS.filter(k => !k.secret).map(k => `<li><span class="seq">${seqHTML(k.seq)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
           <p class="combo-intro chain-head">${I('layers')} <span>Combo chains</span></p>
           <p class="combo-intro">Right after one of these combos, land one more move to grow it into a bigger combo.</p>
@@ -704,17 +708,35 @@
     function ask(move) {
       if (move === 'ultra') return askUltra();
       const item = nextQ(), M = MOVES[move];
+      // When this move would finish a combo you know about, you choose: fire the combo or just do the
+      // move's normal hit. Secrets you haven't found aren't offered (that would give them away), so they
+      // still go off as a surprise the first time.
+      const combo = canUse(S, move) ? shown(nextCombo(S, move)) : null;
+      let plain = false;
+      const choiceHTML = () => !combo ? '' : `<div class="hit-choice" role="group" aria-label="Combo or normal hit">
+          <button type="button" class="hc combo ${plain ? '' : 'on'}" data-plain="0" aria-pressed="${!plain}">${I(combo.secret ? 'star' : 'layers')}<span>${combo.secret ? 'Secret combo' : 'Combo'}</span> <b>${combo.name}</b></button>
+          <button type="button" class="hc plain ${plain ? 'on' : ''}" data-plain="1" aria-pressed="${plain}">${I(M.icon)}<span>${move === 'guard' ? 'Normal guard' : 'Normal hit'}</span></button>
+        </div>
+        <p class="hc-note">${!plain ? combo.desc : combo.from ? 'No combo this time, so your last combo won’t grow.' : 'No combo this time. The move still joins your chain.'}</p>`;
       $('#m-intent').innerHTML = intentHTML(move);
-      $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b></div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
-      say('Answer correctly to land your move.');
+      $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b></div><div id="hit-choice">${choiceHTML()}</div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
+      const wire = () => root.querySelectorAll('.hc').forEach(b => b.onclick = () => {
+        if (plain === (b.dataset.plain === '1')) return;
+        plain = b.dataset.plain === '1';
+        $('#hit-choice').innerHTML = choiceHTML(); wire();
+        $('#m-intent').innerHTML = intentHTML(move, plain);
+      });
+      wire();
+      say(combo ? 'Pick combo or normal hit, then answer to land it.' : 'Answer correctly to land your move.');
       askChoices(root, item).then(async ({ correct }) => {
         if (!alive) return;
+        root.querySelectorAll('.hc').forEach(b => { b.disabled = true; });
         if (!correct) await showMiss(item, 'Wrong! The answer was "{answer}".');
         else await wait(350);
         if (!alive) return;
         // A right answer keeps the question up: play() clears it, or a cut-scene fades it out.
         if (!correct) $('#panel').innerHTML = '';
-        await play(playTurn(S, move, correct));
+        await play(playTurn(S, move, correct, correct ? 1 : 0, plain));
       });
     }
 

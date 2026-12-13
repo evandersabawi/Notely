@@ -741,6 +741,17 @@ img.avatar.xl { width: 80px; height: 80px; }
 .using { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); margin-bottom: var(--s2); }
 .using .ico { width: 14px; height: 14px; color: var(--accent); }
 .using b { color: var(--text); }
+/* Combo or normal hit: a two-way switch on the question card when your move would finish a combo. */
+.hit-choice { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-bottom: var(--s2); }
+.hc { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; min-height: 40px; padding: 6px var(--s3); border-radius: var(--r); border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.hc .ico { width: 15px; height: 15px; }
+.hc:hover:not(:disabled) { border-color: var(--accent); }
+.hc.combo.on { border-color: var(--gold); background: var(--gold-soft); color: var(--text); }
+.hc.combo.on .ico { color: var(--gold); }
+.hc.plain.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.hc.plain.on .ico { color: var(--accent); }
+.hc:disabled { cursor: default; opacity: .7; }
+.hc-note { margin: 0 0 var(--s3); font-size: var(--fs-xs); color: var(--muted); }
 /* Ultra Energy Blast: Notemon's hidden move. Overcharge (4th energy pip) only comes from Second Wind. */
 .badge.ultra { border-color: var(--gold); color: var(--on-gold); background: var(--gold-fill); }
 .energy i.extra { background: var(--gold-fill); box-shadow: 0 0 0 2px var(--gold-soft), 0 0 10px var(--gold); animation: overcharge 1.2s ease-in-out infinite; }

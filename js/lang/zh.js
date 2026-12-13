@@ -937,4 +937,11 @@ I18N.register('zh', {
   "The spiky shell pricks you for {n}!": "尖刺甲壳扎了你，造成 {n} 点伤害！",
   "The poison deals {n} damage.": "毒素造成 {n} 点伤害。",
   "Chain broken!": "连击链断了！",
+  "Combo or normal hit": "连招或普通攻击",
+  "Normal hit": "普通攻击",
+  "Normal guard": "普通防御",
+  "No combo this time, so your last combo won’t grow.": "这次不用连招，所以你上一个连招不会升级。",
+  "No combo this time. The move still joins your chain.": "这次不用连招。这一招仍会加入你的连招链。",
+  "Pick combo or normal hit, then answer to land it.": "选择连招或普通攻击，然后答题来命中。",
+  "When a move would finish a combo, you can fire the combo or just do a normal hit.": "当一招能完成连招时，你可以发动连招，也可以只用普通攻击。",
 });

@@ -937,4 +937,11 @@ I18N.register('ja', {
   "The spiky shell pricks you for {n}!": "トゲのこうらで {n} のダメージ！",
   "The poison deals {n} damage.": "毒で {n} のダメージ。",
   "Chain broken!": "チェーンが切れた！",
+  "Combo or normal hit": "コンボか通常攻撃か",
+  "Normal hit": "通常攻撃",
+  "Normal guard": "通常ガード",
+  "No combo this time, so your last combo won’t grow.": "今回はコンボなし。直前のコンボは成長しません。",
+  "No combo this time. The move still joins your chain.": "今回はコンボなし。技はチェーンにちゃんと加わります。",
+  "Pick combo or normal hit, then answer to land it.": "コンボか通常攻撃を選んで、答えて決めよう。",
+  "When a move would finish a combo, you can fire the combo or just do a normal hit.": "技でコンボが完成するときは、コンボを出すか通常攻撃にするかを選べます。",
 });

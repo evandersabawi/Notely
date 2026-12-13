@@ -311,3 +311,36 @@ test('balance with random line-ups stays near the targets', () => {
   assert.ok(r9 > 0.68 && r9 < 0.86, '90%: ' + r9);
   assert.ok(c > 0.92, 'careful: ' + c);
 });
+
+test('you can turn down a combo and just do the normal hit', () => {
+  const S = battle();
+  S.chain = ['strike']; S.mon.hp = S.mon.max = 500;
+  assert.strictEqual(E.nextCombo(S, 'blast').id, 'thunder');
+  assert.strictEqual(E.nextCombo(S, 'blast', true), null);
+  assert.strictEqual(E.incoming(S, 'blast').why, 'thunder');
+  assert.notStrictEqual(E.incoming(S, 'blast', true).why, 'thunder', 'the preview drops the stun when you decline');
+  const combos = S.combos, steps = E.playTurn(S, 'blast', true, 1, true);
+  assert.ok(!steps.some(s => s.combo), 'no combo fired');
+  assert.strictEqual(S.combos, combos);
+  assert.ok(!S.mon.stun, 'no Thunderclap stun');
+  assert.deepStrictEqual(S.chain, ['strike', 'blast'], 'the move still joins the chain');
+  assert.strictEqual(S.lastCombo, null);
+});
+
+test('turning down a combo chain lets the waiting combo go', () => {
+  const S = battle();
+  S.chain = []; S.lastCombo = 'overload'; S.mon.hp = S.mon.max = 500;
+  assert.strictEqual(E.nextCombo(S, 'blast').id, 'rapid');
+  const steps = E.playTurn(S, 'blast', true, 1, true);
+  assert.ok(!steps.some(s => s.combo));
+  assert.strictEqual(S.lastCombo, null);
+  assert.deepStrictEqual(S.chain, ['blast']);
+});
+
+test('a declined three-move combo stays ready for the next move', () => {
+  const S = battle();
+  S.chain = ['strike', 'strike']; S.mon.hp = S.mon.max = 500;
+  E.playTurn(S, 'strike', true, 1, true);
+  assert.deepStrictEqual(S.chain, ['strike', 'strike']);
+  assert.strictEqual(E.nextCombo(S, 'strike').id, 'triple');
+});

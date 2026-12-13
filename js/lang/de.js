@@ -937,4 +937,11 @@ I18N.register('de', {
   "The spiky shell pricks you for {n}!": "Der Stachelpanzer sticht dich: {n} Schaden!",
   "The poison deals {n} damage.": "Das Gift verursacht {n} Schaden.",
   "Chain broken!": "Kette gebrochen!",
+  "Combo or normal hit": "Kombo oder normaler Treffer",
+  "Normal hit": "Normaler Treffer",
+  "Normal guard": "Normale Abwehr",
+  "No combo this time, so your last combo won’t grow.": "Diesmal keine Kombo, also wächst deine letzte Kombo nicht.",
+  "No combo this time. The move still joins your chain.": "Diesmal keine Kombo. Der Zug zählt trotzdem für deine Kette.",
+  "Pick combo or normal hit, then answer to land it.": "Wähle Kombo oder normalen Treffer und antworte, um ihn zu landen.",
+  "When a move would finish a combo, you can fire the combo or just do a normal hit.": "Wenn ein Zug eine Kombo abschließen würde, kannst du die Kombo auslösen oder nur normal treffen.",
 });
