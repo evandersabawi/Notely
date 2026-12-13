@@ -937,4 +937,11 @@ I18N.register('fr', {
   "The spiky shell pricks you for {n}!": "La carapace à piquants vous inflige {n} !",
   "The poison deals {n} damage.": "Le poison vous inflige {n} dégâts.",
   "Chain broken!": "Chaîne brisée !",
+  "Combo or normal hit": "Combo ou coup normal",
+  "Normal hit": "Coup normal",
+  "Normal guard": "Garde normale",
+  "No combo this time, so your last combo won’t grow.": "Pas de combo cette fois, donc votre dernier combo ne grandira pas.",
+  "No combo this time. The move still joins your chain.": "Pas de combo cette fois. L’attaque compte quand même dans votre chaîne.",
+  "Pick combo or normal hit, then answer to land it.": "Choisissez combo ou coup normal, puis répondez pour le réussir.",
+  "When a move would finish a combo, you can fire the combo or just do a normal hit.": "Quand une attaque terminerait un combo, vous pouvez lancer le combo ou faire juste un coup normal.",
 });

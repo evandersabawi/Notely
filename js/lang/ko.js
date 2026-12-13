@@ -937,4 +937,11 @@ I18N.register('ko', {
   "The spiky shell pricks you for {n}!": "가시 껍데기에 찔려 {n}의 피해!",
   "The poison deals {n} damage.": "독으로 {n}의 피해.",
   "Chain broken!": "체인이 끊겼습니다!",
+  "Combo or normal hit": "콤보 또는 일반 공격",
+  "Normal hit": "일반 공격",
+  "Normal guard": "일반 방어",
+  "No combo this time, so your last combo won’t grow.": "이번엔 콤보 없이 가요. 그래서 직전 콤보는 커지지 않아요.",
+  "No combo this time. The move still joins your chain.": "이번엔 콤보 없이 가요. 기술은 그대로 연계에 들어가요.",
+  "Pick combo or normal hit, then answer to land it.": "콤보나 일반 공격을 고르고, 정답을 맞혀 성공시키세요.",
+  "When a move would finish a combo, you can fire the combo or just do a normal hit.": "기술로 콤보가 완성될 때는 콤보를 쓰거나 그냥 일반 공격을 할 수 있어요.",
 });
