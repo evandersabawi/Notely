@@ -1370,12 +1370,12 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-mote.soul { background: #e6f6ff; box-shadow: 0 0 10px 3px rgba(150,220,255,.95); }
 .cine-mote.ember { background: #ffe0a0; box-shadow: 0 0 10px 3px rgba(255,120,40,.95); }
 .cine-heat { border-radius: 50%; background: radial-gradient(circle, rgba(255,120,40,.45), rgba(180,30,10,.25) 35%, transparent 60%); }
-.cine-nova { border-radius: 50%; background: radial-gradient(circle, #fff 0 20%, #fff0b0 30%, #ffb347 44%, #ff5a2a 56%, rgba(200,30,10,.6) 64%, transparent 71%); box-shadow: 0 0 60px 20px rgba(255,100,40,.6); }
-.cine-nova i { position: absolute; inset: -30%; border-radius: 50%; background: repeating-conic-gradient(rgba(255,200,120,.55) 0 5deg, transparent 5deg 18deg);
+.cine-firenova { border-radius: 50%; background: radial-gradient(circle, #fff 0 20%, #fff0b0 30%, #ffb347 44%, #ff5a2a 56%, rgba(200,30,10,.6) 64%, transparent 71%); box-shadow: 0 0 60px 20px rgba(255,100,40,.6); }
+.cine-firenova i { position: absolute; inset: -30%; border-radius: 50%; background: repeating-conic-gradient(rgba(255,200,120,.55) 0 5deg, transparent 5deg 18deg);
   -webkit-mask: radial-gradient(circle, transparent 30%, #000 40%, transparent 70%); mask: radial-gradient(circle, transparent 30%, #000 40%, transparent 70%); animation: cine-spin 2s linear infinite; }
 .cine-card.ult b { color: #ff8a8a; }
 @keyframes cine-flap { from { transform: scaleY(1); } to { transform: scaleY(.45); } }
-@media (prefers-reduced-motion: reduce) { .cine-minibat i, .cine-nova i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cine-minibat i, .cine-firenova i { animation: none; } }
 
 /* ---- Notemon: the five newer species (js/icons.js 5-9, notemon.js monsterAttack) ---- */
 /* 5 puffcap: dozes, its cap nodding, spores drifting up. */
