@@ -690,6 +690,9 @@ img.avatar.xl { width: 80px; height: 80px; }
 .float.ok { color: var(--ok); }
 .combo-pop { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); padding: 6px 14px; border-radius: var(--r-pill); border: 1px solid var(--gold); background: var(--surface); color: var(--gold); font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: var(--elev); }
 .combo-pop.show { animation: combo 1.2s var(--ease) forwards; }
+.combo-pop.secret { border-width: 2px; color: var(--text); }
+.combo-pop.secret b { color: var(--gold); }
+.combo-pop.secret.show { animation-duration: 1.8s; }
 .battle-log.event { color: var(--gold); font-weight: 600; animation: pop .3s var(--ease); }
 .chain { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; font-size: var(--fs-xs); color: var(--muted); }
 .chain:empty { display: none; }
@@ -729,6 +732,12 @@ img.avatar.xl { width: 80px; height: 80px; }
 .combo-book li b { color: var(--text); font-weight: 600; }
 .combo-book .seq { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 @media (max-width: 640px) { .combo-book li { grid-template-columns: 1fr; } }
+.mv-tag.combo-chip, .mv-tag.combo-chip .ico { color: var(--gold); }
+.combo-book .chain-head { display: flex; align-items: center; gap: 6px; margin-top: var(--s4); color: var(--text); font-weight: 600; }
+.combo-book .chain-head .ico { width: 15px; height: 15px; }
+.combo-book .secret-head { display: flex; align-items: center; gap: 6px; margin-top: var(--s4); color: var(--gold); font-weight: 600; }
+.combo-book .secret-head .ico { width: 15px; height: 15px; }
+.combo-book .secret-left { margin: var(--s2) 0 0; font-style: italic; }
 .using { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); margin-bottom: var(--s2); }
 .using .ico { width: 14px; height: 14px; color: var(--accent); }
 .using b { color: var(--text); }
@@ -1257,6 +1266,11 @@ img.avatar.xl { width: 80px; height: 80px; }
 
 /* combo pieces */
 .cine-streak.blue { background: linear-gradient(90deg, transparent, rgba(160,210,255,.5) 25%, #fff 75%, #9fd0ff); box-shadow: 0 0 16px rgba(77,163,255,.95); }
+.cine-cut.wind { box-shadow: 0 0 10px #fff, 0 0 22px rgba(120,255,190,.9); }
+.cine-shield.mon { border-color: rgba(255,236,170,.95); background: radial-gradient(circle, transparent 50%, rgba(255,211,77,.2) 72%, rgba(255,236,170,.45)); box-shadow: 0 0 22px rgba(255,190,60,.7), inset 0 0 18px rgba(255,190,60,.4); }
+.cine-shield.prism { box-shadow: 0 0 26px rgba(255,255,255,.9), 0 0 40px rgba(77,163,255,.7); }
+.cine-crack.ice { background: linear-gradient(90deg, #fff, #fff 50%, #ffe9a8 80%, transparent); box-shadow: 0 0 10px #ffd34d; }
+.cine-shard { background: linear-gradient(135deg, #fff, rgba(255,236,170,.9) 50%, rgba(255,190,60,.6)); clip-path: polygon(50% 0, 100% 40%, 70% 100%, 10% 75%); filter: drop-shadow(0 0 4px rgba(255,211,77,.9)); }
 .cine-cut { border-radius: 50%; background: linear-gradient(90deg, transparent, #fff 20%, #fff 80%, transparent); box-shadow: 0 0 10px #fff, 0 0 22px rgba(255,211,77,.9); }
 .cine-shield { border-radius: 50%; border: 3px solid rgba(190,225,255,.95); background: radial-gradient(circle, transparent 50%, rgba(77,163,255,.28) 72%, rgba(190,225,255,.5));
   box-shadow: 0 0 22px rgba(77,163,255,.8), inset 0 0 18px rgba(77,163,255,.5); }
@@ -1296,6 +1310,9 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-banner.ultra .cb-strip { background: linear-gradient(90deg, #0a2a7a, #2f6dff 50%, #0a2a7a); border-color: #fff; box-shadow: 0 0 40px rgba(77,163,255,.8); }
 .cb-text { position: relative; font-weight: 900; font-style: normal; text-transform: uppercase; letter-spacing: .03em; color: #ffd34d; white-space: nowrap;
   -webkit-text-stroke: 1.5px #5a3300; text-shadow: 0 3px 0 #5a3300, 0 0 18px rgba(255,190,60,.8); }
+.cine-banner.secret .cb-strip { background: linear-gradient(90deg, #05091c, #101a46 50%, #05091c); border-top: 4px double #ffd34d; border-bottom: 4px double #ffd34d; box-shadow: 0 0 36px rgba(255,211,77,.65); }
+.cine-banner.secret .cb-text { color: #fff; -webkit-text-stroke: 1.5px #5a3300; text-shadow: 0 3px 0 #5a3300, 0 0 22px rgba(255,211,77,1); }
+.cine-card.secret b { color: #fff; text-shadow: 0 0 18px rgba(255,211,77,.9); }
 .cine-banner.ultra .cb-text { color: #fff; -webkit-text-stroke: 1.5px #0b2a6b; text-shadow: 0 3px 0 #0b2a6b, 0 0 22px rgba(255,211,77,.9); }
 .cb-face { position: relative; height: 118%; aspect-ratio: 1; flex: 0 0 auto; transform-origin: 50% 50%; }
 .cb-face > img, .cb-face > svg { width: 100% !important; height: 100% !important; display: block; filter: drop-shadow(0 0 12px rgba(255,211,77,.9)); }

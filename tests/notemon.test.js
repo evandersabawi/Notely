@@ -120,3 +120,100 @@ test('a Lucky star crit is marked as a sure crit', () => {
   const hit = E.playTurn(S, 'strike', true).find(s => s.fx === 'hit');
   assert.ok(hit.crit && hit.sure);
 });
+
+test('secret Finisher combos: Thunder Meteor, Supernova and Guardian Star', () => {
+  const secret = id => E.COMBOS.find(k => k.id === id);
+  assert.strictEqual(E.comboFor(['blast', 'strike'], 'finisher').id, 'meteor');
+  assert.strictEqual(E.comboFor(['blast', 'guard'], 'finisher').id, 'nova');
+  assert.strictEqual(E.comboFor(['strike', 'guard'], 'finisher').id, 'guardian');
+  assert.strictEqual(E.comboFor(['strike', 'strike'], 'finisher'), null, 'plain Finisher otherwise');
+  // Every secret's middle pair must not be a combo itself, or the chain would reset before the Finisher.
+  E.COMBOS.filter(k => k.secret).forEach(k => assert.strictEqual(E.comboFor([k.seq[0]], k.seq[1]), null, k.id));
+  // Landing the moves for real reaches the secret.
+  const S = battle(); S.mon.max = S.mon.hp = 999;
+  ['blast', 'guard'].forEach(m => { S.mon.intent = 'jab'; E.playTurn(S, m, true); });
+  S.you.energy = 3; S.mon.intent = 'jab';
+  const steps = E.playTurn(S, 'finisher', true);
+  const hit = steps.find(s => s.fx === 'hit');
+  assert.strictEqual(hit.combo.id, 'nova');
+  assert.ok(hit.dmg >= Math.round(E.MOVES.finisher.lo * 1.5), 'Supernova hits harder');
+  assert.deepStrictEqual(S.secrets, ['nova']);
+  assert.ok(secret('nova').secret);
+});
+
+test('Thunder Meteor stuns; Guardian Star heals and guards', () => {
+  let S = battle(); S.mon.max = S.mon.hp = 999; S.chain = ['blast', 'strike']; S.you.energy = 3;
+  let hp = S.you.hp;
+  let steps = E.playTurn(S, 'finisher', true);
+  assert.ok(steps.some(s => s.fx === 'stunned'));
+  assert.strictEqual(S.you.hp, hp, 'stunned monster does nothing');
+
+  S = battle(); S.mon.max = S.mon.hp = 999; S.chain = ['strike', 'guard']; S.you.energy = 3; S.you.hp = 50;
+  S.known = ['guardian'];
+  const d = E.incoming(S, 'finisher');
+  assert.strictEqual(d.why, 'guard');
+  steps = E.playTurn(S, 'finisher', true);
+  const heal = steps.find(s => s.fx === 'comboHeal'), atk = steps.find(s => s.fx === 'attack');
+  assert.strictEqual(heal.heal, 25);
+  assert.ok(atk.b > 0, 'Guard blocked part of the hit');
+  assert.ok(atk.dmgYou >= d.lo && atk.dmgYou <= d.hi);
+});
+
+test('the intent preview keeps undiscovered secrets secret', () => {
+  const S = battle(); S.chain = ['blast', 'strike']; S.you.energy = 3;
+  assert.notStrictEqual(E.incoming(S, 'finisher').why, 'meteor');
+  S.known = ['meteor'];
+  assert.strictEqual(E.incoming(S, 'finisher').why, 'meteor');
+});
+
+test('three-move combos beat the two-move combo at their end', () => {
+  assert.strictEqual(E.comboFor(['strike', 'guard'], 'strike').id, 'riposte', 'not Counter');
+  assert.strictEqual(E.comboFor(['blast', 'guard'], 'blast').id, 'prism', 'not Ricochet');
+  assert.strictEqual(E.comboFor(['strike', 'strike'], 'blast').id, 'breaker', 'not Thunderclap');
+  assert.strictEqual(E.comboFor(['strike', 'strike'], 'guard').id, 'fortress');
+  assert.strictEqual(E.comboFor(['strike', 'strike'], 'strike').id, 'triple');
+  assert.strictEqual(E.comboFor(['guard'], 'strike').id, 'counter');
+  // Every three-move combo's first two moves must not be a combo themselves, or the chain resets before move three.
+  E.COMBOS.filter(k => k.seq.length === 3).forEach(k => assert.strictEqual(E.comboFor([k.seq[0]], k.seq[1]), null, k.id));
+});
+
+test('combo chains: one more move right after a two-move combo grows it', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 999;
+  E.playTurn(S, 'blast', true); S.mon.intent = 'jab';
+  let steps = E.playTurn(S, 'blast', true); S.mon.intent = 'jab';
+  assert.ok(steps.some(s => s.combo && s.combo.id === 'overload'));
+  assert.strictEqual(S.lastCombo, 'overload');
+  assert.strictEqual(E.nextCombo(S, 'blast').id, 'rapid');
+  steps = E.playTurn(S, 'blast', true); S.mon.intent = 'jab';
+  const hit = steps.find(s => s.fx === 'hit');
+  assert.strictEqual(hit.combo.id, 'rapid');
+  assert.strictEqual(hit.burst.length, 6, 'six blasts, shown as one burst');
+  assert.strictEqual(hit.dmg, hit.burst.reduce((a, b) => a + b, 0));
+  assert.strictEqual(S.lastCombo, null, 'chains don’t grow forever');
+  assert.strictEqual(E.nextCombo(S, 'blast'), null);
+});
+
+test('a miss breaks a combo chain, and Second Wind never repeats from leftovers', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 999;
+  S.chain = ['strike']; E.playTurn(S, 'blast', true); S.mon.intent = 'jab';
+  assert.strictEqual(S.lastCombo, 'thunder');
+  E.playTurn(S, 'blast', false); S.mon.intent = 'jab';
+  assert.strictEqual(S.lastCombo, null);
+  S.chain = ['guard']; E.playTurn(S, 'guard', true); S.mon.intent = 'jab';
+  assert.strictEqual(E.nextCombo(S, 'guard'), null, 'a third Guard is just a Guard');
+  assert.strictEqual(E.nextCombo(S, 'strike').id, 'gale');
+});
+
+test('Fortress and Riposte block the whole hit; Shield Breaker smashes shields', () => {
+  for (const [chain, move] of [[['strike', 'strike'], 'guard'], [['strike', 'guard'], 'strike']]) {
+    const S = battle(); S.mon.max = S.mon.hp = 999; S.chain = chain;
+    assert.strictEqual(E.incoming(S, move).hi, 0);
+    const hp = S.you.hp;
+    E.playTurn(S, move, true);
+    assert.ok(S.you.hp >= hp, chain.join('+') + move);
+  }
+  const S = battle(); S.mon.max = S.mon.hp = 999; S.mon.shield = 40; S.chain = ['strike', 'strike'];
+  const steps = E.playTurn(S, 'blast', true);
+  assert.ok(!steps.some(s => s.fx === 'shield'));
+  assert.strictEqual(S.mon.shield, 0);
+});
