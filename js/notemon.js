@@ -98,7 +98,7 @@
     S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false };
     rollIntent(S);
   }
-  const monLo = S => Math.round(4 + 1 * S.mi), monHi = S => Math.round(7.5 + 2 * S.mi);
+  const monLo = S => Math.round(4 + 1 * S.mi), monHi = S => Math.round(8 + 2 * S.mi);
   const CATCH_HEAL = 35;
   const GUARD_MULT = 0.4;   // Guard blocks 60% of a hit
   const GUARD_HEAL = 3;
