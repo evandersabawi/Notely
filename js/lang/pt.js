@@ -465,6 +465,7 @@ I18N.register('pt', {
   "What it will do next": "O que ele vai fazer agora",
   "Shield": "Escudo",
   "Enraged": "Furioso",
+  "Fired up": "Inflamado",
   "Vanished": "Sumido",
   "Stunned": "Atordoado",
   "Burned": "Queimando",

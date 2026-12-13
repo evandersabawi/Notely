@@ -465,6 +465,7 @@ I18N.register('zh', {
   "What it will do next": "它下一步要做的事",
   "Shield": "护盾",
   "Enraged": "暴怒",
+  "Fired up": "斗志高涨",
   "Vanished": "隐身",
   "Stunned": "眩晕",
   "Burned": "烧伤",

@@ -57,3 +57,17 @@ test('Finisher spends 3 and keeps leftover overcharge', () => {
   E.playTurn(S, 'finisher', true);
   assert.strictEqual(S.you.energy, 1);
 });
+
+test('a hot streak fires the monster up, and the intent shows the real damage', () => {
+  assert.strictEqual(E.fury(2), 1);
+  assert.ok(Math.abs(E.fury(3) - 1.12) < 1e-9);
+  assert.strictEqual(E.fury(20), E.fury(6), 'capped');
+  for (let i = 0; i < 200; i++) {
+    const S = E.newBattle(names, Math.random); S.mi = 2; S.mon.intent = 'jab'; S.mon.hidden = false; S.mon.stun = false; S.streak = 6;
+    const d = E.incoming(S, 'strike'), hp = S.you.hp;
+    E.playTurn(S, 'strike', false); // a miss still takes the hit the intent showed
+    const took = hp - S.you.hp;
+    assert.ok(took >= d.lo && took <= d.hi, `${took} in ${d.lo}-${d.hi}`);
+    assert.ok(d.hi > Math.round(E.monHi(S)), 'harder than a calm monster');
+  }
+});

@@ -465,6 +465,7 @@ I18N.register('fr', {
   "What it will do next": "Ce qu’il va faire ensuite",
   "Shield": "Bouclier",
   "Enraged": "Furieux",
+  "Fired up": "Déchaîné",
   "Vanished": "Disparu",
   "Stunned": "Étourdi",
   "Burned": "Brûlé",
