@@ -1670,7 +1670,7 @@
     const H = { x: M.x, y: M.y - FS * 0.45 }, O = { x: M.x - FS * 0.1, y: Math.max(c.vh * 0.105 + FS * 0.7, H.y - FS * 1.3) };
     mon.go(500, { g: 0 }); mon.go(900, { x: H.x, y: H.y, g: 24, gc: 'rgba(255,150,60,.95)' }, 'ease-out');
     for (let t = 1000, i = 0; t < 1850; t += 120, i++) mon.go(t, { y: H.y + (i % 2 ? 1 : -1) * FS * 0.04, sy: i % 2 ? 1.04 : 0.98 }, 'ease-in-out');
-    const nova = put(c.fx, 'cine-nova', O.x, O.y, FS * 1.5, FS * 1.5);
+    const nova = put(c.fx, 'cine-firenova', O.x, O.y, FS * 1.5, FS * 1.5);
     nova.innerHTML = '<i></i>';
     tl.key(nova, 700, { opacity: 0, transform: xf(0, 0, 0.05) });
     tl.key(nova, 900, { opacity: 1, transform: xf(0, 0, 0.2) });
