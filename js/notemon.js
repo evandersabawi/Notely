@@ -69,24 +69,45 @@
     drain:  { label: 'Energy drain', icon: 'target' },
     fire:   { label: 'Fire breath', icon: 'flame' },
     roar:   { label: 'Roar',        icon: 'dizzy' },
+    spores: { label: 'Spore puff',  icon: 'spore' },
+    shell:  { label: 'Spiky shell', icon: 'spikes' },
+    quake:  { label: 'Quake',       icon: 'quake' },
+    rewind: { label: 'Rewind',      icon: 'rewind' },
+    ink:    { label: 'Ink cloud',   icon: 'droplet' },
+    tide:   { label: 'Rising tide', icon: 'waves' },
     ultCharge: { label: 'Charging ultimate', icon: 'timer' },
     ultimate:  { label: 'Ultimate',  icon: 'burst' }, // the label shown is the monster's own ultimate (ULTS)
   };
+  // There are 10 species. Each battle draws 5 of them at random, in a random order (S.lineup), so a species can
+  // turn up in any slot. How hard a monster hits and how much HP it has depend on its slot (S.mi), not its species;
+  // the species decides what it does. Whoever ends up last is the boss and gets angry at half HP.
   const SPECIES = [
-    { jab: 5, heal: 2, shield: 1 },                       // slime: tanky, patches itself up
-    { double: 4, jab: 2, screech: 2 },                    // bat: quick double bites, ear-splitting screech
-    { charge: 3, jab: 3, shield: 2 },                     // cyclops: winds up huge beams
-    { jab: 3, vanish: 3, drain: 2 },                      // ghost: slippery, sometimes hides what it's doing
-    { fire: 3, jab: 3, charge: 2, roar: 1 },              // dragon boss: burns, roars, gets angry at half HP
+    { jab: 5, heal: 2, shield: 1 },                       // 0 slime: tanky, patches itself up
+    { double: 4, jab: 2, screech: 2 },                    // 1 bat: quick double bites, ear-splitting screech
+    { charge: 3, jab: 3, shield: 2 },                     // 2 cyclops: winds up huge beams
+    { jab: 4, vanish: 3, drain: 2 },                      // 3 ghost: slippery, sometimes hides what it's doing
+    { fire: 3, jab: 3, charge: 2, roar: 1 },              // 4 dragon: burns, roars
+    { jab: 4, spores: 3, heal: 1 },                       // 5 puffcap (mushroom): sleepy, puffs poison spores
+    { double: 3, jab: 3, shell: 2 },                      // 6 crab: pinches twice, curls into a spiky shell that pricks back
+    { jab: 3, quake: 3, charge: 2 },                      // 7 golem: slow and heavy, stomps that break your chain
+    { jab: 3, double: 2, rewind: 2 },                     // 8 clockwork owl: turns back time to undo your damage
+    { jab: 3, double: 2, ink: 2, tide: 2 },               // 9 kraken: inks you so you can't see it coming, the tide keeps rising
   ];
+  const SPECIES_COUNT = SPECIES.length, LINEUP = 5;
   // Every monster has one ultimate per fight. It takes half your current HP (so on its own it can never knock you
   // out) and ignores fury and rage. It is always telegraphed: the monster spends a whole turn charging it (doing
   // nothing else), then fires on the next turn. A landed Guard cuts it to a fifth of your HP, Counter dodges it,
   // and a stun (Thunderclap, or the monster tripping) breaks it for good.
   // It becomes possible once the monster is down to ULT_FROM of its HP, and is certain by ULT_SURE.
-  const ULTS = ['Big Gulp', 'Night Swarm', 'Doom Gaze', 'Soul Siphon', 'Inferno Nova'];
+  const ULTS = ['Big Gulp', 'Night Swarm', 'Doom Gaze', 'Soul Siphon', 'Inferno Nova', 'Spore Bloom', 'Riptide Crush', 'Landslide', 'Midnight Toll', 'Maelstrom'];
   const ULT_SHARE = 0.5, ULT_GUARD_MULT = 0.5, ULT_FROM = 0.7, ULT_SURE = 0.4, ULT_CHANCE = 0.4;
-  const HIDDEN_CHANCE = [0.15, 0.25, 0.25, 0.45, 0.3]; // chance each monster hides its next move, so you can't always plan your Guard
+  const HIDDEN_CHANCE = [0.15, 0.25, 0.25, 0.45, 0.3, 0.15, 0.2, 0.2, 0.3, 0.25]; // chance each species hides its next move, so you can't always plan your Guard
+  // New species' tricks.
+  const POISON_TURNS = 3, POISON_DMG = 3;   // puffcap's spores: 3 damage a turn for 3 turns (a Guard keeps them out)
+  const SPIKE_SHARE = 0.35;                 // crab's spiky shell pricks back about a third of a plain hit (combos and the Finisher are safe)
+  const REWIND_SHARE = 0.5;                 // owl's rewind undoes half the damage you dealt that turn
+  const TIDE_STEP = 0.2, TIDE_MAX = 3;     // kraken's rising tide: +20% damage for the rest of the fight, up to 3 times
+  const INK_TURNS = 2;                      // kraken's ink hides its next 2 moves
 
   const EVENTS = [
     { id: 'lucky',  w: 3, text: 'Lucky star! Your next hit is a sure crit.' },
@@ -106,18 +127,26 @@
     };
   }
 
-  function newBattle(names, rand) {
+  // Five different species out of the ten, shuffled.
+  function drawLineup(rng, n = LINEUP) {
+    const all = Array.from({ length: SPECIES_COUNT }, (_, i) => i);
+    for (let i = all.length - 1; i > 0; i--) { const j = rng.int(0, i); [all[i], all[j]] = [all[j], all[i]]; }
+    return all.slice(0, n);
+  }
+  function newBattle(names, rand, lineup) {
+    const rng = mkRng(rand);
     const S = {
-      rng: mkRng(rand), names,
-      you: { hp: 100, max: 100, energy: 0, burn: 0, weak: false, lucky: false, double: false },
+      rng, names, lineup: lineup && lineup.length >= names.length ? lineup.slice() : drawLineup(rng, names.length),
+      you: { hp: 100, max: 100, energy: 0, burn: 0, poison: 0, weak: false, lucky: false, double: false },
       mon: null, mi: 0, chain: [], streak: 0, caught: [], answered: 0, correct: 0, combos: 0, bestHit: 0, turn: 0,
     };
     startMonster(S);
     return S;
   }
   function startMonster(S) {
-    const max = 63 + S.mi * 26; // a little tougher than PR #46-48, to pay for the extra combos
-    S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false };
+    const max = 62 + S.mi * 25; // a touch lower than PR #49 (63+26n), to make up for the new species' tricks
+    S.sp = S.lineup[S.mi] % SPECIES_COUNT; // the species in this slot
+    S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false, tide: 0, inked: 0 };
     rollIntent(S);
   }
   const monLo = S => Math.round(4 + 1 * S.mi), monHi = S => Math.round(8 + 2 * S.mi);
@@ -130,7 +159,9 @@
   const fury = streak => 1 + FURY_STEP * Math.max(0, Math.min(streak, FURY_MAX_STREAK) - FURY_FROM);
 
   // How hard each attacking intent hits: one entry per hit, as a multiple of the monster's base roll.
-  const HITS = { jab: [1], double: [0.65, 0.65], mega: [2.4], drain: [0.6], fire: [0.9] };
+  const HITS = { jab: [1], double: [0.65, 0.65], mega: [2.4], drain: [0.8], fire: [0.9], spores: [0.5], shell: [0.4], quake: [1], ink: [0.7] };
+  // Everything that makes the monster hit harder: enraged, the kraken's tide, and your streak firing it up.
+  const monMult = (m, streak) => (m.enraged ? 1.25 : 1) * (1 + TIDE_STEP * (m.tide || 0)) * fury(streak);
   // The damage the monster's intent will really do to you, using the same rounding as playTurn.
   // With a move, it assumes you answer right and land it (Guard blocks most, Counter and a stun block all).
   // Returns null when the intent isn't an attack; otherwise { lo, hi, raw: { lo, hi }, why }.
@@ -139,7 +170,7 @@
     if (!k && m.intent !== 'ultimate') return null;
     let raw;
     if (k) {
-      const enr = (m.enraged ? 1.25 : 1) * fury(S.streak);
+      const enr = monMult(m, S.streak);
       const roll = base => k.reduce((t, x) => t + Math.round(base * x * enr), 0);
       raw = { lo: roll(monLo(S)), hi: roll(monHi(S)) };
     } else {
@@ -177,14 +208,17 @@
     if (m.ultCharging) { m.intent = 'ultimate'; m.hidden = false; return; }
     if (m.charged) { m.intent = 'mega'; m.hidden = false; return; }
     if (!m.ultUsed && m.hp <= m.max * ULT_FROM && (m.hp <= m.max * ULT_SURE || r.chance(ULT_CHANCE))) { m.intent = 'ultCharge'; m.hidden = false; return; }
-    const w = Object.assign({}, SPECIES[S.mi % SPECIES.length]);
+    const w = Object.assign({}, SPECIES[S.sp]);
+    if (m.tide >= TIDE_MAX) w.tide = 0;
     if (m.roared) w.roar = 0;
     if (m.hp >= m.max) w.heal = 0;
     if (m.shield > 0) w.shield = 0;
     if (S.you.energy === 0) w.drain = 0;
     if (S.mon.intent && S.mon.intent !== 'jab') w[S.mon.intent] = Math.min(w[S.mon.intent] || 0, 1); // rarely the same trick twice
     m.intent = r.pick(w);
-    m.hidden = r.chance(HIDDEN_CHANCE[S.mi % HIDDEN_CHANCE.length]);
+    m.hidden = r.chance(HIDDEN_CHANCE[S.sp]);
+    m.inkedNow = m.inked > 0;
+    if (m.inked > 0) { m.inked--; m.hidden = true; }
   }
 
   // A wild event that may happen at the start of a turn. Returns the event or null.
@@ -206,9 +240,9 @@
   function snapshot(S) {
     const y = S.you, m = S.mon;
     return {
-      name: S.names[Math.min(S.mi, S.names.length - 1)], mi: S.mi, streak: S.streak, caught: S.caught.length,
-      you: { hp: y.hp, max: y.max, energy: y.energy, burn: y.burn, weak: y.weak, lucky: y.lucky, double: y.double },
-      mon: { hp: m.hp, max: m.max, shield: m.shield, enraged: m.enraged, vanish: m.vanish, stun: m.stun, ultCharging: m.ultCharging },
+      name: S.names[Math.min(S.mi, S.names.length - 1)], mi: S.mi, sp: S.sp, streak: S.streak, caught: S.caught.length,
+      you: { hp: y.hp, max: y.max, energy: y.energy, burn: y.burn, poison: y.poison, weak: y.weak, lucky: y.lucky, double: y.double },
+      mon: { hp: m.hp, max: m.max, shield: m.shield, enraged: m.enraged, vanish: m.vanish, stun: m.stun, ultCharging: m.ultCharging, tide: m.tide, inkedNow: !!m.inkedNow },
     };
   }
 
@@ -225,6 +259,9 @@
     S.turn++;
     const fierce = fury(S.streak); // streak before this turn's answer, as the intent showed
     let guardMult = 1, noDamage = false, instant = false;
+    // The crab's spiky shell is up while you make your move (unless it's stunned): plain hits prick you back.
+    m.spiky = m.intent === 'shell' && !m.stun;
+    const hpBefore = m.hp;
 
     if (move === 'ultra') {
       S.ultraTries = (S.ultraTries || 0) + 1; S.lastCombo = null;
@@ -313,6 +350,10 @@
           const log = combo && h === 0 ? (combo.secret ? 'Secret combo! {name} takes {n}!' : 'Combo! {name} takes {n}!') : crit ? 'Critical hit! {name} takes {n}!' : 'You hit {name} for {n}!';
           if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, sure: crit && sure, doubled, weak, absorbed, combo: h === 0 ? combo : null, move, hit: h, fx: 'hit', log, n: dmg });
           if (absorbed) add({ who: 'mon', fx: 'shield', combo: dmg > 0 || h > 0 ? null : combo, move, hit: h, animated: dmg > 0 || !absorbed ? false : true, log: '{name}’s shield absorbed {n}.', n: absorbed });
+          if (m.spiky && !pierce && dmg > 0) {
+            const back = Math.min(you.hp - 1, Math.round(dmg * SPIKE_SHARE));
+            if (back > 0) { you.hp -= back; add({ who: 'you', fx: 'thorns', self: true, log: 'The spiky shell pricks you for {n}!', n: back, dmgYou: back }); }
+          }
         }
         if (combo && (combo.id === 'thunder' || combo.id === 'meteor') && m.hp > 0) m.stun = true;
         if (combo && combo.guard) guardMult = GUARD_MULT;
@@ -327,10 +368,12 @@
       }
     }
 
+    m.spiky = false;
+    const dealt = Math.max(0, hpBefore - m.hp);
     // Monster knocked out: caught.
     if (m.hp <= 0) {
-      S.caught.push({ name, index: S.mi });
-      you.hp = Math.min(you.max, you.hp + CATCH_HEAL); you.burn = 0; you.weak = false;
+      S.caught.push({ name, index: S.sp });
+      you.hp = Math.min(you.max, you.hp + CATCH_HEAL); you.burn = 0; you.poison = 0; you.weak = false;
       add({ who: 'mon', fx: 'caught', log: 'You caught {name}! +{n} HP.', n: CATCH_HEAL });
       S.mi++;
       if (S.mi >= S.names.length) { add({ end: 'won' }); return steps; }
@@ -341,7 +384,7 @@
     }
 
     // Boss gets angry at half HP, once.
-    if (S.mi === 4 && !m.phase2 && m.hp <= m.max / 2) {
+    if (S.mi === S.names.length - 1 && S.mi > 0 && !m.phase2 && m.hp <= m.max / 2) {
       m.phase2 = true; m.enraged = true; m.stun = false; m.shield = 0;
       const heal = Math.round(m.max * 0.1); m.hp += heal;
       add({ who: 'mon', fx: 'roar', log: '{name} is furious! Phase two!' });
@@ -351,7 +394,8 @@
     if (instant) { rollIntent(S); return steps; }
 
     // Monster's action.
-    const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * (m.enraged ? 1.25 : 1) * fierce);
+    const tideMult = (m.enraged ? 1.25 : 1) * (1 + TIDE_STEP * m.tide);
+    const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * tideMult * fierce);
     const hurtYou = (raw, log, extra = {}) => {
       let dmg = noDamage ? 0 : Math.round(raw * guardMult);
       const blocked = raw - dmg;
@@ -359,7 +403,7 @@
       // Say what Guard took off in the same line, so the number you take never looks smaller than promised.
       if (noDamage) log = '{name} attacks, but you dodge!';
       else if (blocked > 0) log += ' · Guard blocked {b}.';
-      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, mi: S.mi, log, n: dmg, b: blocked, dmgYou: dmg, guarded: !noDamage && blocked > 0, dodged: noDamage }, extra));
+      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, mi: S.sp, log, n: dmg, b: blocked, dmgYou: dmg, guarded: !noDamage && blocked > 0, dodged: noDamage }, extra));
     };
     if (m.stun) {
       m.stun = false;
@@ -376,14 +420,29 @@
       else if (it === 'heal') { const h = Math.min(m.max - m.hp, 12 + 4 * S.mi); m.hp += h; add({ who: 'mon', fx: 'monHeal', log: '{name} heals {n} HP.', n: h }); }
       else if (it === 'screech') { you.weak = true; add({ who: 'mon', fx: 'screech', log: '{name} screeches! Your next move is weakened.' }); }
       else if (it === 'vanish') { m.vanish = true; add({ who: 'mon', fx: 'vanish', log: '{name} vanishes! Your next attack may miss.' }); }
-      else if (it === 'drain') { you.energy = Math.max(0, you.energy - 1); hurtYou(dmgRoll(0.6), '{name} drains your energy and hits for {n}.'); }
+      else if (it === 'drain') { you.energy = Math.max(0, you.energy - 1); hurtYou(dmgRoll(0.8), '{name} drains your energy and hits for {n}.'); }
       else if (it === 'fire') { hurtYou(dmgRoll(0.9), '{name} breathes fire for {n}! You’re burned.'); if (!noDamage && guardMult === 1) you.burn = 2; }
-      else if (it === 'ultCharge') { m.ultCharging = true; m.ultUsed = true; add({ who: 'mon', fx: 'ultCharge', mi: S.mi, log: '{name} is gathering power for its ultimate!' }); }
+      else if (it === 'ultCharge') { m.ultCharging = true; m.ultUsed = true; add({ who: 'mon', fx: 'ultCharge', mi: S.sp, log: '{name} is gathering power for its ultimate!' }); }
       else if (it === 'ultimate') { m.ultCharging = false; const gm = guardMult; if (guardMult < 1) guardMult = ULT_GUARD_MULT; hurtYou(ultDamage(you.hp), '{name} unleashes its ultimate for {n}!', { ultimate: true }); guardMult = gm; }
       else if (it === 'roar') { m.roared = true; m.enraged = true; add({ who: 'mon', fx: 'roar', log: '{name} roars and becomes enraged!' }); }
+      else if (it === 'spores') { const clean = noDamage || guardMult < 1; hurtYou(dmgRoll(0.5), clean ? '{name} puffs spores for {n}.' : '{name} puffs spores for {n}! You’re poisoned.'); if (!clean) you.poison = POISON_TURNS; }
+      else if (it === 'shell') hurtYou(dmgRoll(0.4), '{name} pinches you from its shell for {n}.');
+      else if (it === 'quake') {
+        const steady = noDamage || guardMult < 1, broke = !steady && (S.chain.length > 0 || !!S.lastCombo);
+        hurtYou(dmgRoll(1), broke ? '{name} stomps for {n}! The quake breaks your chain.' : '{name} stomps for {n}!', { quake: true, broke });
+        if (!steady) { S.chain = []; S.lastCombo = null; }
+      }
+      else if (it === 'rewind') {
+        const back = Math.min(m.max - m.hp, Math.round(dealt * REWIND_SHARE));
+        m.hp += back;
+        add({ who: 'mon', fx: 'rewind', n: back, log: back ? '{name} turns back time and undoes {n} damage!' : '{name} turns back time, but there’s nothing to undo.' });
+      }
+      else if (it === 'ink') { hurtYou(dmgRoll(0.7), '{name} squirts ink for {n}! You can’t see what it’s doing.'); m.inked = INK_TURNS; }
+      else if (it === 'tide') { m.tide = Math.min(TIDE_MAX, m.tide + 1); add({ who: 'mon', fx: 'tide', log: 'The tide rises! {name} hits harder.' }); }
     }
 
     if (you.burn > 0 && you.hp > 0) { you.burn--; const b = 4; you.hp = Math.max(0, you.hp - b); add({ who: 'you', fx: 'hurt', log: 'The burn deals {n} damage.', n: b, dmgYou: b }); }
+    if (you.poison > 0 && you.hp > 0) { you.poison--; const b = POISON_DMG; you.hp = Math.max(0, you.hp - b); add({ who: 'you', fx: 'poison', log: 'The poison deals {n} damage.', n: b, dmgYou: b }); }
     if (you.hp <= 0) { add({ end: 'lost' }); return steps; }
     rollIntent(S);
     return steps;
@@ -394,11 +453,12 @@
   // takes the combos that help and saves Overload for when it can afford the recoil.
   // 'hunter' plays like 'careful' but knows the secret Finisher combos and sets them up on purpose.
   // lowestHP = the lowest your HP got during the run (averaged), lowHP30 = share of runs that dipped to 30 or below.
-  function simulate(acc, runs = 4000, player = 'random') {
+  // `lineup` forces the species in each slot (e.g. [5, 5, 5, 5, 5] to test one species everywhere); otherwise random.
+  function simulate(acc, runs = 4000, player = 'random', lineup = null) {
     let wins = 0, caught = 0, turns = 0, combos = 0, ultraTries = 0, ultras = 0, lowSum = 0, low30 = 0, secrets = 0;
     const names = ['A', 'B', 'C', 'D', 'E'];
     for (let i = 0; i < runs; i++) {
-      const S = newBattle(names, Math.random);
+      const S = newBattle(names, Math.random, lineup);
       S.known = COMBOS.filter(k => k.secret).map(k => k.id);
       let over = false, low = S.you.hp;
       const play = (...a) => { const steps = playTurn(...a); steps.forEach(st => { if (st.combo && st.combo.secret) secrets++; if (st.snap) low = Math.min(low, st.snap.you.hp); }); low = Math.min(low, S.you.hp);
@@ -420,6 +480,7 @@
         else if (player === 'careful' || player === 'hunter') {
           const good = c.find(([, k]) => k.id !== 'overload' || S.you.hp > 40);
           if (good) move = good[0];
+          else if (!S.mon.hidden && (S.mon.intent === 'shell' || S.mon.intent === 'rewind')) move = 'guard'; // don't feed the spikes or the clock
           else if (seen && seen.hi >= 12) move = 'guard';
           else move = S.chain[S.chain.length - 1] === 'strike' ? 'blast' : 'strike';
         }
@@ -435,7 +496,7 @@
       secretsPerGame: +(secrets / runs).toFixed(2), ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { ULTS, ULT_SHARE, ultDamage, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  const Engine = { SPECIES, SPECIES_COUNT, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -476,10 +537,16 @@
       stunned: 'It’s stunned and will skip this turn.',
       ultra: 'Land all 3 and it doesn’t get a turn.',
     };
-    // Notes under the two ultimate intents, so the danger and the ways out are always spelled out.
-    const ULT_NOTE = {
+    // Notes under the intents that need one, so the danger and the ways out are always spelled out.
+    const INTENT_NOTE = {
       ultCharge: 'Its ultimate comes next turn and takes half your HP.',
       ultimate: 'Guard halves it, Counter dodges it, a stun breaks it.',
+      spores: 'Poisons you for 3 turns, unless you Guard.',
+      shell: 'Plain hits prick you back. Combos and the Finisher are safe.',
+      quake: 'Breaks your chain, unless you Guard.',
+      rewind: 'Undoes half the damage you deal this turn.',
+      ink: 'Hides its next 2 moves.',
+      tide: 'It hits 20% harder for the rest of the fight.',
     };
     const span = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
     const intentHTML = move => {
@@ -489,17 +556,17 @@
       const cut = d && (d.lo !== d.raw.lo || d.hi !== d.raw.hi);
       const range = !d ? '' : cut ? ` <s>${span(d.raw.lo, d.raw.hi)}</s> <b class="ok">${span(d.lo, d.hi)}</b>` : ` <b>${span(d.lo, d.hi)}</b>`;
       const ult = m.intent === 'ultCharge' || m.intent === 'ultimate';
-      const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : ult ? `<p class="intent-note">${ULT_NOTE[m.intent]}</p>` : '';
-      const label = m.intent === 'ultimate' ? Engine.ULTS[S.mi % Engine.ULTS.length] : it.label;
+      const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : INTENT_NOTE[m.intent] ? `<p class="intent-note">${INTENT_NOTE[m.intent]}</p>` : '';
+      const label = m.intent === 'ultimate' ? Engine.ULTS[S.sp] : it.label;
       return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' ? 'danger' : ult ? 'danger ult' : ''}" title="What it will do next">${I(it.icon)}<span>${label}</span>${range}</div>${note}`;
     };
     const badge = (on, cls, label, extra = '') => on ? `<span class="badge ${cls}"><span>${label}</span>${extra}</span>` : '';
     const monBadges = (m = S.mon, streak = S.streak) => {
       const f = Math.round((Engine.fury(streak) - 1) * 100);
-      return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(f > 0, 'bad', 'Fired up', ` <b>+${f}%</b>`) + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned');
+      return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(m.tide > 0, 'bad', 'Rising tide', ` <b>+${Math.round(m.tide * 20)}%</b>`) + badge(f > 0, 'bad', 'Fired up', ` <b>+${f}%</b>`) + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned');
     };
-    const youBadges = (y = S.you) => {
-      return badge(y.energy >= OVERCHARGE, 'ultra', 'Overcharged') + badge(y.burn > 0, 'bad', 'Burned') + badge(y.weak, 'bad', 'Weakened') + badge(y.lucky, 'gold', 'Lucky') + badge(y.double, 'gold', 'Double damage');
+    const youBadges = (y = S.you, m = S.mon) => {
+      return badge(y.energy >= OVERCHARGE, 'ultra', 'Overcharged') + badge(y.burn > 0, 'bad', 'Burned') + badge(y.poison > 0, 'bad', 'Poisoned') + badge(!!m.inkedNow, 'bad', 'Inked') + badge(y.weak, 'bad', 'Weakened') + badge(y.lucky, 'gold', 'Lucky') + badge(y.double, 'gold', 'Double damage');
     };
     // Three pips, plus a fourth glowing one only while overcharged (it stays a secret until then).
     const energyHTML = (e = S.you.energy) => `<div class="energy ${e > MAX_ENERGY ? 'over' : ''}" title="Energy">${Array.from({ length: Math.max(MAX_ENERGY, e) }, (_, i) => `<i class="${i >= MAX_ENERGY ? 'on extra' : i < e ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -536,7 +603,7 @@
           <div class="vs">VS</div>
           <div class="fighter monster">
             <div class="badges" id="m-badges">${monBadges()}</div>
-            <div class="sprite mon mon-${S.mi % 5} ${S.mi === 4 ? 'boss' : ''}" id="m-sprite">${Icons.monster(S.mi)}</div>
+            <div class="sprite mon mon-${S.sp} ${S.mi === names.length - 1 ? 'boss' : ''}" id="m-sprite">${Icons.monster(S.sp)}</div>
             <div class="hpbar mon"><i id="m-hp" style="width:${pct(S.mon.hp, S.mon.max)}%"></i></div>
             <div class="hpnum" id="m-num">${esc(monName())} ${S.mon.hp}/${S.mon.max}</div>
             <div class="foot" id="m-intent">${intentHTML()}</div>
@@ -556,7 +623,8 @@
       set('#p-num', `You ${sn.you.hp}/${sn.you.max}`);
       set('#m-num', esc(`${sn.name} ${sn.mon.hp}/${sn.mon.max}`));
       set('#y-energy', energyHTML(sn.you.energy));
-      set('#y-badges', youBadges(sn.you));
+      set('#y-badges', youBadges(sn.you, sn.mon));
+      const ps = $('#p-sprite'); if (ps) ps.classList.toggle('inked', !!sn.mon.inkedNow);
       set('#m-badges', monBadges(sn.mon, sn.streak));
       set('#t-streak', `streak ${sn.streak}`);
       set('#t-caught', `${sn.caught} caught`);
@@ -597,6 +665,8 @@
       if (!alive) return;
       $('#m-intent').innerHTML = intentHTML();
       refresh();
+      // The crab's spiky shell: its spikes stand up while you choose and answer, and go down once it acts.
+      $('#m-sprite')?.classList.toggle('spiky', S.mon.intent === 'shell' && !S.mon.hidden && !S.mon.stun);
       say(msg || 'Pick a move, then answer to land it.');
       const moves = ['strike', 'blast', 'guard', 'finisher'];
       // The hidden move: it only shows up while you're overcharged, and isn't listed anywhere else.
@@ -849,16 +919,73 @@
       if (st.fx === 'heal' && st.combo) { [-24, 0, 24, -12, 12].forEach((dx, i) => fxEl('afx-plus', { x: me.x + dx, y: me.y + 10 }, null, { t: i * 70 + 'ms', c: 'var(--ok)' }, 1100)); return 0; }
       if (st.fx === 'hurt' && !st.self) { fxEl('afx-flame', { x: me.x, y: me.y + 20 }, { x: me.x, y: me.y - 40 }, { w: '60px' }, 700); await wait(120); return done(); }
       if (st.fx === 'hurt' && st.self) { pop(me, 'var(--bad)', 0.8); return 0; }
+      if (st.fx === 'thorns') { // spikes fly off the crab's shell back at you
+        [-18, -6, 6, 18].forEach((dy, i) => fxEl('afx-thorn', { x: mon.x - 20, y: mon.y + dy }, { x: me.x + 10, y: me.y + dy * 0.6 }, { c: '#2dd4bf', t: i * 40 + 'ms' }, 600));
+        await wait(330); pop(me, 'var(--bad)', 1); return done();
+      }
+      if (st.fx === 'poison') { for (let i = 0; i < 5; i++) fxEl('afx-bubble', { x: me.x + (Math.random() * 2 - 1) * 22, y: me.y + 12 }, null, { t: i * 80 + 'ms', dx: (Math.random() * 2 - 1) * 10 + 'px' }, 1200); return 0; }
+      if (st.fx === 'rewind') { // a clock face spins backwards over the owl
+        fxEl('afx-clockface', mon, null, {}, 1200); fxEl('afx-clock', mon, null, {}, 1200); fxEl('afx-clockhands', mon, null, {}, 1200);
+        const ms = $('#m-sprite'); if (ms) { ms.classList.add('rewinding'); setTimeout(() => ms.classList.remove('rewinding'), 1100); }
+        if (st.n) [-24, 0, 24].forEach((dx, i) => fxEl('afx-plus', { x: mon.x + dx, y: mon.y + 12 }, null, { t: 300 + i * 90 + 'ms', c: '#fcd34d' }, 1300));
+        return 0;
+      }
+      if (st.fx === 'tide') { fxEl('afx-tide', { x: 0, y: 0 }, null, {}, 1300); [0, 160].forEach(t => setTimeout(() => fxEl('afx-wave', mon, null, { c: '#38bdf8' }, 900), t)); return 0; }
       // The monster's turn.
       if (st.fx === 'attack') return monsterAttack(st, me, mon, done, pop);
       if (st.fx === 'ultCharge') { fxEl('afx-gather', mon, null, { c: 'var(--bad)' }, 900); setTimeout(() => fxEl('afx-gather', mon, null, { c: 'var(--gold-fill)' }, 900), 250); flash('.arena', 'jolt'); return 0; }
       if (st.fx === 'ultBreak') { [0, 1, 2].forEach(i => fxEl('afx-dizzy', { x: mon.x, y: mon.y - 52 }, null, { t: -i * 233 + 'ms' }, 1000)); for (let i = 0; i < 8; i++) fxEl('afx-shard', mon, null, { r: i * 45 + 'deg' }, 800); return 0; }
       return otherFX2(st, me, mon);
     }
+    // Little helpers for the newer species' effects.
+    function puffs(at, n, c, k = 1) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.PI * 2 * i / n + Math.random() * 0.6, d = 26 + Math.random() * 18;
+        fxEl('afx-puff', at, null, { c, s: Math.round((18 + Math.random() * 14) * k) + 'px', dx: Math.cos(a) * d + 'px', dy: Math.sin(a) * d - 10 + 'px', t: i * 30 + 'ms' }, 900);
+      }
+    }
+    function rocks(at, n) {
+      for (let i = 0; i < n; i++) fxEl('afx-rock', at, null, { s: 7 + Math.round(Math.random() * 8) + 'px', dx: (Math.random() * 2 - 1) * 60 + 'px', up: -20 - Math.random() * 40 + 'px', t: i * 15 + 'ms' }, 800);
+    }
+    // Moves only the newer species make. Returns true if it drew the attack.
+    async function newSpeciesIntent(st, it, k, me, mon, landed, pop) {
+      if (it === 'spores') { // a cloud of glowing spores drifts over and settles on you
+        moveSprite('#m-sprite', 'atk-puff'); await wait(220);
+        const o = { x: mon.x - 14, y: mon.y - 22 }, dx = me.x - o.x, dy = me.y - o.y;
+        for (let i = 0; i < 16; i++) fxEl('afx-puff', o, null, { c: i % 3 ? '#f9a8d4' : '#bef264', s: 22 + Math.round(Math.random() * 20) + 'px', dx: dx + (Math.random() * 2 - 1) * 30 + 'px', dy: dy + (Math.random() * 2 - 1) * 30 + 'px', dur: '.8s', t: i * 28 + 'ms' }, 1300);
+        await wait(560);
+        puffs(me, 8, '#bef264', 1.3); pop(me, '#bef264', 1.2); landed();
+        if (!st.guarded && !st.dodged) for (let i = 0; i < 8; i++) fxEl('afx-bubble', { x: me.x + (Math.random() * 2 - 1) * 26, y: me.y + 10 }, null, { t: i * 90 + 'ms', dx: (Math.random() * 2 - 1) * 10 + 'px' }, 1300);
+        return true;
+      }
+      if (it === 'shell') { // tucks into its shell and gives you a quick nip from inside
+        moveSprite('#m-sprite', 'atk-tuck'); await wait(260);
+        fxEl('afx-pinch', me, null, { c: '#2dd4bf', r: '10deg' }, 500); await wait(170);
+        pop(me, 'var(--bad)', 0.9); landed();
+        return true;
+      }
+      if (it === 'quake') { // rears up and stomps: the ground cracks open towards you and rocks fly up under your feet
+        moveSprite('#m-sprite', 'atk-stomp'); await wait(390);
+        const foot = { x: mon.x, y: mon.y + 40 }, you = { x: me.x, y: me.y + 40 };
+        flash('.arena', 'jolt-big');
+        [0, 120, 240].forEach(t => fxEl('afx-quake', foot, null, { t: t + 'ms' }, 900));
+        fxEl('afx-crack', foot, you, {}, 800);
+        await wait(220);
+        rocks({ x: me.x, y: me.y + 30 }, 9); pop(me, '#a8a29e', st.guarded ? 1 : 1.5); landed();
+        return true;
+      }
+      if (it === 'ink') { // a blob of ink arcs over and splats right in your face
+        moveSprite('#m-sprite', 'atk-squirt'); await wait(160);
+        fxEl('afx-inkball', { x: mon.x - 20, y: mon.y }, me, {}, 450); await wait(380);
+        fxEl('afx-splat', me, null, {}, 1200); landed(); flash('.arena', 'jolt');
+        return true;
+      }
+      return false;
+    }
     // Each monster attacks in its own way (set --tx/--ty so the sprite knows how far away you are).
     // Guarded hits clang off a shield, and a Counter makes you sidestep. Resolves at impact.
     async function monsterAttack(st, me, mon, done, pop) {
-      const it = st.intent, sp = $('#m-sprite'), k = (st.mi || 0) % 5;
+      const it = st.intent, sp = $('#m-sprite'), k = st.mi || 0; // k = species
       const landed = () => {
         if (st.dodged) { flash('#p-sprite', 'dodge'); fxEl('afx-whiff', { x: me.x + 10, y: me.y }, null, {}, 600); return; }
         if (st.guarded) {
@@ -869,6 +996,11 @@
       if (sp) { sp.style.setProperty('--tx', (me.x - mon.x + 70) + 'px'); sp.style.setProperty('--ty', (me.y - mon.y) + 'px'); }
       if (it === 'ultimate') { moveSprite('#m-sprite', 'lunge-l'); await wait(150); landed(); return done(); } // dodged: no cut-scene
       {
+        if (it === 'mega' && k === 7) { // golem: tears up a boulder and lobs it
+          moveSprite('#m-sprite', 'atk-stomp'); await wait(300);
+          fxEl('afx-boulder', { x: mon.x - 10, y: mon.y - 20 }, me, {}, 600); await wait(480);
+          pop(me, '#a8a29e', st.guarded ? 1.2 : 2); rocks(me, 8); landed(); flash('.arena', 'jolt-big'); return done();
+        }
         if (it === 'mega') {
           const eye = k === 2 ? { x: mon.x, y: mon.y - 4 } : mon;
           moveSprite('#m-sprite', 'recoil-l'); fxEl('afx-beam', eye, me, { c: k === 4 ? '#ff8a3d' : 'var(--bad)' }, 800); await wait(260); pop(me, 'var(--bad)', st.guarded ? 1.1 : 1.8); landed(); flash('.arena', 'jolt'); return done();
@@ -879,6 +1011,8 @@
           [0, 90, 180, 270].forEach(t => setTimeout(() => fxEl('afx-orb drain', me, mon, {}, 700), t));
           return done();
         }
+        const special = await newSpeciesIntent(st, it, k, me, mon, landed, pop);
+        if (special) return done();
         const times = it === 'double' ? 2 : 1;
         for (let i = 0; i < times; i++) {
           const at = i ? { x: me.x + 10, y: me.y - 12 } : me, big = st.guarded ? 1 : i ? 1.4 : 1.6;
@@ -895,10 +1029,29 @@
             moveSprite('#m-sprite', 'atk-phase'); await wait(340);
             [-14, 0, 14].forEach((dy, j) => setTimeout(() => fxEl('afx-slash', { x: at.x, y: at.y + dy }, null, { r: '-60deg', c: '#93c5fd' }, 500), j * 40));
             pop(at, '#93c5fd', big * 0.8);
-          } else { // dragon: a heavy claw swipe
+          } else if (k === 4) { // dragon: a heavy claw swipe
             moveSprite('#m-sprite', 'atk-claw'); await wait(280);
             [-16, 0, 16].forEach(dx => fxEl('afx-slash', { x: at.x + dx, y: at.y }, null, { r: '70deg', c: 'var(--bad)', w: '90px' }, 600));
             pop(at, 'var(--bad)', big); flash('.arena', 'jolt');
+          } else if (k === 5) { // puffcap: hops over and bonks you with its cap, shaking loose a puff of spores
+            moveSprite('#m-sprite', 'atk-bonk'); await wait(330);
+            pop(at, '#f472b6', big); puffs(at, 5, '#f9a8d4', 0.8);
+          } else if (k === 6) { // crab: scuttles in sideways and snaps a claw shut on you
+            moveSprite('#m-sprite', 'atk-scuttle'); await wait(i ? 230 : 280);
+            fxEl('afx-pinch', at, null, { c: '#2dd4bf', r: i ? '20deg' : '-15deg' }, 500); await wait(170);
+            pop(at, 'var(--bad)', big * 0.8);
+          } else if (k === 7) { // golem: a slow, heavy punch that sends chips of stone flying
+            moveSprite('#m-sprite', 'atk-punch'); await wait(390);
+            pop(at, '#a8a29e', big * 1.1); rocks(at, 6); flash('.arena', 'jolt');
+          } else if (k === 8) { // clockwork owl: a clock hand sweeps round and cuts you like a blade
+            moveSprite('#m-sprite', 'atk-flap'); await wait(160);
+            fxEl('afx-hand', at, null, { r: i ? '-30deg' : '210deg' }, 500); await wait(330);
+            pop(at, '#fcd34d', big * 0.9);
+          } else { // kraken: a tentacle comes down on you like a whip
+            moveSprite('#m-sprite', 'atk-lash'); await wait(140);
+            const from = { x: mon.x - 30, y: mon.y - (i ? -30 : 60) };
+            fxEl('afx-tentacle', from, at, { sw: i ? '70deg' : '-70deg' }, 600); await wait(300);
+            pop(at, '#e879f9', big); flash('.arena', 'jolt');
           }
           if (i === 0) landed();
           if (i + 1 < times) await wait(k === 1 ? 160 : 260);
@@ -926,6 +1079,7 @@
         if (st.end === 'won') return win();
         if (st.end === 'lost') { await wait(500); return lose(); }
         if (st.newMonster) { frame(); refresh(); }
+        if (st.intent || ['stunned', 'caught', 'ultBreak'].includes(st.fx)) $('#m-sprite')?.classList.remove('spiky');
         if (st.combo && !sceneOf(st)) {
           const p = $('#combo-pop');
           p.className = 'combo-pop';
@@ -965,7 +1119,9 @@
         if (st.fx === 'caught') flash('#m-sprite', 'caught');
         if (st.fx === 'roar' || st.fx === 'charge' || st.fx === 'ultCharge') flash('#m-sprite', 'pulse');
         if (st.fx === 'ultBreak') { flash('#m-sprite', 'hit'); floatNum('mon', 'Broken!', 'ok'); }
-        if (st.fx === 'monHeal') floatNum('mon', '+' + st.n, 'ok');
+        if (st.fx === 'monHeal' || (st.fx === 'rewind' && st.n)) floatNum('mon', '+' + st.n, 'ok');
+        if (st.fx === 'tide') flash('#m-sprite', 'pulse');
+        if (st.broke) setTimeout(() => alive && floatNum('me', 'Chain broken!', ''), 700);
         say(st.log, { n: st.n, b: st.b, name: st.snap.name });
         refresh(st.snap);
         // The wind-up already took `lead` ms, so the turn isn't any longer than before.
