@@ -1,0 +1,64 @@
+// Binders: named groups for study sets on the Your creations page, plus the ways sets can be sorted there.
+// The list of binders lives on the user's profile (u.binders = [{ id, name, createdAt }]), so it syncs with cloud
+// accounts like the rest of the profile. Each set records the binder it's in as c.binder (synced with the set).
+// A set whose binder no longer exists (deleted, maybe on another device) simply counts as not in a binder.
+// Pure functions only, so they can be tested in Node (tests/binders.test.js).
+const Binders = (() => {
+  const MAX_NAME = 40;
+  const SORTS = ['newest', 'oldest', 'recent', 'name', 'progress'];
+  const DEFAULT_SORT = 'newest';
+
+  const list = u => (u && Array.isArray(u.binders) ? u.binders.filter(b => b && b.id && b.name) : []);
+  const find = (u, id) => list(u).find(b => b.id === id) || null;
+  // The binder a set is in, or '' when it's loose (or its binder is gone).
+  const of = (u, c) => (c && c.binder && find(u, c.binder) ? c.binder : '');
+
+  const cleanName = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+  // '' when the name is fine, otherwise why it isn't (English; the page translates it).
+  function nameProblem(u, name, exceptId) {
+    const n = cleanName(name);
+    if (!n) return 'Give the binder a name.';
+    if (list(u).some(b => b.id !== exceptId && b.name.toLowerCase() === n.toLowerCase())) return 'You already have a binder with that name.';
+    return '';
+  }
+
+  // Binders in the order they show: alphabetical, the way people look for them.
+  const ordered = u => list(u).slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+
+  const sortMode = m => (SORTS.includes(m) ? m : DEFAULT_SORT);
+  // progress(c) → fraction of topics mastered (0..1), or null for a set without a roadmap yet.
+  function sort(sets, mode, progress) {
+    const by = {
+      newest: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+      oldest: (a, b) => (a.createdAt || 0) - (b.createdAt || 0),
+      recent: (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0),
+      name: (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base', numeric: true }),
+      progress: (a, b) => {
+        const pa = progress ? progress(a) : null, pb = progress ? progress(b) : null;
+        return (pb == null ? -1 : pb) - (pa == null ? -1 : pa);
+      },
+    }[sortMode(mode)];
+    // Ties fall back to newest first, so the order never jumps around between visits.
+    return sets.slice().sort((a, b) => by(a, b) || (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  // [{ binder, sets }] for every binder (empty ones too), then { binder: null, sets } for loose sets.
+  function group(u, sets) {
+    const groups = ordered(u).map(binder => ({ binder, sets: [] }));
+    const byId = new Map(groups.map(g => [g.binder.id, g]));
+    const loose = { binder: null, sets: [] };
+    for (const c of sets) (byId.get(of(u, c)) || loose).sets.push(c);
+    return groups.concat([loose]);
+  }
+
+  // Counts for the binder bar: { all, loose, [binderId]: n }.
+  function counts(u, sets) {
+    const n = { all: sets.length, loose: 0 };
+    for (const b of list(u)) n[b.id] = 0;
+    for (const c of sets) { const id = of(u, c); if (id) n[id]++; else n.loose++; }
+    return n;
+  }
+
+  return { MAX_NAME, SORTS, DEFAULT_SORT, list, find, of, cleanName, nameProblem, ordered, sortMode, sort, group, counts };
+})();
+if (typeof module !== 'undefined') module.exports = Binders;

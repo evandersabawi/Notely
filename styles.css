@@ -1576,3 +1576,117 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-tent.big { transform-origin: 50% 0; }
 .cine-tent.big svg { transform: scaleY(-1); }
 @media (prefers-reduced-motion: reduce) { .cine-water i, .cine-vortex i { animation: none; } }
+
+/* ---------- Your creations: sort + binders (js/binders.js) ---------- */
+.lib-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin: calc(-1 * var(--s2)) 0 var(--s2); }
+.lib-count { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.binder-page .lib-count { margin: calc(-1 * var(--s3)) 0 var(--s5); }
+.sort-pick { display: inline-flex; align-items: center; gap: var(--s2); color: var(--muted); }
+.sort-pick .ico { width: 18px; height: 18px; }
+.sort-pick select.input { width: auto; min-height: 36px; padding: 6px 32px 6px var(--s3); font-size: var(--fs-sm); }
+.creations .section-label:empty { display: none; }
+.binder-tip { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s5); }
+.binder-tip .ico { width: 16px; height: 16px; }
+.back-link { margin: 0 0 var(--s4) calc(-1 * var(--s3)); }
+
+/* binder colours: a flat cover with a darker spine, chosen per binder */
+.binder-card, .binder-head { --b1: #1f5a9c; --b2: #163f6e; }
+[data-shade="1"] { --b1: #2c7fc7; --b2: #1d5c94; }
+[data-shade="2"] { --b1: #c38d1f; --b2: #8f6512; }
+[data-shade="3"] { --b1: #2a8656; --b2: #1c5f3c; }
+[data-shade="4"] { --b1: #4b5b72; --b2: #344052; }
+[data-shade="5"] { --b1: #23797f; --b2: #17575c; }
+
+.binder-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-bottom: var(--s2); }
+.binder-card { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color .15s, transform .15s var(--ease); }
+.binder-card:hover { border-color: var(--muted); }
+.binder-card:has(details[open]) { z-index: 6; }
+.binder-art { position: relative; display: block; height: 178px; background: var(--raised); border-radius: calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px) 0 0; border-bottom: 1px solid var(--line); overflow: hidden; }
+.binder-art:hover { text-decoration: none; }
+/* sheets of paper peeking out on the right: one per set, up to three */
+.binder-sheets i { position: absolute; top: 20px; bottom: 18px; left: 34px; right: 22px; background: #fbfaf6; border: 1px solid rgba(0, 0, 0, .12); border-radius: 3px; display: none; }
+.binder-sheets i::after { content: ""; position: absolute; inset: 14px 8px; background: repeating-linear-gradient(to bottom, transparent 0 9px, rgba(60, 120, 200, .25) 9px 10px); }
+.binder-sheets[data-n="1"] i:nth-child(1), .binder-sheets[data-n="2"] i:nth-child(-n+2), .binder-sheets[data-n="3"] i { display: block; }
+.binder-sheets i:nth-child(1) { transform: translate(8px, -4px) rotate(2deg); }
+.binder-sheets i:nth-child(2) { transform: translate(14px, 0) rotate(4deg); }
+.binder-sheets i:nth-child(3) { transform: translate(4px, 2px) rotate(-1.5deg); }
+.binder-cover { position: absolute; top: 14px; bottom: 14px; left: 22px; right: 34px; background: var(--b1); border-radius: 5px 12px 12px 5px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), inset -6px 0 0 rgba(0, 0, 0, .12), 0 6px 14px rgba(0, 0, 0, .25); transition: transform .2s var(--ease); transform-origin: left center; }
+.binder-card:hover .binder-cover { transform: perspective(500px) rotateY(-9deg); }
+.binder-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 26px; background: var(--b2); border-radius: 5px 0 0 5px; box-shadow: inset -2px 0 0 rgba(0, 0, 0, .18); }
+.binder-rings { position: absolute; left: 14px; top: 16px; bottom: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+.binder-rings i { width: 26px; height: 12px; border-radius: 999px; border: 3px solid #d9dee6; border-left-color: #9aa5b4; background: rgba(0, 0, 0, .25); box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.binder-stickers { position: absolute; right: 10px; bottom: 10px; display: flex; }
+.binder-sticker { width: 34px; height: 34px; margin-left: -8px; border-radius: 50%; background: #fbfaf6; display: grid; place-items: center; font-size: 18px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.binder-sticker[data-i="0"] { transform: rotate(-8deg); }
+.binder-sticker[data-i="1"] { transform: rotate(6deg) translateY(-6px); }
+.binder-sticker[data-i="2"] { transform: rotate(-3deg); }
+
+/* the tape name tag: press it to rename */
+.binder-tape, .binder-tape-input {
+  --tape: rgba(246, 236, 196, .94);
+  font-family: "Caveat", "Segoe Print", "Bradley Hand", var(--font-body); font-weight: 600; font-size: 1.45rem; line-height: 1.1; color: #2a2620;
+  background: var(--tape); border: 0; padding: 6px 18px 5px; max-width: 100%;
+  clip-path: polygon(0 6%, 3% 0, 6% 8%, 9% 0, 91% 0, 94% 7%, 97% 0, 100% 6%, 98% 50%, 100% 94%, 97% 100%, 94% 93%, 91% 100%, 9% 100%, 6% 92%, 3% 100%, 0 94%, 2% 50%);
+  box-shadow: inset 0 0 0 100px rgba(255, 255, 255, .06);
+}
+.binder-card .binder-tape, .binder-card .binder-tape-input { position: absolute; top: 40px; left: 44px; right: 46px; transform: rotate(-3deg); text-align: center; z-index: 2; }
+.binder-tape { cursor: text; display: block; overflow: hidden; overflow-wrap: anywhere; transition: transform .15s var(--ease); }
+.binder-tape .binder-name { pointer-events: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.binder-card .binder-tape[data-long] { font-size: 1.15rem; }
+.binder-card .binder-tape:hover { transform: rotate(-3deg) scale(1.04); }
+.binder-tape:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.binder-tape-input { outline: 2px solid var(--accent); outline-offset: 2px; }
+.binder-tape.big, .binder-tape-input.big { font-size: 2.1rem; padding: 6px 26px 5px; transform: rotate(-1.5deg); }
+.binder-tape-input.big { width: min(420px, 70vw); }
+.binder-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s4); }
+.binder-count { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.binder-count:hover { color: var(--text); }
+
+/* drag a set onto a binder */
+.set-grid .tile[draggable="true"] { cursor: grab; }
+.tile.dragging { opacity: .45; }
+.drag-on .binder-card { border-style: dashed; border-color: var(--accent); }
+.binder-card.drop { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.binder-card.drop .binder-cover { transform: perspective(500px) rotateY(-22deg); }
+
+/* inside a binder */
+.binder-head { align-items: center; }
+.binder-title { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.binder-mini { display: grid; place-items: center; width: 44px; height: 52px; border-radius: 4px 8px 8px 4px; background: var(--b1); box-shadow: inset 8px 0 0 var(--b2); color: #fff; flex: 0 0 auto; }
+.binder-mini .ico { width: 20px; height: 20px; opacity: .85; margin-left: 6px; }
+.binder-head .binder-tape { max-width: min(520px, 60vw); }
+@media (max-width: 560px) {
+  .binder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+  .binder-art { height: 150px; }
+  .binder-card .binder-tape, .binder-card .binder-tape-input { top: 34px; left: 36px; right: 40px; font-size: 1.2rem; padding: 5px 10px 4px; }
+  .binder-sticker { width: 28px; height: 28px; font-size: 15px; }
+  .binder-tape.big, .binder-tape-input.big { font-size: 1.6rem; }
+  .lib-bar { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .binder-cover, .binder-card, .binder-tape { transition: none; } .binder-card:hover .binder-cover { transform: none; } }
+
+/* opening a binder: the flying copy (js/app.js openBinder) */
+.binder-fly { position: fixed; z-index: 70; perspective: 1800px; container-type: size; pointer-events: none; --b1: #1f5a9c; --b2: #163f6e; }
+.binder-fly .bf-page { position: absolute; inset: 0; border-radius: 6px 14px 14px 6px; background: #fbfaf6;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(4cqh - 1px), rgba(60, 120, 200, .22) calc(4cqh - 1px) 4cqh); background-position: 0 10cqh;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.binder-fly .bf-margin { position: absolute; top: 0; bottom: 0; left: 12cqw; width: 2px; background: rgba(220, 80, 80, .35); }
+.binder-fly .bf-cover { position: absolute; inset: 0; transform-origin: left center; transform-style: preserve-3d; }
+.binder-fly .bf-front, .binder-fly .bf-back { position: absolute; inset: 0; border-radius: 6px 14px 14px 6px; backface-visibility: hidden; }
+.binder-fly .bf-front { background: var(--b1); box-shadow: inset -1.5cqw 0 0 rgba(0, 0, 0, .12), 0 18px 50px rgba(0, 0, 0, .35); }
+.binder-fly .bf-back { background: var(--b2); transform: rotateY(180deg); box-shadow: inset 0 0 0 9999px rgba(0, 0, 0, .08); }
+.binder-fly .bf-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 12cqw; max-width: 60px; background: var(--b2); border-radius: 6px 0 0 6px; }
+.binder-fly .bf-rings { position: absolute; left: min(6cqw, 30px); top: 12cqh; bottom: 12cqh; display: flex; flex-direction: column; justify-content: space-between; }
+.binder-fly .bf-rings i { width: min(12cqw, 60px); height: min(5cqw, 26px); border-radius: 999px; border: 3px solid #d9dee6; border-left-color: #9aa5b4; background: rgba(0, 0, 0, .25); }
+.binder-fly .bf-tape { position: absolute; top: 16cqh; left: 22cqw; right: 18cqw; transform: rotate(-3deg); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: "Caveat", "Segoe Print", "Bradley Hand", var(--font-body); font-weight: 600; font-size: clamp(1.4rem, 9cqw, 4.5rem); line-height: 1.15; color: #2a2620;
+  background: rgba(246, 236, 196, .94); padding: .15em .6em .1em;
+  clip-path: polygon(0 6%, 3% 0, 6% 8%, 9% 0, 91% 0, 94% 7%, 97% 0, 100% 6%, 98% 50%, 100% 94%, 97% 100%, 94% 93%, 91% 100%, 9% 100%, 6% 92%, 3% 100%, 0 94%, 2% 50%); }
+.binder-card.opening { visibility: hidden; }
+.binder-entering .binder-page { animation: binder-in .5s .35s var(--ease) both; }
+@keyframes binder-in { from { opacity: 0; transform: translateY(10px); } }
+.binder-fly .bf-holes { position: absolute; left: min(4cqw, 22px); top: 12cqh; bottom: 12cqh; display: flex; flex-direction: column; justify-content: space-between; }
+.binder-fly .bf-holes i { width: min(3cqw, 18px); aspect-ratio: 1; border-radius: 50%; background: var(--bg); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .4); }
+.binder-fly .bf-title { position: absolute; top: calc(10cqh - 4cqh * 1.1); left: 15cqw; right: 6cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: "Caveat", "Segoe Print", "Bradley Hand", var(--font-body); font-weight: 600; font-size: clamp(1.6rem, 6cqw, 3.6rem); line-height: 1; color: #1f3f78; }

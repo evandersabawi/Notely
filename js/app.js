@@ -208,7 +208,7 @@
     switch (path) {
       case 'login': return renderAuth('login');
       case 'signup': return renderAuth('signup');
-      case 'creations': setNav('creations'); return renderCreations();
+      case 'creations': setNav('creations'); return renderCreations(id);
       case 'create': setNav('create'); return renderCreate();
       case 'settings': setNav('settings'); renderSettings(); if (id === 'key') focusKey(); return;
       case 'roadmap': setNav(''); return renderPlay(id, 'roadmap', sub);
@@ -1069,11 +1069,20 @@
   }
 
   // ---------- Your Creations ----------
-  async function renderCreations() {
+  // The page shows your binders (named groups of sets, drawn as ring binders with a tape name tag) and then the
+  // sets that aren't in one. #creations/<binderId> opens a binder. Sets and binders follow the chosen sort.
+  // Binder logic (sorting, grouping, name checks) is in js/binders.js; this is the page around it.
+  const SORT_LABELS = { newest: 'Newest first', oldest: 'Oldest first', recent: 'Recently used', name: 'Name (A–Z)', progress: 'Most mastered' };
+  const setProgress = c => { const r = Roadmap.summary(c); return r && r.total ? (r.complete ? 1.01 : r.mastered / r.total) : null; };
+  const binderShade = b => Cover.hash(b.id) % 6;
+
+  async function renderCreations(openId) {
     const u = currentUser();
     const list = mine(await Store.all(), u);
     const pending = myJobs().filter(j => j.state !== 'done');
-    if (!list.length && !pending.length) {
+    const open = openId ? Binders.find(u, openId) : null;
+    if (openId && !open) { location.replace('#creations'); return; }
+    if (!list.length && !pending.length && !Binders.list(u).length) {
       app.innerHTML = `<section class="empty">
         <div class="empty-ico">${I('library')}</div>
         <h1>Your creations</h1>
@@ -1083,12 +1092,212 @@
       app.querySelector('#sample').onclick = async () => { await putC(await sampleCreation(u)); toast('Sample added'); renderCreations(); };
       return;
     }
-    app.innerHTML = `<section>
-      <div class="page-head"><h1>Your creations</h1><a class="btn primary" href="#create">${I('plus')} New</a></div>
-      <div class="grid">${pending.map(jobTileHTML).join('')}${list.map(tileHTML).join('')}</div>
-    </section>`;
+    const mode = Binders.sortMode(u.setSort);
+    const sorted = Binders.sort(list, mode, setProgress);
+    const groups = Binders.group(u, sorted);
+    const sortHTML = `<label class="sort-pick" title="Sort sets">${I('sort')}<select class="input" id="sortSel" aria-label="Sort sets">${Binders.SORTS.map(k => `<option value="${k}"${k === mode ? ' selected' : ''}>${esc(SORT_LABELS[k])}</option>`).join('')}</select></label>`;
+
+    if (open) {
+      const sets = groups.find(g => g.binder && g.binder.id === open.id).sets;
+      app.innerHTML = `<section class="binder-page">
+        <a class="btn ghost back-link" href="#creations">${I('arrowLeft')} Your creations</a>
+        <div class="page-head binder-head" data-shade="${binderShade(open)}">
+          <div class="binder-title">
+            <span class="binder-mini" aria-hidden="true">${I('binder')}</span>
+            ${tapeHTML(open, 'big')}
+            <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
+              <button data-binder-act="rename" data-id="${open.id}">${I('pencil')} Rename binder</button>
+              <button data-binder-act="delete" data-id="${open.id}" class="danger">${I('trash')} Delete binder</button>
+            </div></details>
+          </div>
+          ${sortHTML}
+        </div>
+        <p class="lib-count">${esc(setCount(sets.length))}</p>
+        ${sets.length ? `<div class="grid">${sets.map(tileHTML).join('')}</div>`
+          : `<div class="empty small binder-empty"><p>This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.</p><div class="row"><a class="btn secondary" href="#creations">${I('arrowLeft')} Your creations</a></div></div>`}
+      </section>`;
+    } else {
+      const binders = sortBinders(groups.filter(g => g.binder), mode);
+      const loose = groups.find(g => !g.binder).sets;
+      app.innerHTML = `<section class="creations">
+        <div class="page-head"><h1>Your creations</h1><div class="row tight"><button class="btn secondary" id="newBinder">${I('binder')} New binder</button><a class="btn primary" href="#create">${I('plus')} New</a></div></div>
+        <div class="lib-bar"><p class="lib-count">${esc(setCount(list.length))}${binders.length ? ' · ' + esc(binderCount(binders.length)) : ''}</p>${sortHTML}</div>
+        ${binders.length ? `<h2 class="section-label">Binders</h2>
+          <div class="grid binder-grid">${binders.map(g => binderCardHTML(g.binder, g.sets)).join('')}</div>` : ''}
+        ${binders.length ? `<h2 class="section-label">${loose.length || pending.length ? 'Not in a binder' : ''}</h2>` : ''}
+        ${loose.length || pending.length ? `<div class="grid set-grid">${pending.map(jobTileHTML).join('')}${loose.map(tileHTML).join('')}</div>`
+          : binders.length ? `<p class="hint">Every set is in a binder.</p>` : ''}
+        ${!binders.length && list.length > 1 ? `<p class="hint binder-tip">${I('binder')} Tip: make a binder to keep sets for one class together.</p>` : ''}
+      </section>`;
+      app.querySelector('#newBinder').onclick = () => newBinderFlow();
+      app.querySelectorAll('.binder-card').forEach(card => card.querySelectorAll('a[href^="#creations/"]').forEach(a => a.addEventListener('click', e => openBinder(card, e))));
+      wireBinderDrops();
+    }
+    app.querySelector('#sortSel').onchange = e => { u.setSort = Binders.sortMode(e.target.value); saveUser(u); renderCreations(openId); };
+    app.querySelectorAll('[data-binder-act]').forEach(b => b.onclick = e => binderAction(b.dataset.binderAct, b.dataset.id, e));
+    app.querySelectorAll('.binder-tape').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); editTape(b); });
     wireTiles();
     wireJobs(app);
+  }
+  const setCount = n => (n === 1 ? '1 set' : `${n} sets`);
+  const binderCount = n => (n === 1 ? '1 binder' : `${n} binders`);
+  // Binders follow the set sort where it means something for a binder: its own age, its name, or its most recently used set.
+  function sortBinders(groups, mode) {
+    const latest = g => Math.max(g.binder.createdAt || 0, ...g.sets.map(c => c.updatedAt || c.createdAt || 0));
+    const by = {
+      newest: (a, b) => (b.binder.createdAt || 0) - (a.binder.createdAt || 0),
+      oldest: (a, b) => (a.binder.createdAt || 0) - (b.binder.createdAt || 0),
+      recent: (a, b) => latest(b) - latest(a),
+    }[mode];
+    return by ? groups.slice().sort(by) : groups; // name and progress: alphabetical, as Binders.group gives them
+  }
+
+  // The tape name tag. Pressing it turns it into a text box to rename the binder there and then.
+  function tapeHTML(b, size = '') {
+    return `<button type="button" class="binder-tape ${size}" data-id="${b.id}"${b.name.length > 12 ? ' data-long' : ''} title="Rename binder"><span class="binder-name">${esc(b.name)}</span></button>`;
+  }
+  // A binder drawn as a ring binder: sheets peeking out (more sets, more sheets), three rings on the spine,
+  // the tape label across the cover, and stickers showing the emojis of the first sets inside.
+  function binderCardHTML(b, sets) {
+    const sheets = Math.min(3, sets.length);
+    const stickers = sets.slice(0, 3).map((c, i) => `<span class="binder-sticker" data-i="${i}">${esc(Cover.emoji(c))}</span>`).join('');
+    return `<article class="binder-card" data-binder="${b.id}" data-shade="${binderShade(b)}">
+      <a class="binder-art" href="#creations/${b.id}" aria-label="${esc(t('Open binder'))}: ${esc(b.name)}" data-no-i18n>
+        <span class="binder-sheets" data-n="${sheets}" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="binder-cover" aria-hidden="true"><span class="binder-spine"></span><span class="binder-rings"><i></i><i></i><i></i></span><span class="binder-stickers">${stickers}</span></span>
+      </a>
+      ${tapeHTML(b)}
+      <div class="binder-foot">
+        <a href="#creations/${b.id}" class="binder-count">${esc(setCount(sets.length))}</a>
+        <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
+          <a href="#creations/${b.id}">${I('binder')} Open</a>
+          <button data-binder-act="rename" data-id="${b.id}">${I('pencil')} Rename binder</button>
+          <button data-binder-act="delete" data-id="${b.id}" class="danger">${I('trash')} Delete binder</button>
+        </div></details>
+      </div>
+    </article>`;
+  }
+
+  function editTape(btn) {
+    const u = currentUser(), b = Binders.find(u, btn.dataset.id); if (!b) return;
+    const inp = document.createElement('input');
+    inp.className = 'binder-tape-input ' + (btn.classList.contains('big') ? 'big' : '');
+    inp.value = b.name; inp.maxLength = Binders.MAX_NAME; inp.setAttribute('aria-label', t('Binder name'));
+    btn.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const finish = save => {
+      if (done) return; done = true;
+      if (save && Binders.cleanName(inp.value) !== b.name) {
+        const why = Binders.nameProblem(u, inp.value, b.id);
+        if (why) toast(t(why), 3500); else { b.name = Binders.cleanName(inp.value); saveUser(u); }
+      }
+      route();
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); };
+    inp.onblur = () => finish(true);
+  }
+
+  // Ask for a name; returns the new binder or null.
+  async function newBinderFlow() {
+    const u = currentUser();
+    const v = await modal({ title: 'New binder', okText: 'Create', body: `<input class="input" maxlength="${Binders.MAX_NAME}" placeholder="e.g. Biology">` });
+    if (v == null) return null;
+    const why = Binders.nameProblem(u, v);
+    if (why) { toast(t(why), 3500); return null; }
+    const b = { id: uid(), name: Binders.cleanName(v), createdAt: Date.now() };
+    u.binders = Binders.list(u).concat([b]); saveUser(u);
+    if (/^#creations/.test(location.hash)) route();
+    return b;
+  }
+
+  async function binderAction(action, id, e) {
+    const details = e.target.closest('details'); if (details) details.open = false;
+    const u = currentUser(), b = Binders.find(u, id); if (!b) return;
+    if (action === 'rename') {
+      const v = await modal({ title: 'Rename binder', okText: 'Save', body: `<input class="input" maxlength="${Binders.MAX_NAME}" value="${esc(b.name)}">` });
+      if (v == null) return;
+      const why = Binders.nameProblem(u, v, b.id);
+      if (why) return toast(t(why), 3500);
+      b.name = Binders.cleanName(v); saveUser(u); route();
+    } else if (action === 'delete') {
+      const inside = mine(await Store.all(), u).filter(c => Binders.of(u, c) === id);
+      const ok = await modal({ title: t('Delete binder "{name}"?', { name: b.name }), userTitle: true, okText: 'Delete binder', body: `<p>${inside.length ? 'The sets inside stay in Your creations. Only the binder goes.' : 'This binder is empty.'}</p>` });
+      if (!ok) return;
+      for (const c of inside) { delete c.binder; await putC(c); }
+      u.binders = Binders.list(u).filter(x => x.id !== id); saveUser(u);
+      toast('Binder deleted');
+      if (location.hash === `#creations/${id}`) location.hash = '#creations'; else route();
+    }
+  }
+
+  async function moveToBinder(c, binderId) {
+    const u = currentUser();
+    if ((Binders.of(u, c) || '') === (binderId || '')) return;
+    if (binderId) c.binder = binderId; else delete c.binder;
+    await putC(c);
+    const b = Binders.find(u, binderId);
+    toast(b ? t('Moved to {name}', { name: b.name }) : 'Taken out of the binder');
+    route();
+  }
+  async function moveFlow(c) {
+    const u = currentUser(), cur = Binders.of(u, c) || '__none';
+    const options = Binders.ordered(u).map(b => ({ value: b.id, label: b.name, icon: I('binder') }))
+      .concat([{ value: '__none', label: 'Not in a binder', icon: I('library') }, { value: '__new', label: 'New binder…', icon: I('plus') }]);
+    const v = await modal({ title: 'Move to binder', options, current: cur, onOpen(m) { m.querySelectorAll('.opt').forEach((o, i) => { if (i < options.length - 2) o.querySelector('b').setAttribute('data-no-i18n', ''); }); } });
+    if (v == null) return;
+    if (v === '__new') { const b = await newBinderFlow(); if (b) moveToBinder(c, b.id); return; }
+    moveToBinder(c, v === '__none' ? '' : v);
+  }
+
+  // Opening a binder: the binder lifts off the page, grows to fill it, and its cover swings open on the rings to show
+  // the paper inside, which fades into the binder's own page. Skipped for reduced motion or a modifier-click.
+  function openBinder(card, e) {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return;
+    e.preventDefault();
+    const id = card.dataset.binder, b = Binders.find(currentUser(), id); if (!b) return;
+    const from = card.querySelector('.binder-cover').getBoundingClientRect();
+    const box = app.getBoundingClientRect();
+    const top = Math.max(box.top, 64) + 8, left = box.left + 8, w = Math.max(220, box.width - 16), h = Math.max(240, Math.min(innerHeight - top - 16, w * 1.25));
+    const fly = document.createElement('div');
+    fly.className = 'binder-fly'; fly.dataset.shade = card.dataset.shade; fly.setAttribute('aria-hidden', 'true');
+    fly.innerHTML = `<div class="bf-page"><span class="bf-margin"></span><span class="bf-holes"><i></i><i></i><i></i></span><span class="bf-title" data-no-i18n>${esc(b.name)}</span></div>
+      <div class="bf-cover"><div class="bf-front"><span class="bf-spine"></span><span class="bf-rings"><i></i><i></i><i></i></span><span class="bf-tape" data-no-i18n>${esc(b.name)}</span></div><div class="bf-back"></div></div>`;
+    Object.assign(fly.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+    document.body.appendChild(fly);
+    card.classList.add('opening');
+    const grow = fly.animate([
+      { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' },
+      { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' },
+    ], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+    grow.finished.then(() => {
+      app.classList.add('binder-entering');
+      location.hash = `#creations/${id}`;
+      const swing = fly.querySelector('.bf-cover').animate([
+        { transform: 'rotateY(0deg)' }, { transform: 'rotateY(-100deg)', offset: .55 }, { transform: 'rotateY(-178deg)' },
+      ], { duration: 640, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' });
+      return swing.finished;
+    }).then(() => fly.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).finished)
+      .finally(() => { fly.remove(); setTimeout(() => app.classList.remove('binder-entering'), 400); });
+  }
+
+  // Desktop: drag a set tile onto a binder to file it.
+  function wireBinderDrops() {
+    app.querySelectorAll('.set-grid .tile:not(.job-tile)').forEach(tile => {
+      const id = tile.dataset.set; if (!id) return;
+      tile.draggable = true;
+      tile.ondragstart = e => { e.dataTransfer.setData('text/x-notely-set', id); e.dataTransfer.effectAllowed = 'move'; tile.classList.add('dragging'); app.classList.add('drag-on'); };
+      tile.ondragend = () => { tile.classList.remove('dragging'); app.classList.remove('drag-on'); };
+    });
+    app.querySelectorAll('.binder-card').forEach(card => {
+      card.ondragover = e => { if (e.dataTransfer.types.includes('text/x-notely-set')) { e.preventDefault(); card.classList.add('drop'); } };
+      card.ondragleave = e => { if (!card.contains(e.relatedTarget)) card.classList.remove('drop'); };
+      card.ondrop = async e => {
+        e.preventDefault(); card.classList.remove('drop'); app.classList.remove('drag-on');
+        const c = await Store.get(e.dataTransfer.getData('text/x-notely-set'));
+        if (c) moveToBinder(c, card.dataset.binder);
+      };
+    });
   }
   function wireTiles() { app.querySelectorAll('[data-action]').forEach(b => b.onclick = e => tileAction(b.dataset.action, b.dataset.id, e)); }
 
@@ -1100,7 +1309,7 @@
     const prepping = prep.get(c.id);
     const lectureNote = prepping ? `<span class="tile-prep"><span class="spinner"></span> ${esc(prepping.text)}</span>` : (c.lecture ? `<span class="tile-prep ok">${I('check')} Lecture ready</span>` : '');
     const cover = c.cover ? `style="background-image:url(${c.cover})"` : '';
-    return `<article class="tile">
+    return `<article class="tile" data-set="${c.id}">
       <div class="tile-cover" ${cover}>${c.cover ? '' : Cover.html(c)}</div>
       <div class="tile-body">
         ${kickerHTML(c)}
@@ -1109,6 +1318,7 @@
           <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
             <button data-action="rename" data-id="${c.id}">${I('pencil')} Rename</button>
             <button data-action="view" data-id="${c.id}">${I('layers')} View cards</button>
+            <button data-action="move" data-id="${c.id}">${I('binder')} Move to binder</button>
             <button data-action="delete" data-id="${c.id}" class="danger">${I('trash')} Delete</button>
           </div></details>
         </div>
@@ -1149,6 +1359,8 @@
     if (action === 'rename') {
       const v = await modal({ title: 'Rename', okText: 'Save', body: `<input class="input" value="${esc(c.name)}" maxlength="80">` });
       if (v && v.trim()) { c.name = v.trim(); await putC(c); refresh(); }
+    } else if (action === 'move') {
+      await moveFlow(c);
     } else if (action === 'view') {
       await modal({ title: c.name, userTitle: true, okText: 'Close', body: `<div class="cardlist"><p class="summary">${esc(c.summary || '')}</p>${c.cards.map(k => `<div class="cardrow"><b>${esc(k.front)}</b><span>${esc(k.back)}</span></div>`).join('')}</div>` });
     } else if (action === 'delete') {
@@ -1725,6 +1937,6 @@
     route();
     // On every page load, quietly catch up with the cloud (including sets deleted on another device).
     const p = Cloud.enabled() && Cloud.profile();
-    if (p) syncDown(p).then(changed => { if (changed && /^#?(home|creations)?$/.test(location.hash)) route(); });
+    if (p) syncDown(p).then(changed => { if (changed && /^#?(home|creations(\/[\w-]+)?)?$/.test(location.hash)) route(); });
   });
 })();
