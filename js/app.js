@@ -997,9 +997,9 @@
       const step = GS_STEPS.find(x => x.id === b.dataset.gs);
       if (step.id === 'avatar') return chooseAvatar(u);
       if (step.href) { location.hash = step.href; return; }
-      // Roadmap, Notemon and Lecture open your newest set (for a lecture, one written in English).
+      // Roadmap, Notemon and Lecture open your newest set.
       // With no set yet, the sample set lets you try them before adding a key.
-      let c = step.go === 'lecture' ? list.find(x => I18N.lectureOK(x)) : list[0];
+      let c = list[0];
       if (!c) { b.disabled = true; c = await sampleCreation(u); await putC(c); toast('Sample added'); }
       location.hash = `#${step.go}/${c.id}`;
     });
@@ -1118,7 +1118,7 @@
         <div class="row tile-actions">
           ${roadmapButton(c)}
           <a class="btn secondary" href="#notemon/${c.id}">${I('swords')} Notemon</a>
-          ${I18N.lectureOK(c) ? `<a class="btn secondary" href="#lecture/${c.id}">${I('lecture')} Lecture</a>` : `<span class="btn secondary" aria-disabled="true" title="Lectures are English-only for now">${I('lecture')} Lecture</span>`}
+          <a class="btn secondary" href="#lecture/${c.id}">${I('lecture')} Lecture</a>
         </div>
       </div>
     </article>`;
@@ -1423,18 +1423,25 @@
     return c;
   }
 
+  // The language Claude writes a lecture in, named in English for the prompt ("German", "Simplified Chinese").
+  function lectureLangName(code) {
+    try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code === 'zh' ? 'zh-Hans' : code) || 'English'; } catch (e) { return 'English'; }
+  }
+
   // Background: write the lecture with Claude, then generate its audio, right after a set is created.
   const prep = new Map(); // creation id -> { text }
   async function prepareLecture(c) {
-    if (prep.has(c.id) || !I18N.lectureOK(c)) return; // lectures are read in English only for now
+    if (prep.has(c.id)) return;
     prep.set(c.id, { text: 'Writing lecture…' });
     try {
       const s = settings();
       if (!c.lecture) {
-        const r = await API.lecture({ creation: c, apiKey: s.apiKey, model: s.model });
+        // Lectures are written and read in the interface language.
+        const lang = I18N.lang;
+        const r = await API.lecture({ creation: c, apiKey: s.apiKey, model: s.model, langName: lectureLangName(lang) });
         const sections = (r.sections || []).map(x => ({ heading: String(x.heading || '').trim(), paragraphs: (x.paragraphs || []).map(t => String(t).trim()).filter(Boolean) })).filter(x => x.paragraphs.length);
         if (!sections.length) throw new Error('empty lecture');
-        c.lecture = { title: r.title || c.name, sections, createdAt: Date.now(), model: r._model };
+        c.lecture = { title: r.title || c.name, sections, createdAt: Date.now(), model: r._model, lang };
         c.audioClips = {};
         await putC(c);
       }
@@ -1454,17 +1461,12 @@
   }
   // One list per topic, each row a label on the left and its control on the right. Every control saves the
   // moment it changes (there is no Save button). Rarely needed things sit under "More options".
-  const VOICES = [
-    ['af_heart', 'Heart', 'American English, female'], ['af_bella', 'Bella', 'American English, female'],
-    ['af_sky', 'Sky', 'American English, female'], ['af_nicole', 'Nicole', 'American English, female'],
-    ['af_sarah', 'Sarah', 'American English, female'], ['am_michael', 'Michael', 'American English, male'],
-    ['am_adam', 'Adam', 'American English, male'], ['bf_emma', 'Emma', 'British English, female'],
-    ['bm_george', 'George', 'British English, male'], ['bm_lewis', 'Lewis', 'British English, male'],
-  ];
   function renderSettings() {
     const s = settings(), u = currentUser();
     const row = (label, desc, control, cls = '') => `<div class="set-row ${cls}"><div class="set-text"><b>${label}</b>${desc ? `<small>${desc}</small>` : ''}</div><div class="set-ctl">${control}</div></div>`;
     const toggle = (id, on, disabled) => `<label class="switch"><input type="checkbox" role="switch" id="${id}" ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span class="sr-only">On</span></label>`;
+    // Lecture voice: the voices for the interface language, since lectures are written in it.
+    const vLang = I18N.lang, vOpts = AudioGen.voiceOptions(vLang), vCur = AudioGen.voiceFor(vLang);
     const pwDesc = u.cloud ? 'Use it to log in on any device.' : !u.passHash ? 'Not set' : u.passwordChangedAt ? 'Changed ' + relTime(u.passwordChangedAt) : 'Use it to log in on this device.';
     app.innerHTML = `<section class="settings">
       <h1>Settings</h1>
@@ -1489,7 +1491,7 @@
       <div class="set-group">
         ${row('Color mode', '', `<div class="mode-switch" role="group" aria-label="Color mode">${[['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']].map(([v, ic, l]) => `<button type="button" data-color-mode="${v}" aria-pressed="${NotelyMode.get() === v}">${I(ic)} ${l}</button>`).join('')}</div>`, 'inline')}
         ${row('Language', '', I18N.selectHTML('boxed'), 'inline')}
-        ${row('Lecture voice', 'Reads your lectures aloud.', `<select class="input" id="kokoroVoice" aria-label="Lecture voice">${VOICES.map(([v, n, d]) => `<option value="${v}" ${(s.kokoroVoice || AudioGen.DEFAULT_VOICE) === v ? 'selected' : ''}>${n} · ${d}</option>`).join('')}</select>`)}
+        ${row('Lecture voice', 'Reads your lectures aloud.', `<select class="input" id="kokoroVoice" aria-label="Lecture voice">${vOpts.map(([v, n, d]) => `<option value="${v}" ${vCur === v ? 'selected' : ''}>${esc(AudioGen.engineName(vLang))} ${n} · ${d}</option>`).join('')}</select>`)}
         ${row('Make lectures automatically', 'Writes a lecture and its audio each time you create a set.', toggle('autoLecture', s.autoLecture !== false), 'inline')}
       </div>
 
@@ -1511,7 +1513,7 @@
         <summary>${I('chevronRight', 'chev')} More options</summary>
         <div class="set-group">
           ${row('Claude model', 'The model that writes your sets and lectures.', `<select class="input" id="model" aria-label="Claude model">${MODELS.map(([v, l]) => `<option value="${v}" ${s.model === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-          ${row('Faster lecture audio', navigator.gpu ? 'Uses your graphics card. The first time, it downloads a 326 MB voice model instead of 92 MB.' : 'Needs a graphics card this browser can use. Not available here.', toggle('audioGpu', s.audioGpu && navigator.gpu, !navigator.gpu), 'inline')}
+          ${row('Faster lecture audio', !navigator.gpu ? 'Needs a graphics card this browser can use. Not available here.' : AudioGen.engineOf(vLang) === 'kokoro' ? 'Uses your graphics card. The first time, it downloads a 326 MB voice model instead of 92 MB.' : 'Uses your graphics card to make lecture audio.', toggle('audioGpu', s.audioGpu && navigator.gpu, !navigator.gpu), 'inline')}
           ${row('Sample set', 'Adds a ready-made set about photosynthesis to try things out.', `<button class="btn secondary" id="sample">Add</button>`, 'inline')}
         </div>
         <h3 class="set-sub">Local audio helper</h3>
@@ -1567,7 +1569,11 @@
 
     // Preferences. Light/Dark applies and is remembered right away (localStorage notely.appearance, see index.html).
     app.querySelectorAll('[data-color-mode]').forEach(b => b.onclick = () => { NotelyMode.set(b.dataset.colorMode); app.querySelectorAll('[data-color-mode]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-    app.querySelector('#kokoroVoice').onchange = e => { save({ kokoroVoice: e.target.value }); toast('Voice saved. New lectures will use it.'); };
+    app.querySelector('#kokoroVoice').onchange = e => {
+      if (vLang === 'en') save({ kokoroVoice: e.target.value });
+      else save({ lectureVoices: Object.assign({}, settings().lectureVoices, { [vLang]: e.target.value }) });
+      toast('Voice saved. New lectures will use it.');
+    };
     app.querySelector('#autoLecture').onchange = e => save({ autoLecture: e.target.checked });
     app.querySelector('#model').onchange = e => save({ model: e.target.value });
     app.querySelector('#audioGpu').onchange = e => save({ audioGpu: e.target.checked });
@@ -1625,12 +1631,12 @@
     const root = app.querySelector('#game');
     const u = currentUser();
     if (kind === 'lecture') {
-      if (!I18N.lectureOK(c)) { root.innerHTML = '<div class="empty small"><p>Lectures are only available for notes written in English for now. Flash cards, games and quizzes work in every language.</p></div>'; return; }
       const s = settings();
       cleanup = Lecture.render(root, c, {
         settings: s,
         saveSettings: patch => Store.settings.update(patch),
-        generate: () => API.lecture({ creation: c, apiKey: s.apiKey, model: s.model }),
+        lang: () => I18N.lang,
+        generate: () => API.lecture({ creation: c, apiKey: s.apiKey, model: s.model, langName: lectureLangName(I18N.lang) }),
         save: cc => putC(cc),
         done: r => onDone(c, r),
         started: () => { const me = currentUser(); if (me && markStep(me, 'lecture')) { saveUser(me); renderChrome(); } },

@@ -66,7 +66,7 @@ const Landing = (() => {
       chips: ['10 species', 'Combos', 'Finishers'] },
     { icon: I('lecture'), title: 'Spoken lectures', text: 'A short lecture from your set, read aloud while each word lights up.',
       intro: 'For the walk to school, or a second pass before bed.',
-      points: ['Claude writes the lecture from your own set.', 'It is read aloud in your browser, and each word lights up as it is said.', 'Lectures are in English for now.'],
+      points: ['Claude writes the lecture from your own set.', 'It is read aloud in your browser, and each word lights up as it is said.', 'Lectures come in all nine languages of the app.'],
       chips: [], listen: true },
     { icon: I('key'), title: 'Your own Claude key', text: 'Notely is free. Claude runs on your own API key, at a few cents a set.',
       intro: 'No plans, no ads, and nobody in the middle.',
@@ -79,7 +79,7 @@ const Landing = (() => {
     ['How do I get a key?', 'Sign up at console.anthropic.com, add a little credit and create an API key. Then paste it into Settings in Notely. The getting-started checklist walks you through it.'],
     ['Where do my photos go?', 'Photos are compressed in your browser and sent only to the Claude API. Your sets are saved with your account, so they are there on every device you log in on.'],
     ['Does it work on my phone?', 'Yes. Notely runs in the browser on phones, tablets and computers, and on a phone the Create page can take the photos with your camera.'],
-    ['Which languages does it speak?', 'The app is in English, Spanish, French, German, Portuguese, Italian, Chinese, Japanese and Korean. Claude writes your cards in the language of your notes. Lectures are in English for now.'],
+    ['Which languages does it speak?', 'The app is in English, Spanish, French, German, Portuguese, Italian, Chinese, Japanese and Korean. Claude writes your cards in the language of your notes, and your lectures in the language you use the app in.'],
   ];
 
   function render(root, { user } = {}) {
@@ -436,7 +436,7 @@ const Landing = (() => {
           <div><p class="lp-lec-title" translate="no">Photosynthesis, explained</p><p class="lp-lec-meta"><span>Section 1 of 4</span></p></div>
         </div>
         <p class="lp-said" id="lp-said" translate="no" data-no-i18n></p>
-        <p class="lp-lec-note">${I('volume')} <span>Lectures are in English for now.</span></p>`;
+        <p class="lp-lec-note">${I('volume')} <span>Lectures come in all nine languages of the app.</span></p>`;
       const player = listen(pane.querySelector('#lp-said'), pane.querySelector('#lp-play'), { alive, still });
       setLecture(player);
     },

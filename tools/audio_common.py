@@ -13,7 +13,7 @@ DEFAULT_VOICE = "af_heart"
 SAMPLE_RATE = 24000
 
 # Same regex as splitSentences() in js/lecture.js
-SENT_RE = re.compile(r"[^.!?]+(?:[.!?]+[\"'”’)\]]*|$)")
+SENT_RE = re.compile(r"[^.!?。！？]+(?:[.!?。！？]+[\"'”’)\]」』]*|$)")
 WORD_RE = re.compile(r"\S+")
 
 
