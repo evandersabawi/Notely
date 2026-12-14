@@ -147,9 +147,9 @@ ${G.monsters}
 
   const LECTURE_SYSTEM = `You are a warm, engaging teacher recording a spoken lecture for one student, based on that student's own notes.
 
-Write exactly what you would say out loud. Natural spoken sentences only: no markdown, no bullet points, no lists, no stage directions, no headings inside the paragraphs (headings are shown on screen, not spoken). Avoid symbols that read badly aloud; say "carbon dioxide" rather than "CO2" unless the notes are formula-heavy.
+Write exactly what you would say out loud. Natural spoken sentences only: no markdown, no bullet points, no lists, no stage directions, no headings inside the paragraphs (headings are shown on screen, not spoken). A speech engine reads your text exactly as written, so avoid symbols that read badly aloud: say "carbon dioxide" rather than "CO2" unless the notes are formula-heavy, and write numbers, dates, units, percentages and abbreviations out as words, the way you would say them.
 
-Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence hook about why the topic matters. Teach the ideas in a sensible order so each builds on the last. Use a concrete example or analogy where it helps. Once or twice, ask the student a quick "pause and think" question, then answer it. Finish with a short recap of the key points. Write in the same language as the notes. Do not invent facts that are not supported by the notes.`;
+Aim for 700 to 1100 words in 4 to 7 sections. Open with a one-or-two-sentence hook about why the topic matters. Teach the ideas in a sensible order so each builds on the last. Use a concrete example or analogy where it helps. Once or twice, ask the student a quick "pause and think" question, then answer it. Finish with a short recap of the key points. Write the whole lecture (title, headings and paragraphs) in the language the student asks for, even when the notes are in another language: translate the ideas naturally, and when the class's own term for something would help, say it once as the notes have it. Do not invent facts that are not supported by the notes.`;
 
   function modeHint(mode) {
     return {
@@ -202,8 +202,15 @@ The student has also attached photos of their own notes on this topic. Use both:
     return content;
   }
 
-  // Study set -> the user message for a spoken lecture (text only, no photos needed).
-  function lectureContent(c) {
+  // Spoken-text tips for languages that need them.
+  const LECTURE_LANG_TIPS = {
+    Japanese: ' Use everyday kanji, and write rare or ambiguous words in kana so they are read correctly. End sentences with 。',
+    'Simplified Chinese': ' Use simplified characters and Chinese punctuation (，。？！).',
+    Korean: ' Write in Hangul; avoid Hanja.',
+  };
+  // Study set -> the user message for a spoken lecture (text only, no photos needed). `langName` is the
+  // language to write it in, named in English (the app's interface language); English if not given.
+  function lectureContent(c, langName = 'English') {
     const lines = [
       `Set title: ${c.name}`, `Subject: ${c.subject || 'unknown'}`, `Summary: ${c.summary || ''}`, '',
       ...(c.topics && c.topics.length ? ['Topics, in teaching order: ' + c.topics.map(t => t.name).join('; '), ''] : []),
@@ -212,7 +219,7 @@ The student has also attached photos of their own notes on this topic. Use both:
       'Quiz questions the student will face (use them to decide what to emphasise):',
       ...(c.questions || []).slice(0, 15).map(q => `- ${q.question} (answer: ${q.choices[q.answer]})`),
       ...(c.written || []).slice(0, 8).map(q => `- ${q.question} (answer: ${q.answer})`),
-      '', 'Write the lecture now.',
+      '', `Write the lecture in ${langName}.${LECTURE_LANG_TIPS[langName] || ''}`, 'Write the lecture now.',
     ];
     return [{ type: 'text', text: lines.join('\n') }];
   }

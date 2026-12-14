@@ -27,7 +27,7 @@ const Landing = (() => {
     { icon: I('quiz'), title: 'Quizzes by topic', text: 'Multiple choice and short written answers, scored topic by topic.', more: 'Written answers forgive small typos, and you can mark yourself right when Notely is too strict.' },
     { icon: I('book'), title: 'Lessons on your mistakes', text: 'After a quiz, Claude writes a short lesson about what you actually got wrong.', more: 'Then a quiz on just those topics. The path keeps growing until every topic is at 80% or better.' },
     { icon: Icons.monster(0, 'lp-mon'), title: 'Notemon battles', text: 'Monsters named after your subject. Pick a move, answer a question and land the hit.', more: 'Chain moves into combos, save energy for a Finisher and catch all five, up to the boss.' },
-    { icon: I('lecture'), title: 'Spoken lectures', text: 'Claude writes a short lecture from your set and reads it aloud while each word lights up.', more: 'Lectures are in English for now.', listen: true },
+    { icon: I('lecture'), title: 'Spoken lectures', text: 'Claude writes a short lecture from your set and reads it aloud while each word lights up.', more: 'Lectures come in all nine languages of the app.', listen: true },
     { icon: GLOBE, title: 'Nine languages', text: 'Menus and buttons in nine languages, in Light or Dark.', more: 'Claude writes your cards in the language of your notes.' },
     { icon: I('trophy'), title: 'Final check', text: 'Once every topic is mastered, one mixed quiz across the whole set.', more: 'Pass it and the set turns gold.' },
   ];
@@ -38,7 +38,7 @@ const Landing = (() => {
     ['What does it cost?', 'Notely is free. You pay Anthropic directly for what Claude uses with your key, which is usually a few cents a set.'],
     ['Where do my photos go?', 'Photos are compressed in your browser and sent only to the Claude API. Your sets are saved with your account, so they are there on every device you log in on.'],
     ['Does it work on my phone?', 'Yes. Notely runs in the browser on phones, tablets and computers, and on a phone the Create page can take the photos with your camera.'],
-    ['Which languages does it speak?', 'The app is in English, Spanish, French, German, Portuguese, Italian, Chinese, Japanese and Korean. Claude writes your cards in the language of your notes. Lectures are in English for now.'],
+    ['Which languages does it speak?', 'The app is in English, Spanish, French, German, Portuguese, Italian, Chinese, Japanese and Korean. Claude writes your cards in the language of your notes, and your lectures in the language you use the app in.'],
   ];
 
   function render(root, { user } = {}) {

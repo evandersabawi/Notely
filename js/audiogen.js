@@ -1,13 +1,43 @@
 // Generates lecture audio automatically and keeps it in the creation (IndexedDB), so Play never synthesizes.
 // Sources, in order: clips already published in audio/manifest.json (exact word timings), clips already saved
-// on this device, the optional local Python helper (tools/start_audio_helper.bat, exact timings), and finally
-// Kokoro running inside the browser (kokoro-js, nothing to install; word timing estimated per sentence).
+// on this device, the optional local Python helper (tools/start_audio_helper.bat, English only, exact timings),
+// and finally a voice model running inside the browser (nothing to install; word timing estimated per sentence):
+// Kokoro for English and Chinese (js/kokoro-worker.js), Supertonic 3 for German, Spanish, French, Italian,
+// Portuguese, Japanese and Korean (js/supertonic-worker.js). A lecture's language is c.lecture.lang ('en' if unset).
 const AudioGen = (() => {
   const DEFAULT_VOICE = 'af_heart';
   const settings = () => Store.settings.get();
   const helperUrl = () => (settings().helperUrl || 'http://localhost:8788').replace(/\/$/, '');
   const voice = () => settings().kokoroVoice || DEFAULT_VOICE;
   const engine = () => settings().audioEngine || 'auto'; // auto | browser | helper
+
+  // ---------- voices per language ----------
+  // Each entry: [id, name, description]. Descriptions are English and translated by js/i18n.js.
+  const ST_VOICES = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'].map(v => [v, v, v[0] === 'F' ? 'female' : 'male']);
+  const VOICES = {
+    en: [
+      ['af_heart', 'Heart', 'American English, female'], ['af_bella', 'Bella', 'American English, female'],
+      ['af_sky', 'Sky', 'American English, female'], ['af_nicole', 'Nicole', 'American English, female'],
+      ['af_sarah', 'Sarah', 'American English, female'], ['am_michael', 'Michael', 'American English, male'],
+      ['am_adam', 'Adam', 'American English, male'], ['bf_emma', 'Emma', 'British English, female'],
+      ['bm_george', 'George', 'British English, male'], ['bm_lewis', 'Lewis', 'British English, male'],
+    ],
+    zh: [
+      ['zf_xiaobei', 'Xiaobei', 'female'], ['zf_xiaoni', 'Xiaoni', 'female'], ['zf_xiaoxiao', 'Xiaoxiao', 'female'], ['zf_xiaoyi', 'Xiaoyi', 'female'],
+      ['zm_yunjian', 'Yunjian', 'male'], ['zm_yunxi', 'Yunxi', 'male'], ['zm_yunxia', 'Yunxia', 'male'], ['zm_yunyang', 'Yunyang', 'male'],
+    ],
+  };
+  const ST_LANGS = ['de', 'es', 'fr', 'it', 'pt', 'ja', 'ko'];
+  const engineOf = lang => (lang === 'en' || lang === 'zh' || !ST_LANGS.includes(lang)) ? 'kokoro' : 'supertonic';
+  const engineName = lang => engineOf(lang) === 'kokoro' ? 'Kokoro' : 'Supertonic';
+  const voiceOptions = lang => VOICES[lang] || (ST_LANGS.includes(lang) ? ST_VOICES : VOICES.en);
+  // The chosen voice for a language (Settings > Lecture voice saves one per language).
+  function voiceFor(lang) {
+    if (!lang || lang === 'en' || !voiceOptions(lang).length) return voice();
+    const v = (settings().lectureVoices || {})[lang];
+    const opts = voiceOptions(lang);
+    return opts.some(o => o[0] === v) ? v : opts[0][0];
+  }
 
   async function sha256(text) {
     if (!crypto.subtle) return null;
@@ -38,37 +68,49 @@ const AudioGen = (() => {
     return out;
   }
 
-  // ---------- in-browser Kokoro (web worker) ----------
-  let worker = null, ready = null, nextId = 1; const pending = new Map(); const progressListeners = new Set();
-  function getWorker() {
-    if (worker) return worker;
-    worker = new Worker('js/kokoro-worker.js', { type: 'module' });
-    worker.onmessage = e => {
-      const m = e.data;
-      if (m.type === 'progress') { progressListeners.forEach(fn => fn(m)); return; }
-      if (m.type === 'ready') { const p = pending.get('load'); if (p) { pending.delete('load'); p.resolve(m); } return; }
-      const p = pending.get(m.id); if (!p) return; pending.delete(m.id);
+  // ---------- in-browser voice models (one web worker per engine) ----------
+  const WORKERS = {
+    kokoro: { url: 'js/kokoro-worker.js?v=2', opts: { type: 'module' }, name: 'Kokoro', mb: 92, gpuMb: 326 },
+    supertonic: { url: 'js/supertonic-worker.js?v=1', opts: {}, name: 'Supertonic', mb: 398, gpuMb: 398 },
+  };
+  let nextId = 1;
+  const engines = {}; // engine -> { worker, ready, pending, listeners }
+  function eng(name) {
+    if (engines[name]) return engines[name];
+    const e = engines[name] = { worker: null, ready: null, pending: new Map(), listeners: new Set() };
+    e.worker = new Worker(WORKERS[name].url, WORKERS[name].opts);
+    e.worker.onmessage = ev => {
+      const m = ev.data;
+      if (m.type === 'progress') { e.listeners.forEach(fn => fn(m)); return; }
+      if (m.type === 'ready') { const p = e.pending.get('load'); if (p) { e.pending.delete('load'); p.resolve(m); } return; }
+      const p = e.pending.get(m.id); if (!p) return; e.pending.delete(m.id);
       if (m.type === 'error') p.reject(new Error(m.message)); else p.resolve(m);
     };
-    worker.onerror = e => { const err = new Error('Kokoro worker failed: ' + (e.message || 'unknown')); pending.forEach(p => p.reject(err)); pending.clear(); ready = null; };
-    return worker;
+    e.worker.onerror = ev => {
+      const err = new Error(`${WORKERS[name].name} worker failed: ` + (ev.message || 'unknown'));
+      e.pending.forEach(p => p.reject(err)); e.pending.clear();
+      e.worker.terminate(); delete engines[name]; // a fresh worker next time
+    };
+    return e;
   }
-  function loadModel(onProgress) {
-    if (onProgress) progressListeners.add(onProgress);
-    if (!ready) {
+  function loadModel(onProgress, name = 'kokoro') {
+    const e = eng(name);
+    if (onProgress) e.listeners.add(onProgress);
+    if (!e.ready) {
       const gpu = !!settings().audioGpu && !!navigator.gpu;
-      ready = new Promise((resolve, reject) => {
-        pending.set('load', { resolve, reject });
-        getWorker().postMessage({ type: 'load', dtype: gpu ? 'fp32' : 'q8', device: gpu ? 'webgpu' : 'wasm' });
-      }).catch(err => { ready = null; throw err; });
+      e.ready = new Promise((resolve, reject) => {
+        e.pending.set('load', { resolve, reject });
+        e.worker.postMessage({ type: 'load', dtype: gpu ? 'fp32' : 'q8', device: gpu ? 'webgpu' : 'wasm' });
+      }).catch(err => { e.ready = null; throw err; });
     }
-    return ready.finally(() => { if (onProgress) progressListeners.delete(onProgress); });
+    return e.ready.finally(() => { if (onProgress) e.listeners.delete(onProgress); });
   }
-  function webSynth(text) {
+  function webSynth(text, lang = 'en') {
+    const e = eng(engineOf(lang));
     return new Promise((resolve, reject) => {
       const id = nextId++;
-      pending.set(id, { resolve, reject });
-      getWorker().postMessage({ type: 'synth', id, text, voice: voice() });
+      e.pending.set(id, { resolve, reject });
+      e.worker.postMessage({ type: 'synth', id, text, lang, voice: voiceFor(lang) });
     });
   }
   function wavBlob(f32, sr) {
@@ -82,7 +124,7 @@ const AudioGen = (() => {
   // Word timing estimate for browser-made clips: share the sentence's duration by word length, with a little
   // extra weight for punctuation pauses. Sentence boundaries are exact; word positions are approximate.
   function estimateWords(words, dur) {
-    const w = words.map(t => t.length + (/[,;:.!?]$/.test(t) ? 2 : 0) + 1);
+    const w = words.map(t => t.length + (/[,;:.!?，、；：。！？]$/.test(t) ? 2 : 0) + 1);
     const total = w.reduce((a, b) => a + b, 0) || 1;
     let t = 0.05; const out = [];
     for (const x of w) { const d = (dur - 0.1) * x / total; out.push([+t.toFixed(3), +(t + d).toFixed(3)]); t += d; }
@@ -102,16 +144,19 @@ const AudioGen = (() => {
     const report = p => { job.progress = Object.assign(job.progress, p); job.listeners.forEach(fn => { try { fn(job.progress); } catch (e) { /* ignore */ } }); };
     job.promise = (async () => {
       const sents = sentencesOf(c.lecture);
+      const lang = c.lecture.lang || 'en', wordsOf = s => Lecture.words(s, lang).map(w => w.text);
+      const kind = engineOf(lang), W = WORKERS[kind];
       const hashes = await Promise.all(sents.map(sha256));
       const manifest = await Lecture.loadManifest();
       const published = (manifest && manifest.sentences) || {};
       c.audioClips = c.audioClips || {};
       const missing = [];
-      sents.forEach((s, i) => { const h = hashes[i]; if (!h) return; if (published[h] && published[h].words && published[h].words.length === s.split(/\s+/).filter(Boolean).length) return; if (validClip(c.audioClips[h])) return; missing.push({ s, h }); });
+      sents.forEach((s, i) => { const h = hashes[i]; if (!h) return; if (published[h] && published[h].words && published[h].words.length === wordsOf(s).length) return; if (validClip(c.audioClips[h])) return; missing.push({ s, h }); });
       const total = missing.length;
       if (!total) { report({ phase: 'done', done: 0, total: 0, text: 'Audio ready' }); return { generated: 0, missing: 0 }; }
       let generated = 0, source = 'browser';
-      const useHelper = engine() !== 'browser' && await helperHealth(true);
+      // The local helper only speaks English; other languages are always made in the browser.
+      const useHelper = lang === 'en' && engine() !== 'browser' && await helperHealth(true);
       if (useHelper) {
         source = 'helper';
         report({ phase: 'generating', done: 0, total, source, text: `Generating audio on your PC… 0/${total}` });
@@ -122,22 +167,22 @@ const AudioGen = (() => {
           if (save) await save(c);
           report({ done: Math.min(total, i + batch.length), text: `Generating audio on your PC… ${Math.min(total, i + batch.length)}/${total}` });
         }
-      } else if (engine() === 'helper') {
+      } else if (engine() === 'helper' && lang === 'en') {
         throw new Error('The audio helper is not running. Start tools/start_audio_helper.bat, or switch the audio engine to Auto in Settings.');
       } else {
-        report({ phase: 'loading', done: 0, total, source, text: 'Loading the Kokoro voice model…' });
+        report({ phase: 'loading', done: 0, total, source, text: `Loading the ${W.name} voice model…` });
+        const mb = settings().audioGpu && navigator.gpu ? W.gpuMb : W.mb;
         await loadModel(p => {
-          if (p.status === 'progress' && p.file && /onnx|bin/.test(p.file)) report({ text: `Downloading the voice model (one time, ${Math.round((p.total || 0) / 1048576) || '~92'} MB)… ${Math.round(p.progress || 0)}%` });
+          if (p.status === 'progress' && p.file && /onnx|bin/.test(p.file)) report({ text: `Downloading the voice model (one time, ${Math.round((p.total || 0) / 1e6) || mb} MB)… ${Math.round(p.progress || 0)}%` });
           else if (p.status === 'ready') report({ text: 'Voice model ready' });
-        });
+        }, kind);
         report({ phase: 'generating', text: `Generating audio in your browser… 0/${total}` });
         const t0 = Date.now();
         for (let i = 0; i < missing.length; i++) {
           const m = missing[i];
-          const r = await webSynth(m.s);
+          const r = await webSynth(m.s, lang);
           const dur = r.audio.length / r.sr;
-          const words = m.s.split(/\s+/).filter(Boolean);
-          c.audioClips[m.h] = { blob: wavBlob(r.audio, r.sr), dur: +dur.toFixed(3), words: estimateWords(words, dur), voice: voice(), src: 'browser', approx: true };
+          c.audioClips[m.h] = { blob: wavBlob(r.audio, r.sr), dur: +dur.toFixed(3), words: estimateWords(wordsOf(m.s), dur), voice: voiceFor(lang), lang, src: 'browser', approx: true };
           generated++;
           if (save && (generated % 4 === 0 || i === missing.length - 1)) await save(c);
           const per = (Date.now() - t0) / (i + 1), left = Math.round(per * (missing.length - i - 1) / 1000);
@@ -153,5 +198,5 @@ const AudioGen = (() => {
   }
   const jobFor = id => jobs.get(id) || null;
 
-  return { ensure, jobFor, helperHealth, loadModel, sentencesOf, sha256, validClip, DEFAULT_VOICE };
+  return { ensure, jobFor, helperHealth, loadModel, sentencesOf, sha256, validClip, DEFAULT_VOICE, VOICES, ST_VOICES, voiceOptions, voiceFor, engineName, engineOf };
 })();

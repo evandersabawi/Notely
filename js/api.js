@@ -183,8 +183,8 @@ const API = (() => {
   }
 
   // Study set -> spoken lecture script (text only, no photos needed).
-  async function lecture({ creation, apiKey, model: m }) {
-    return request({ apiKey, model: m, system: LECTURE_SYSTEM, content: Prompts.lectureContent(creation), schema: LECTURE_SCHEMA, maxTokens: 16000, effort: 'medium' });
+  async function lecture({ creation, apiKey, model: m, langName }) {
+    return request({ apiKey, model: m, system: LECTURE_SYSTEM, content: Prompts.lectureContent(creation, langName), schema: LECTURE_SCHEMA, maxTokens: 16000, effort: 'medium' });
   }
 
   // Older set without topics -> topic groups (by item index). Small, text only.
