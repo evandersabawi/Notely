@@ -1065,4 +1065,13 @@ I18N.register('it', {
   "Move to binder": "Sposta nel raccoglitore",
   "New binder…": "Nuovo raccoglitore…",
   "This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.": "Questo raccoglitore è vuoto. Apri il menu ⋯ di un set e scegli Sposta nel raccoglitore, oppure trascina un set su questo raccoglitore in Le tue creazioni.",
+  "Install app": "Installa l'app",
+  "Install Notely as an app": "Installa Notely come app",
+  "Install Notely": "Installa Notely",
+  "You are using the Notely app.": "Stai usando l'app di Notely.",
+  "Notely is installed on this device. Open it from your desktop, Start menu or home screen.": "Notely è installato su questo dispositivo. Aprilo dal desktop, dal menu Start o dalla schermata Home.",
+  "Opens in its own window, with an icon on your desktop or home screen, and works offline.": "Si apre in una finestra tutta sua, con un'icona sul desktop o sulla schermata Home, e funziona offline.",
+  "In Safari, tap Share, then Add to Home Screen.": "In Safari, tocca Condividi, poi Aggiungi alla schermata Home.",
+  "In Chrome or Edge, use the install icon in the address bar, or Install Notely in the browser menu.": "In Chrome o Edge, usa l'icona di installazione nella barra degli indirizzi, oppure Installa Notely nel menu del browser.",
+  "Notely is installed. Open it from your desktop, Start menu or home screen.": "Notely è installato. Aprilo dal desktop, dal menu Start o dalla schermata Home.",
 });

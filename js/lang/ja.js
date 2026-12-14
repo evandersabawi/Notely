@@ -1065,4 +1065,13 @@ I18N.register('ja', {
   "Move to binder": "バインダーに移動",
   "New binder…": "新しいバインダー…",
   "This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.": "このバインダーは空です。セットの ⋯ メニューから「バインダーに移動」を選ぶか、「作成したセット」でセットをこのバインダーにドラッグしてください。",
+  "Install app": "アプリをインストール",
+  "Install Notely as an app": "Notely をアプリとしてインストール",
+  "Install Notely": "Notely をインストール",
+  "You are using the Notely app.": "Notely アプリを使用中です。",
+  "Notely is installed on this device. Open it from your desktop, Start menu or home screen.": "Notely はこのデバイスにインストール済みです。デスクトップ、スタートメニュー、またはホーム画面から開けます。",
+  "Opens in its own window, with an icon on your desktop or home screen, and works offline.": "専用のウィンドウで開き、デスクトップやホーム画面にアイコンが置かれます。オフラインでも使えます。",
+  "In Safari, tap Share, then Add to Home Screen.": "Safari で「共有」をタップし、「ホーム画面に追加」を選んでください。",
+  "In Chrome or Edge, use the install icon in the address bar, or Install Notely in the browser menu.": "Chrome または Edge で、アドレスバーのインストールアイコンか、ブラウザのメニューの「Notely をインストール」を使ってください。",
+  "Notely is installed. Open it from your desktop, Start menu or home screen.": "Notely をインストールしました。デスクトップ、スタートメニュー、またはホーム画面から開けます。",
 });

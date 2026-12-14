@@ -1065,4 +1065,13 @@ I18N.register('es', {
   "Move to binder": "Mover a carpeta",
   "New binder…": "Nueva carpeta…",
   "This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.": "Esta carpeta está vacía. Abre el menú ⋯ de un set y elige Mover a carpeta, o arrastra un set a esta carpeta en Tus creaciones.",
+  "Install app": "Instalar app",
+  "Install Notely as an app": "Instalar Notely como app",
+  "Install Notely": "Instalar Notely",
+  "You are using the Notely app.": "Estás usando la app de Notely.",
+  "Notely is installed on this device. Open it from your desktop, Start menu or home screen.": "Notely está instalado en este dispositivo. Ábrelo desde el escritorio, el menú Inicio o la pantalla de inicio.",
+  "Opens in its own window, with an icon on your desktop or home screen, and works offline.": "Se abre en su propia ventana, con un icono en el escritorio o la pantalla de inicio, y funciona sin conexión.",
+  "In Safari, tap Share, then Add to Home Screen.": "En Safari, toca Compartir y luego Añadir a pantalla de inicio.",
+  "In Chrome or Edge, use the install icon in the address bar, or Install Notely in the browser menu.": "En Chrome o Edge, usa el icono de instalar en la barra de direcciones o Instalar Notely en el menú del navegador.",
+  "Notely is installed. Open it from your desktop, Start menu or home screen.": "Notely está instalado. Ábrelo desde el escritorio, el menú Inicio o la pantalla de inicio.",
 });

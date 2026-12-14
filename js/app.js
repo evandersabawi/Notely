@@ -140,13 +140,13 @@
     document.body.classList.toggle('logged-out', !u);
     document.querySelector('.topbar .brand').setAttribute('href', u ? '#home' : '#welcome');
     if (!u) {
-      top.innerHTML = `<a class="btn ghost" href="#login" id="top-login">Log in</a><a class="btn primary" href="#signup">Sign up</a>`;
+      top.innerHTML = `${Install.button('ghost top-install')}<a class="btn ghost" href="#login" id="top-login">Log in</a><a class="btn primary" href="#signup">Sign up</a>`;
       top.querySelector('#top-login').onclick = () => { loginTarget = null; };
       document.getElementById('sideUser').innerHTML = '';
       document.getElementById('sideStart').innerHTML = '';
       return;
     }
-    top.innerHTML = `<details class="menu user-menu"><summary class="user-chip">${avatarHTML(u, 'sm')}<span>${esc(u.name)}</span>${I('chevronDown', 'chev')}</summary>
+    top.innerHTML = `${Install.button('ghost top-install')}<details class="menu user-menu"><summary class="user-chip">${avatarHTML(u, 'sm')}<span>${esc(u.name)}</span>${I('chevronDown', 'chev')}</summary>
       <div class="menu-list">
         <a href="#home">${I('user')} My profile</a>
         <a href="#settings">${I('settings')} Account settings</a>
@@ -221,6 +221,7 @@
     }
   }
   window.addEventListener('hashchange', route);
+  window.addEventListener('appinstalled', () => toast('Notely is installed. Open it from your desktop, Start menu or home screen.', 4500));
   async function studyLink(id) { const c = await Store.get(id); location.replace(`#${c && c.mode === 'notemon' ? 'notemon' : 'roadmap'}/${id}`); }
 
   // ---------- auth helpers (local accounts, passwords stored as salted PBKDF2 hashes) ----------
@@ -1705,6 +1706,7 @@
         ${row('Language', '', I18N.selectHTML('boxed'), 'inline')}
         ${row('Lecture voice', 'Reads your lectures aloud.', `<select class="input" id="kokoroVoice" aria-label="Lecture voice">${vOpts.map(([v, n, d]) => `<option value="${v}" ${vCur === v ? 'selected' : ''}>${esc(AudioGen.engineName(vLang))} ${n} · ${d}</option>`).join('')}</select>`)}
         ${row('Make lectures automatically', 'Writes a lecture and its audio each time you create a set.', toggle('autoLecture', s.autoLecture !== false), 'inline')}
+        ${row('Install Notely', `<span id="install-status">${Install.status()}</span>`, Install.button('secondary'), 'inline install-row')}
       </div>
 
       <h2 class="section-label">Password and recovery</h2>
@@ -1786,6 +1788,9 @@
       else save({ lectureVoices: Object.assign({}, settings().lectureVoices, { [vLang]: e.target.value }) });
       toast('Voice saved. New lectures will use it.');
     };
+    const installStatus = () => { const el = app.querySelector('#install-status'); if (el) el.textContent = Install.status(); };
+    document.addEventListener('notely:install', installStatus);
+    window.addEventListener('hashchange', () => document.removeEventListener('notely:install', installStatus), { once: true });
     app.querySelector('#autoLecture').onchange = e => save({ autoLecture: e.target.checked });
     app.querySelector('#model').onchange = e => save({ model: e.target.value });
     app.querySelector('#audioGpu').onchange = e => save({ audioGpu: e.target.checked });

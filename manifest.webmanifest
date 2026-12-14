@@ -1,15 +1,93 @@
 {
+  "id": "./",
   "name": "Notely",
   "short_name": "Notely",
-  "description": "Turn photos of your notes into flash cards, study games, quizzes and spoken lectures.",
+  "description": "Turn photos of your notes into a study roadmap that adapts to what you get wrong, a monster-battle game and spoken lectures.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./#home",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#121417",
-  "theme_color": "#121417",
+  "orientation": "any",
+  "background_color": "#0f141c",
+  "theme_color": "#0f141c",
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "navigate-existing",
+      "auto"
+    ]
+  },
   "icons": [
-    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "img/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Create a set",
+      "short_name": "Create",
+      "url": "./#create",
+      "icons": [
+        {
+          "src": "img/app-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Your creations",
+      "short_name": "Creations",
+      "url": "./#creations",
+      "icons": [
+        {
+          "src": "img/app-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "img/screenshots/wide-welcome.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Notely turns tonight's notes into tomorrow's A"
+    },
+    {
+      "src": "img/screenshots/wide-creations.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Your study sets, each with a roadmap, a Notemon battle and a lecture"
+    },
+    {
+      "src": "img/screenshots/narrow-creations.png",
+      "sizes": "824x1678",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Your study sets on a phone"
+    }
   ]
 }
