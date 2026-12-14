@@ -953,6 +953,8 @@ img.avatar.xl { width: 80px; height: 80px; }
 .lec-audio-note .ico { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 2px; color: var(--muted); }
 .lec-audio-note .spinner { width: 16px; height: 16px; color: var(--accent); margin-top: 3px; }
 .lec-audio-note b { font-weight: 600; }
+.lec-lang-note > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.lec-transcript:lang(zh), .lec-transcript:lang(ja) { line-height: 1.95; word-break: normal; line-break: strict; }
 .mini-progress { height: 4px; background: var(--line); border-radius: var(--r-pill); overflow: hidden; margin-top: var(--s2); }
 .mini-progress i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 

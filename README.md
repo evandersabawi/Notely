@@ -11,7 +11,7 @@ Layout: a top bar with log in / sign up / log out, a sidebar with Home, Your cre
 - `js/store.js` – IndexedDB storage (creations) + localStorage (settings, accounts)
 - `js/api.js` – the Claude API call and image compression
 - `js/cloud.js`, `js/firebase-config.js` – Firebase cloud accounts and set sync
-- `js/audiogen.js`, `js/kokoro-worker.js` – lecture audio generation (in-browser Kokoro or the local helper)
+- `js/audiogen.js`, `js/kokoro-worker.js`, `js/supertonic-worker.js` (+ `js/supertonic.js`, `js/zh-g2p.js`) – lecture audio generation (in-browser Kokoro or Supertonic, or the local helper)
 - `js/games.js` – the flash card deck and quiz runner the roadmap is built from
 - `js/marking.js` – marks typed quiz answers: forgives case, accents, singular/plural and small spelling slips (more for longer words), but not a slip that makes a different term. Tests: `node --test` (in `tests/`)
 - `js/roadmap.js` – the Roadmap: study, quiz, then a review of your weakest topics (a short lesson Claude writes about your mistakes, plus their cards) and a quiz on them, repeating until every topic is mastered (80% of its questions right in one quiz). Progress is saved on the set
@@ -57,18 +57,26 @@ If you see only the header bar, check that the `js` folder sits next to `index.h
 - The default model is Claude Opus 5; Sonnet 5 is available in Settings for cheaper generation.
 - If your Anthropic account runs out of credits, the Create page shows an "out of credits" banner with a link to the billing page. Rate limits, overload and bad keys get plain-language messages too.
 
-## Lecture audio (Kokoro, free, nothing to install)
+## Lecture audio (Kokoro and Supertonic, free, nothing to install)
 
-Lectures are read by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M). Audio is generated **once per lecture**, never when you press Play:
+Claude writes each lecture in the app's interface language. It is read by a voice model running in the browser:
+
+| Language | Voice model | First download |
+|---|---|---|
+| English | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (kokoro-js) | 92 MB |
+| Chinese | Kokoro-82M's Mandarin voices; `js/zh-g2p.js` (a port of misaki's Chinese front end, with pinyin-pro) makes the phonemes | 92 MB (same model) |
+| German, Spanish, French, Italian, Portuguese, Japanese, Korean | [Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3) (official archived release, OpenRAIL-M) on ONNX Runtime Web | about 400 MB |
+
+If a model can't run, the browser's own voices for that language read the lecture instead. Audio is generated **once per lecture**, never when you press Play:
 
 - When you create a set, the app writes the lecture with Claude and then generates its audio in the background. Opening a lecture that has no audio yet does the same. Progress is shown on the tile and on the Lecture page.
-- By default Kokoro runs **inside the browser** (kokoro-js on WebAssembly, or the graphics card if you enable it in Settings). The first time, the browser downloads the 92 MB voice model and caches it. Works on any device, no Python.
+- By default the voice model runs **inside the browser** (WebAssembly, or the graphics card if you enable it in Settings). The first time, the browser downloads the model and caches it. Works on any device, no Python.
 - Clips are stored with the set in the browser's IndexedDB. Sentence timing is exact; word highlighting inside a sentence is estimated for browser-made clips.
 - The `audio/` folder holds clips published with the site (the sample lecture). Those have exact per-word timing and are used automatically when a sentence matches by sha256.
 
 ### Optional: local helper (exact word timing, faster)
 
-If you have the Python tools set up on a PC, double-click `tools\start_audio_helper.bat` and leave the window open. The app detects it at `http://localhost:8788` and uses it instead of the in-browser engine; clips also land in `audio/` with the manifest, so `git add audio && git commit && git push` publishes them for every device.
+For English lectures only: if you have the Python tools set up on a PC, double-click `tools\start_audio_helper.bat` and leave the window open. The app detects it at `http://localhost:8788` and uses it instead of the in-browser engine; clips also land in `audio/` with the manifest, so `git add audio && git commit && git push` publishes them for every device.
 
 One-time setup for the tools (Python 3.12 environment inside `tools/.venv`, ignored by git):
 

@@ -14,7 +14,7 @@ const I18N = (() => {
     ['it', 'Italiano'], ['zh', '中文（简体）'], ['ja', '日本語'], ['ko', '한국어'],
   ];
   const KEY = 'notely.lang';
-  const VERSION = 33; // bump when a language file changes, so browsers fetch the new one
+  const VERSION = 34; // bump when a language file changes, so browsers fetch the new one
   const SKIP = [
     'script', 'style', 'code', 'pre', 'textarea', '[contenteditable]', '[translate="no"]', '[data-no-i18n]',
     '.lec-transcript', '.cardlist', '.tile h2', '.job-name', '.tile-sub', '.play-title b', '.user-chip span', '.side-user b',
@@ -193,39 +193,6 @@ const I18N = (() => {
     if (s) use(s.value, true);
   });
 
-  // ---------- lectures: English only for now ----------
-  // Kokoro and the browser voices used for lectures are English, so a lecture is offered only when the set's
-  // own text reads as English. Undecided (very short sets) counts as English.
-  const STOP = {
-    en: 'the of and to is are what which for with that from by how why does this it an on be was were in',
-    es: 'el la los las de que y en es por para con una del se lo como qué cuál son',
-    fr: 'le la les des du et est une que pour dans avec sur qui en au aux sont quel quelle',
-    de: 'der die das und ist nicht mit ein eine den von zu im auf sich des dem welche wie',
-    pt: 'o os as do da dos das que e é não uma com para em no na como qual são',
-    it: 'il lo gli le che di e è per una con del della dei nel sono come quale',
-  };
-  const STOPSETS = Object.fromEntries(Object.entries(STOP).map(([k, v]) => [k, new Set(v.split(' '))]));
-  function textLanguage(text) {
-    const s = String(text || '');
-    const letters = (s.match(/\p{L}/gu) || []).length;
-    if (!letters) return 'unknown';
-    const latin = (s.match(/\p{Script=Latin}/gu) || []).length;
-    if (latin / letters < 0.6) return 'other';
-    const words = s.toLowerCase().match(/\p{L}+/gu) || [];
-    const score = {};
-    for (const w of words) for (const [k, set] of Object.entries(STOPSETS)) if (set.has(w)) score[k] = (score[k] || 0) + 1;
-    const en = score.en || 0;
-    const best = Math.max(0, ...Object.entries(score).filter(([k]) => k !== 'en').map(([, v]) => v));
-    if (en === 0 && best === 0) return 'unknown';
-    return en >= best ? 'en' : 'other';
-  }
-  function lectureOK(c) {
-    if (!c) return false;
-    if (c.lecture) return textLanguage(c.lecture.sections.map(x => x.paragraphs.join(' ')).join(' ').slice(0, 4000)) !== 'other';
-    const sample = [c.name, c.summary, ...(c.cards || []).slice(0, 30).flatMap(k => [k.front, k.back]), ...(c.questions || []).slice(0, 10).map(q => q.question)].join(' ');
-    return textLanguage(sample) !== 'other';
-  }
-
   // ---------- styles for the pieces this file adds ----------
   const css = document.createElement('style');
   css.textContent = `
@@ -260,7 +227,7 @@ const I18N = (() => {
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 
   return {
-    LANGS, detect, use, t, tn, fmtNum, translateText, selectHTML, lectureOK, textLanguage,
+    LANGS, detect, use, t, tn, fmtNum, translateText, selectHTML,
     get lang() { return lang; },
     register(code, dict) { dicts[code] = dict; delete compiled[code]; },
   };
