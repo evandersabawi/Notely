@@ -1106,4 +1106,8 @@ I18N.register('ko', {
   "Purple": "보라",
   "Pink": "분홍",
   "Orange": "주황",
+  // Custom order on Your creations
+  "Custom order": "사용자 지정 순서",
+  "Drag to reorder": "끌어서 순서 바꾸기",
+  "Drag the handles to put things in your own order.": "손잡이를 끌어서 원하는 순서로 정리하세요.",
 });

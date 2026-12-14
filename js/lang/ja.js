@@ -1106,4 +1106,8 @@ I18N.register('ja', {
   "Purple": "紫",
   "Pink": "ピンク",
   "Orange": "オレンジ",
+  // Custom order on Your creations
+  "Custom order": "カスタム順",
+  "Drag to reorder": "ドラッグして並べ替え",
+  "Drag the handles to put things in your own order.": "ハンドルをドラッグして、好きな順に並べ替えられます。",
 });
