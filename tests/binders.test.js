@@ -69,3 +69,13 @@ test('folders inside a binder', () => {
   assert.match(Binders.folderNameProblem(b, ' '), /name/);
   assert.deepStrictEqual(Binders.folders({}), []);
 });
+
+test('custom order', () => {
+  const s = [{ id: 'a', createdAt: 1 }, { id: 'b', createdAt: 2 }, { id: 'c', createdAt: 3 }, { id: 'new', createdAt: 9 }];
+  assert.deepStrictEqual(Binders.sort(s, 'custom', null, ['b', 'a', 'c']).map(c => c.id), ['new', 'b', 'a', 'c']);
+  assert.deepStrictEqual(Binders.mergeOrder(['a', 'b', 'c', 'd', 'e'], ['d', 'b']), ['a', 'd', 'c', 'b', 'e']);
+  assert.deepStrictEqual(Binders.arrange([{ id: 'x' }, { id: 'y' }, { id: 'z' }], ['z', 'x']).map(i => i.id), ['z', 'x', 'y']);
+  const u = { binders: [{ id: 'b2', name: 'Zoo' }, { id: 'b1', name: 'Art', folders: [{ id: 'f2', name: 'Z' }, { id: 'f1', name: 'A' }] }] };
+  assert.deepStrictEqual(Binders.group(u, [], true).map(g => g.binder && g.binder.id), ['b2', 'b1', null]);
+  assert.deepStrictEqual(Binders.groupFolders(u, u.binders[1], [], true).map(g => g.folder && g.folder.id), ['f2', 'f1', null]);
+});

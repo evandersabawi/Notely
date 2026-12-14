@@ -1106,4 +1106,8 @@ I18N.register('zh', {
   "Purple": "紫色",
   "Pink": "粉色",
   "Orange": "橙色",
+  // Custom order on Your creations
+  "Custom order": "自定义顺序",
+  "Drag to reorder": "拖动以调整顺序",
+  "Drag the handles to put things in your own order.": "拖动把手，按你自己的顺序排列。",
 });

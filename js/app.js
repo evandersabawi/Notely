@@ -1073,7 +1073,7 @@
   // The page shows your binders (named groups of sets, drawn as ring binders with a tape name tag) and then the
   // sets that aren't in one. #creations/<binderId> opens a binder. Sets and binders follow the chosen sort.
   // Binder logic (sorting, grouping, name checks) is in js/binders.js; this is the page around it.
-  const SORT_LABELS = { newest: 'Newest first', oldest: 'Oldest first', recent: 'Recently used', name: 'Name (A–Z)', progress: 'Most mastered' };
+  const SORT_LABELS = { newest: 'Newest first', oldest: 'Oldest first', recent: 'Recently used', name: 'Name (A–Z)', progress: 'Most mastered', custom: 'Custom order' };
   const setProgress = c => { const r = Roadmap.summary(c); return r && r.total ? (r.complete ? 1.01 : r.mastered / r.total) : null; };
   // Binder colours: one a person picked (b.color, an index into COLORS), else one chosen from the id.
   // A folder uses its own colour if it has one, else its binder's.
@@ -1114,13 +1114,15 @@
       return;
     }
     const mode = Binders.sortMode(u.setSort);
-    const sorted = Binders.sort(list, mode, setProgress);
-    const groups = Binders.group(u, sorted);
+    const custom = mode === 'custom';
+    const sorted = Binders.sort(list, mode, setProgress, u.setOrder);
+    const groups = Binders.group(u, sorted, custom);
+    const dragHint = custom ? `<p class="hint reorder-hint">${I('grip')} Drag the handles to put things in your own order.</p>` : '';
     const sortHTML = `<label class="sort-pick" title="Sort sets">${I('sort')}<select class="input" id="sortSel" aria-label="Sort sets">${Binders.SORTS.map(k => `<option value="${k}"${k === mode ? ' selected' : ''}>${esc(SORT_LABELS[k])}</option>`).join('')}</select></label>`;
 
     if (open && folderId && !Binders.findFolder(open, folderId)) { location.replace(`#creations/${open.id}`); return; }
     if (open) {
-      const fg = Binders.groupFolders(u, open, sorted);
+      const fg = Binders.groupFolders(u, open, sorted, custom);
       const folder = folderId ? Binders.findFolder(open, folderId) : null;
       const inBinder = fg.reduce((n, g) => n + g.sets.length, 0);
       const menu = folder ? `<details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
@@ -1160,17 +1162,22 @@
           </div>
           <div class="row tight">${folder ? '' : `<button class="btn secondary" id="newFolder">${I('folder')} New folder</button>`}${sortHTML}</div>
         </div>
-        ${body}
+        ${dragHint ? body.replace('</p>', '</p>' + dragHint) : body}
       </section>`;
       const nf = app.querySelector('#newFolder'); if (nf) nf.onclick = () => newFolderFlow(open.id);
       app.querySelectorAll('[data-folder-act]').forEach(b => b.onclick = e => folderAction(b.dataset.folderAct, b.dataset.binder, b.dataset.id, e));
       wireBinderDrops();
+      if (custom) {
+        wireReorder(app.querySelector('.folder-grid'), el => el.dataset.folder, ids => saveFolderOrder(open.id, ids));
+        app.querySelectorAll('.set-grid').forEach(g => wireReorder(g, el => el.dataset.set, saveSetOrder));
+      }
     } else {
       const binders = sortBinders(groups.filter(g => g.binder), mode);
       const loose = groups.find(g => !g.binder).sets;
       app.innerHTML = `<section class="creations">
         <div class="page-head"><h1>Your creations</h1><div class="row tight"><button class="btn secondary" id="newBinder">${I('binder')} New binder</button><a class="btn primary" href="#create">${I('plus')} New</a></div></div>
         <div class="lib-bar"><p class="lib-count">${esc(setCount(list.length))}${binders.length ? ' · ' + esc(binderCount(binders.length)) : ''}</p>${sortHTML}</div>
+        ${dragHint}
         ${binders.length ? `<h2 class="section-label">Binders</h2>
           <div class="grid binder-grid">${binders.map(g => binderCardHTML(g.binder, g.sets)).join('')}</div>` : ''}
         ${binders.length ? `<h2 class="section-label">${loose.length || pending.length ? 'Not in a binder' : ''}</h2>` : ''}
@@ -1180,8 +1187,12 @@
       </section>`;
       app.querySelector('#newBinder').onclick = () => newBinderFlow();
       wireBinderDrops();
+      if (custom) {
+        wireReorder(app.querySelector('.binder-grid'), el => el.dataset.binder, saveBinderOrder);
+        wireReorder(app.querySelector('.set-grid'), el => el.dataset.set, saveSetOrder);
+      }
     }
-    app.querySelector('#sortSel').onchange = e => { u.setSort = Binders.sortMode(e.target.value); saveUser(u); renderCreations(openId, folderId); };
+    app.querySelector('#sortSel').onchange = e => { const next = Binders.sortMode(e.target.value); if (next === 'custom') startCustomOrder(u, list, mode); u.setSort = next; saveUser(u); renderCreations(openId, folderId); };
     app.querySelectorAll('[data-binder-act]').forEach(b => b.onclick = e => binderAction(b.dataset.binderAct, b.dataset.id, e));
     app.querySelectorAll('.binder-tape').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); editTape(b); });
     wireTiles();
@@ -1377,12 +1388,89 @@
   }
 
 
+  // ---------- Custom order: drag binders, folders and sets by their handle ----------
+  // Pointer events, so it works with a mouse, a finger or a pen; the arrow keys move a focused handle too.
+  // onSave(ids) gets the grid's ids in their new order.
+  function wireReorder(grid, idOf, onSave) {
+    if (!grid) return;
+    const items = () => [...grid.children].filter(el => idOf(el));
+    const save = () => onSave(items().map(idOf));
+    for (const item of items()) {
+      const grip = document.createElement('button');
+      grip.type = 'button'; grip.className = 'grip'; grip.draggable = false;
+      grip.title = t('Drag to reorder'); grip.setAttribute('aria-label', t('Drag to reorder'));
+      grip.innerHTML = I('grip');
+      item.prepend(grip); item.classList.add('can-reorder');
+      grip.addEventListener('pointerdown', e => {
+        if (e.button) return;
+        e.preventDefault(); e.stopPropagation();
+        const start = item.getBoundingClientRect(), offX = e.clientX - start.left, offY = e.clientY - start.top;
+        let moved = false, px = e.clientX, py = e.clientY, raf = 0, scroller = 0;
+        item.classList.add('lifting'); grid.classList.add('reordering');
+        const place = () => {
+          item.style.transform = '';
+          const base = item.getBoundingClientRect();
+          item.style.transform = `translate(${px - offX - base.left}px, ${py - offY - base.top}px) scale(1.03)`;
+        };
+        const move = ev => {
+          if (ev.pointerId !== e.pointerId) return;
+          px = ev.clientX; py = ev.clientY;
+          if (Math.abs(px - e.clientX) + Math.abs(py - e.clientY) > 4) moved = true;
+          // The card under the pointer swaps places with the one being dragged.
+          const over = items().find(el => { if (el === item) return false; const r = el.getBoundingClientRect(); return px > r.left && px < r.right && py > r.top && py < r.bottom; });
+          if (over) {
+            const list = items(), from = list.indexOf(item), to = list.indexOf(over);
+            grid.insertBefore(item, from < to ? over.nextSibling : over);
+          }
+          cancelAnimationFrame(raf); raf = requestAnimationFrame(place);
+          clearInterval(scroller);
+          const edge = py < 70 ? -1 : py > innerHeight - 70 ? 1 : 0;
+          if (edge) scroller = setInterval(() => { scrollBy(0, edge * 14); place(); }, 16);
+        };
+        const end = () => {
+          removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+          cancelAnimationFrame(raf); clearInterval(scroller);
+          item.classList.remove('lifting'); grid.classList.remove('reordering'); item.style.transform = '';
+          if (moved) save();
+        };
+        // Listen on the window: moving the card in the page would drop a pointer capture on its handle.
+        addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+      });
+      grip.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+      grip.addEventListener('keydown', e => {
+        const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (!dir) return;
+        e.preventDefault();
+        const list = items(), i = list.indexOf(item), j = i + dir;
+        if (j < 0 || j >= list.length) return;
+        grid.insertBefore(item, dir < 0 ? list[j] : list[j].nextSibling);
+        grip.focus(); save();
+      });
+    }
+  }
+  // Saving each kind of order. Sets: only the ones on screen moved, so they're merged into the full order.
+  function saveBinderOrder(ids) { const u = currentUser(); u.binders = Binders.arrange(Binders.list(u), ids); saveUser(u); }
+  function saveFolderOrder(binderId, ids) { const u = currentUser(), b = Binders.find(u, binderId); if (!b) return; b.folders = Binders.arrange(Binders.folders(b), ids); saveUser(u); }
+  async function saveSetOrder(ids) {
+    const u = currentUser();
+    const all = Binders.sort(mine(await Store.all(), u), 'custom', null, u.setOrder).map(c => c.id);
+    u.setOrder = Binders.mergeOrder(all, ids); saveUser(u);
+  }
+  // Switching to Custom for the first time starts from what's on screen now, so nothing jumps around.
+  function startCustomOrder(u, list, oldMode) {
+    if (u.customOrderSet) return;
+    u.setOrder = Binders.sort(list, oldMode, setProgress, u.setOrder).map(c => c.id);
+    const groups = sortBinders(Binders.group(u, []).filter(g => g.binder).map(g => Object.assign(g, { sets: list.filter(c => Binders.of(u, c) === g.binder.id) })), oldMode);
+    u.binders = Binders.arrange(Binders.list(u), groups.map(g => g.binder.id));
+    for (const b of u.binders) if (b.folders) b.folders = Binders.orderedFolders(b);
+    u.customOrderSet = true;
+  }
+
   // Desktop: drag a set tile onto a binder (or, inside a binder, onto a folder) to file it.
   function wireBinderDrops() {
     app.querySelectorAll('.set-grid .tile:not(.job-tile)').forEach(tile => {
       const id = tile.dataset.set; if (!id) return;
       tile.draggable = true;
-      tile.ondragstart = e => { e.dataTransfer.setData('text/x-notely-set', id); e.dataTransfer.effectAllowed = 'move'; tile.classList.add('dragging'); app.classList.add('drag-on'); };
+      tile.ondragstart = e => { if (tile.classList.contains('lifting')) return e.preventDefault(); e.dataTransfer.setData('text/x-notely-set', id); e.dataTransfer.effectAllowed = 'move'; tile.classList.add('dragging'); app.classList.add('drag-on'); };
       tile.ondragend = () => { tile.classList.remove('dragging'); app.classList.remove('drag-on'); };
     });
     app.querySelectorAll('.binder-card, .folder-card').forEach(card => {

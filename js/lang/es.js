@@ -1106,4 +1106,8 @@ I18N.register('es', {
   "Purple": "Morado",
   "Pink": "Rosa",
   "Orange": "Naranja",
+  // Custom order on Your creations
+  "Custom order": "Orden personalizado",
+  "Drag to reorder": "Arrastra para reordenar",
+  "Drag the handles to put things in your own order.": "Arrastra las asas para ordenar las cosas a tu manera.",
 });

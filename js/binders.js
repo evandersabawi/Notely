@@ -5,7 +5,7 @@
 // Pure functions only, so they can be tested in Node (tests/binders.test.js).
 const Binders = (() => {
   const MAX_NAME = 40;
-  const SORTS = ['newest', 'oldest', 'recent', 'name', 'progress'];
+  const SORTS = ['newest', 'oldest', 'recent', 'name', 'progress', 'custom'];
   const DEFAULT_SORT = 'newest';
 
   const list = u => (u && Array.isArray(u.binders) ? u.binders.filter(b => b && b.id && b.name) : []);
@@ -27,7 +27,14 @@ const Binders = (() => {
 
   const sortMode = m => (SORTS.includes(m) ? m : DEFAULT_SORT);
   // progress(c) → fraction of topics mastered (0..1), or null for a set without a roadmap yet.
-  function sort(sets, mode, progress) {
+  // order: for 'custom', the set ids in the order the person dragged them (u.setOrder). Sets missing from it
+  // (made since) come first, newest first.
+  function sort(sets, mode, progress, order) {
+    if (sortMode(mode) === 'custom') {
+      const pos = new Map((order || []).map((id, i) => [id, i]));
+      const at = c => (pos.has(c.id) ? pos.get(c.id) : -1);
+      return sets.slice().sort((a, b) => at(a) - at(b) || (b.createdAt || 0) - (a.createdAt || 0));
+    }
     const by = {
       newest: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
       oldest: (a, b) => (a.createdAt || 0) - (b.createdAt || 0),
@@ -43,8 +50,9 @@ const Binders = (() => {
   }
 
   // [{ binder, sets }] for every binder (empty ones too), then { binder: null, sets } for loose sets.
-  function group(u, sets) {
-    const groups = ordered(u).map(binder => ({ binder, sets: [] }));
+  // custom = keep the binders in the order they're stored in (the order the person dragged them into).
+  function group(u, sets, custom) {
+    const groups = (custom ? list(u) : ordered(u)).map(binder => ({ binder, sets: [] }));
     const byId = new Map(groups.map(g => [g.binder.id, g]));
     const loose = { binder: null, sets: [] };
     for (const c of sets) (byId.get(of(u, c)) || loose).sets.push(c);
@@ -76,14 +84,26 @@ const Binders = (() => {
     return '';
   }
   // The sets of one binder: [{ folder, sets }] for each folder (alphabetical), then { folder: null, sets } for the rest.
-  function groupFolders(u, b, sets) {
-    const groups = orderedFolders(b).map(folder => ({ folder, sets: [] }));
+  function groupFolders(u, b, sets, custom) {
+    const groups = (custom ? folders(b) : orderedFolders(b)).map(folder => ({ folder, sets: [] }));
     const byId = new Map(groups.map(g => [g.folder.id, g]));
     const loose = { folder: null, sets: [] };
     for (const c of sets) { if (of(u, c) !== b.id) continue; (byId.get(folderOf(u, c)) || loose).sets.push(c); }
     return groups.concat([loose]);
   }
 
-  return { folders, orderedFolders, findFolder, folderOf, folderNameProblem, groupFolders, MAX_NAME, SORTS, DEFAULT_SORT, list, find, of, cleanName, nameProblem, ordered, sortMode, sort, group, counts };
+  // After dragging, the ids shown on screen (a subset of all sets) are in a new order: put them back into the full
+  // order in the slots they already held, leaving every other set where it was.
+  function mergeOrder(all, shown) {
+    const set = new Set(shown), queue = shown.slice();
+    return all.map(id => (set.has(id) ? queue.shift() : id));
+  }
+  // Put items (with .id) into the order of ids; anything not named keeps its place at the end.
+  function arrange(items, ids) {
+    const pos = new Map(ids.map((id, i) => [id, i]));
+    return items.slice().sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e9) - (pos.has(b.id) ? pos.get(b.id) : 1e9));
+  }
+
+  return { mergeOrder, arrange, folders, orderedFolders, findFolder, folderOf, folderNameProblem, groupFolders, MAX_NAME, SORTS, DEFAULT_SORT, list, find, of, cleanName, nameProblem, ordered, sortMode, sort, group, counts };
 })();
 if (typeof module !== 'undefined') module.exports = Binders;
