@@ -1041,4 +1041,13 @@ I18N.register('ko', {
   "Move to binder": "바인더로 옮기기",
   "New binder…": "새 바인더…",
   "This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.": "이 바인더는 비어 있어요. 세트의 ⋯ 메뉴에서 바인더로 옮기기를 선택하거나, 내 세트에서 세트를 이 바인더로 끌어다 놓으세요.",
+  "Install app": "앱 설치",
+  "Install Notely as an app": "Notely를 앱으로 설치",
+  "Install Notely": "Notely 설치",
+  "You are using the Notely app.": "Notely 앱을 사용하고 있습니다.",
+  "Notely is installed on this device. Open it from your desktop, Start menu or home screen.": "이 기기에 Notely가 설치되어 있습니다. 바탕 화면, 시작 메뉴 또는 홈 화면에서 여세요.",
+  "Opens in its own window, with an icon on your desktop or home screen, and works offline.": "별도 창에서 열리고, 바탕 화면이나 홈 화면에 아이콘이 생기며, 오프라인에서도 작동합니다.",
+  "In Safari, tap Share, then Add to Home Screen.": "Safari에서 공유를 탭한 다음 홈 화면에 추가를 탭하세요.",
+  "In Chrome or Edge, use the install icon in the address bar, or Install Notely in the browser menu.": "Chrome 또는 Edge에서 주소 표시줄의 설치 아이콘이나 브라우저 메뉴의 Notely 설치를 사용하세요.",
+  "Notely is installed. Open it from your desktop, Start menu or home screen.": "Notely가 설치되었습니다. 바탕 화면, 시작 메뉴 또는 홈 화면에서 여세요.",
 });

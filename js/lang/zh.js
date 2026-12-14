@@ -1041,4 +1041,13 @@ I18N.register('zh', {
   "Move to binder": "移到活页夹",
   "New binder…": "新建活页夹…",
   "This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.": "这个活页夹是空的。打开学习集的 ⋯ 菜单并选择“移到活页夹”，或在“我的创作”中把学习集拖到这个活页夹上。",
+  "Install app": "安装应用",
+  "Install Notely as an app": "将 Notely 安装为应用",
+  "Install Notely": "安装 Notely",
+  "You are using the Notely app.": "你正在使用 Notely 应用。",
+  "Notely is installed on this device. Open it from your desktop, Start menu or home screen.": "Notely 已安装在此设备上。可从桌面、开始菜单或主屏幕打开。",
+  "Opens in its own window, with an icon on your desktop or home screen, and works offline.": "在独立窗口中打开，桌面或主屏幕上会有图标，离线也能用。",
+  "In Safari, tap Share, then Add to Home Screen.": "在 Safari 中，点按“共享”，然后点按“添加到主屏幕”。",
+  "In Chrome or Edge, use the install icon in the address bar, or Install Notely in the browser menu.": "在 Chrome 或 Edge 中，点击地址栏里的安装图标，或在浏览器菜单中选择“安装 Notely”。",
+  "Notely is installed. Open it from your desktop, Start menu or home screen.": "Notely 已安装。可从桌面、开始菜单或主屏幕打开。",
 });
