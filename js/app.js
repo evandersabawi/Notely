@@ -208,7 +208,7 @@
     switch (path) {
       case 'login': return renderAuth('login');
       case 'signup': return renderAuth('signup');
-      case 'creations': setNav('creations'); return renderCreations(id);
+      case 'creations': setNav('creations'); return renderCreations(id, sub);
       case 'create': setNav('create'); return renderCreate();
       case 'settings': setNav('settings'); renderSettings(); if (id === 'key') focusKey(); return;
       case 'roadmap': setNav(''); return renderPlay(id, 'roadmap', sub);
@@ -1077,7 +1077,7 @@
   const setProgress = c => { const r = Roadmap.summary(c); return r && r.total ? (r.complete ? 1.01 : r.mastered / r.total) : null; };
   const binderShade = b => Cover.hash(b.id) % 6;
 
-  async function renderCreations(openId) {
+  async function renderCreations(openId, folderId) {
     const u = currentUser();
     const list = mine(await Store.all(), u);
     const pending = myJobs().filter(j => j.state !== 'done');
@@ -1098,25 +1098,51 @@
     const groups = Binders.group(u, sorted);
     const sortHTML = `<label class="sort-pick" title="Sort sets">${I('sort')}<select class="input" id="sortSel" aria-label="Sort sets">${Binders.SORTS.map(k => `<option value="${k}"${k === mode ? ' selected' : ''}>${esc(SORT_LABELS[k])}</option>`).join('')}</select></label>`;
 
+    if (open && folderId && !Binders.findFolder(open, folderId)) { location.replace(`#creations/${open.id}`); return; }
     if (open) {
-      const sets = groups.find(g => g.binder && g.binder.id === open.id).sets;
-      app.innerHTML = `<section class="binder-page">
-        <a class="btn ghost back-link" href="#creations">${I('arrowLeft')} Your creations</a>
-        <div class="page-head binder-head" data-shade="${binderShade(open)}">
-          <div class="binder-title">
-            <span class="binder-mini" aria-hidden="true">${I('binder')}</span>
-            ${tapeHTML(open, 'big')}
-            <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
+      const fg = Binders.groupFolders(u, open, sorted);
+      const folder = folderId ? Binders.findFolder(open, folderId) : null;
+      const inBinder = fg.reduce((n, g) => n + g.sets.length, 0);
+      const menu = folder ? `<details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
+              <button data-folder-act="rename" data-binder="${open.id}" data-id="${folder.id}">${I('pencil')} Rename folder</button>
+              <button data-folder-act="delete" data-binder="${open.id}" data-id="${folder.id}" class="danger">${I('trash')} Delete folder</button>
+            </div></details>`
+        : `<details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
+              <button data-binder-act="folder" data-id="${open.id}">${I('folder')} New folder</button>
               <button data-binder-act="rename" data-id="${open.id}">${I('pencil')} Rename binder</button>
               <button data-binder-act="delete" data-id="${open.id}" class="danger">${I('trash')} Delete binder</button>
-            </div></details>
+            </div></details>`;
+      let body;
+      if (folder) {
+        const sets = fg.find(g => g.folder && g.folder.id === folder.id).sets;
+        body = `<p class="lib-count">${esc(setCount(sets.length))}</p>
+          ${sets.length ? `<div class="grid set-grid folder-sets">${sets.map(tileHTML).join('')}</div>`
+            : `<div class="empty small binder-empty"><p>This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.</p></div>`}`;
+      } else {
+        const fgs = fg.filter(g => g.folder), loose = fg.find(g => !g.folder).sets;
+        body = `<p class="lib-count">${esc(setCount(inBinder))}${fgs.length ? ' · ' + esc(folderCount(fgs.length)) : ''}</p>
+          ${fgs.length ? `<h2 class="section-label">Folders</h2><div class="grid folder-grid">${fgs.map(g => folderCardHTML(open, g.folder, g.sets)).join('')}</div>
+            <h2 class="section-label">${loose.length ? 'Not in a folder' : ''}</h2>` : ''}
+          ${loose.length ? `<div class="grid set-grid">${loose.map(tileHTML).join('')}</div>`
+            : fgs.length ? `<p class="hint">Every set in this binder is in a folder.</p>`
+            : `<div class="empty small binder-empty"><p>This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.</p><div class="row"><a class="btn secondary" href="#creations">${I('arrowLeft')} Your creations</a></div></div>`}`;
+      }
+      app.innerHTML = `<section class="binder-page${folder ? ' folder-page' : ''}">
+        ${folder ? `<a class="btn ghost back-link" href="#creations/${open.id}">${I('arrowLeft')} <span data-no-i18n>${esc(open.name)}</span></a>`
+          : `<a class="btn ghost back-link" href="#creations">${I('arrowLeft')} Your creations</a>`}
+        <div class="page-head binder-head" data-shade="${binderShade(open)}">
+          <div class="binder-title">
+            ${folder ? `<span class="folder-mini" aria-hidden="true">${I('folder')}</span>${tapeHTML(folder, 'big', open.id)}`
+              : `<span class="binder-mini" aria-hidden="true">${I('binder')}</span>${tapeHTML(open, 'big')}`}
+            ${menu}
           </div>
-          ${sortHTML}
+          <div class="row tight">${folder ? '' : `<button class="btn secondary" id="newFolder">${I('folder')} New folder</button>`}${sortHTML}</div>
         </div>
-        <p class="lib-count">${esc(setCount(sets.length))}</p>
-        ${sets.length ? `<div class="grid">${sets.map(tileHTML).join('')}</div>`
-          : `<div class="empty small binder-empty"><p>This binder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this binder on Your creations.</p><div class="row"><a class="btn secondary" href="#creations">${I('arrowLeft')} Your creations</a></div></div>`}
+        ${body}
       </section>`;
+      const nf = app.querySelector('#newFolder'); if (nf) nf.onclick = () => newFolderFlow(open.id);
+      app.querySelectorAll('[data-folder-act]').forEach(b => b.onclick = e => folderAction(b.dataset.folderAct, b.dataset.binder, b.dataset.id, e));
+      wireBinderDrops();
     } else {
       const binders = sortBinders(groups.filter(g => g.binder), mode);
       const loose = groups.find(g => !g.binder).sets;
@@ -1131,10 +1157,9 @@
         ${!binders.length && list.length > 1 ? `<p class="hint binder-tip">${I('binder')} Tip: make a binder to keep sets for one class together.</p>` : ''}
       </section>`;
       app.querySelector('#newBinder').onclick = () => newBinderFlow();
-      app.querySelectorAll('.binder-card').forEach(card => card.querySelectorAll('a[href^="#creations/"]').forEach(a => a.addEventListener('click', e => openBinder(card, e))));
       wireBinderDrops();
     }
-    app.querySelector('#sortSel').onchange = e => { u.setSort = Binders.sortMode(e.target.value); saveUser(u); renderCreations(openId); };
+    app.querySelector('#sortSel').onchange = e => { u.setSort = Binders.sortMode(e.target.value); saveUser(u); renderCreations(openId, folderId); };
     app.querySelectorAll('[data-binder-act]').forEach(b => b.onclick = e => binderAction(b.dataset.binderAct, b.dataset.id, e));
     app.querySelectorAll('.binder-tape').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); editTape(b); });
     wireTiles();
@@ -1154,8 +1179,9 @@
   }
 
   // The tape name tag. Pressing it turns it into a text box to rename the binder there and then.
-  function tapeHTML(b, size = '') {
-    return `<button type="button" class="binder-tape ${size}" data-id="${b.id}"${b.name.length > 12 ? ' data-long' : ''} title="Rename binder"><span class="binder-name">${esc(b.name)}</span></button>`;
+  // For a folder, pass its binder's id too.
+  function tapeHTML(b, size = '', binderId = '') {
+    return `<button type="button" class="binder-tape ${size}" data-id="${b.id}"${binderId ? ` data-binder="${binderId}"` : ''}${b.name.length > 12 ? ' data-long' : ''} title="${binderId ? 'Rename folder' : 'Rename binder'}"><span class="binder-name">${esc(b.name)}</span></button>`;
   }
   // A binder drawn as a ring binder: sheets peeking out (more sets, more sheets), three rings on the spine,
   // the tape label across the cover, and stickers showing the emojis of the first sets inside.
@@ -1180,16 +1206,18 @@
   }
 
   function editTape(btn) {
-    const u = currentUser(), b = Binders.find(u, btn.dataset.id); if (!b) return;
+    const u = currentUser(), parent = btn.dataset.binder ? Binders.find(u, btn.dataset.binder) : null;
+    const b = parent ? Binders.findFolder(parent, btn.dataset.id) : Binders.find(u, btn.dataset.id); if (!b) return;
+    const problem = v => (parent ? Binders.folderNameProblem(parent, v, b.id) : Binders.nameProblem(u, v, b.id));
     const inp = document.createElement('input');
     inp.className = 'binder-tape-input ' + (btn.classList.contains('big') ? 'big' : '');
-    inp.value = b.name; inp.maxLength = Binders.MAX_NAME; inp.setAttribute('aria-label', t('Binder name'));
+    inp.value = b.name; inp.maxLength = Binders.MAX_NAME; inp.setAttribute('aria-label', t(parent ? 'Folder name' : 'Binder name'));
     btn.replaceWith(inp); inp.focus(); inp.select();
     let done = false;
     const finish = save => {
       if (done) return; done = true;
       if (save && Binders.cleanName(inp.value) !== b.name) {
-        const why = Binders.nameProblem(u, inp.value, b.id);
+        const why = problem(inp.value);
         if (why) toast(t(why), 3500); else { b.name = Binders.cleanName(inp.value); saveUser(u); }
       }
       route();
@@ -1214,6 +1242,7 @@
   async function binderAction(action, id, e) {
     const details = e.target.closest('details'); if (details) details.open = false;
     const u = currentUser(), b = Binders.find(u, id); if (!b) return;
+    if (action === 'folder') return newFolderFlow(id);
     if (action === 'rename') {
       const v = await modal({ title: 'Rename binder', okText: 'Save', body: `<input class="input" maxlength="${Binders.MAX_NAME}" value="${esc(b.name)}">` });
       if (v == null) return;
@@ -1224,65 +1253,100 @@
       const inside = mine(await Store.all(), u).filter(c => Binders.of(u, c) === id);
       const ok = await modal({ title: t('Delete binder "{name}"?', { name: b.name }), userTitle: true, okText: 'Delete binder', body: `<p>${inside.length ? 'The sets inside stay in Your creations. Only the binder goes.' : 'This binder is empty.'}</p>` });
       if (!ok) return;
-      for (const c of inside) { delete c.binder; await putC(c); }
+      for (const c of inside) { delete c.binder; delete c.folder; await putC(c); }
       u.binders = Binders.list(u).filter(x => x.id !== id); saveUser(u);
       toast('Binder deleted');
-      if (location.hash === `#creations/${id}`) location.hash = '#creations'; else route();
+      if (location.hash.startsWith(`#creations/${id}`)) location.hash = '#creations'; else route();
     }
   }
 
-  async function moveToBinder(c, binderId) {
+  // Put a set in a binder (and optionally one of its folders); empty binderId takes it out of any binder.
+  async function moveToBinder(c, binderId, folderId = '') {
     const u = currentUser();
-    if ((Binders.of(u, c) || '') === (binderId || '')) return;
+    if ((Binders.of(u, c) || '') === (binderId || '') && (Binders.folderOf(u, c) || '') === (folderId || '')) return;
     if (binderId) c.binder = binderId; else delete c.binder;
+    if (binderId && folderId) c.folder = folderId; else delete c.folder;
     await putC(c);
-    const b = Binders.find(u, binderId);
-    toast(b ? t('Moved to {name}', { name: b.name }) : 'Taken out of the binder');
+    const b = Binders.find(u, binderId), f = folderId ? Binders.findFolder(b, folderId) : null;
+    toast(f ? t('Moved to {name}', { name: `${b.name} › ${f.name}` }) : b ? t('Moved to {name}', { name: b.name }) : 'Taken out of the binder');
     route();
   }
+  // Every binder, each followed by its folders ("Biology › Plants"), then "Not in a binder" and "New binder…".
   async function moveFlow(c) {
-    const u = currentUser(), cur = Binders.of(u, c) || '__none';
-    const options = Binders.ordered(u).map(b => ({ value: b.id, label: b.name, icon: I('binder') }))
-      .concat([{ value: '__none', label: 'Not in a binder', icon: I('library') }, { value: '__new', label: 'New binder…', icon: I('plus') }]);
-    const v = await modal({ title: 'Move to binder', options, current: cur, onOpen(m) { m.querySelectorAll('.opt').forEach((o, i) => { if (i < options.length - 2) o.querySelector('b').setAttribute('data-no-i18n', ''); }); } });
+    const u = currentUser(), cb = Binders.of(u, c), cf = Binders.folderOf(u, c);
+    const cur = cb ? (cf ? `${cb}/${cf}` : cb) : '__none';
+    const options = [];
+    for (const b of Binders.ordered(u)) {
+      options.push({ value: b.id, label: b.name, icon: I('binder'), user: true });
+      for (const f of Binders.orderedFolders(b)) options.push({ value: `${b.id}/${f.id}`, label: `${b.name} › ${f.name}`, icon: I('folder'), user: true, sub: true });
+    }
+    options.push({ value: '__none', label: 'Not in a binder', icon: I('library') }, { value: '__new', label: 'New binder…', icon: I('plus') });
+    const v = await modal({ title: 'Move to binder', options, current: cur, onOpen(m) {
+      m.querySelectorAll('.opt').forEach((o, i) => { if (options[i].user) o.querySelector('b').setAttribute('data-no-i18n', ''); if (options[i].sub) o.classList.add('sub'); });
+    } });
     if (v == null) return;
     if (v === '__new') { const b = await newBinderFlow(); if (b) moveToBinder(c, b.id); return; }
-    moveToBinder(c, v === '__none' ? '' : v);
+    if (v === '__none') return moveToBinder(c, '');
+    const [bid, fid] = v.split('/');
+    moveToBinder(c, bid, fid || '');
   }
 
-  // Opening a binder: the binder lifts off the page, grows to fill it, and its cover swings open on the rings to show
-  // the paper inside, which fades into the binder's own page. Skipped for reduced motion or a modifier-click.
-  function openBinder(card, e) {
-    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return;
-    e.preventDefault();
-    const id = card.dataset.binder, b = Binders.find(currentUser(), id); if (!b) return;
-    const from = card.querySelector('.binder-cover').getBoundingClientRect();
-    const box = app.getBoundingClientRect();
-    const top = Math.max(box.top, 64) + 8, left = box.left + 8, w = Math.max(220, box.width - 16), h = Math.max(240, Math.min(innerHeight - top - 16, w * 1.25));
-    const fly = document.createElement('div');
-    fly.className = 'binder-fly'; fly.dataset.shade = card.dataset.shade; fly.setAttribute('aria-hidden', 'true');
-    fly.innerHTML = `<div class="bf-page"><span class="bf-margin"></span><span class="bf-holes"><i></i><i></i><i></i></span><span class="bf-title" data-no-i18n>${esc(b.name)}</span></div>
-      <div class="bf-cover"><div class="bf-front"><span class="bf-spine"></span><span class="bf-rings"><i></i><i></i><i></i></span><span class="bf-tape" data-no-i18n>${esc(b.name)}</span></div><div class="bf-back"></div></div>`;
-    Object.assign(fly.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
-    document.body.appendChild(fly);
-    card.classList.add('opening');
-    const grow = fly.animate([
-      { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' },
-      { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' },
-    ], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
-    grow.finished.then(() => {
-      app.classList.add('binder-entering');
-      location.hash = `#creations/${id}`;
-      const swing = fly.querySelector('.bf-cover').animate([
-        { transform: 'rotateY(0deg)' }, { transform: 'rotateY(-100deg)', offset: .55 }, { transform: 'rotateY(-178deg)' },
-      ], { duration: 640, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' });
-      return swing.finished;
-    }).then(() => fly.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).finished)
-      .finally(() => { fly.remove(); setTimeout(() => app.classList.remove('binder-entering'), 400); });
+  const folderCount = n => (n === 1 ? '1 folder' : `${n} folders`);
+  // A folder inside a binder, drawn as a file folder: a back panel with a tab, sheets standing up inside, and a
+  // front flap with a paper label (press it to rename). It takes its binder's colour.
+  function folderCardHTML(b, f, sets) {
+    const sheets = Math.min(3, sets.length);
+    const stickers = sets.slice(0, 3).map((c, i) => `<span class="binder-sticker" data-i="${i}">${esc(Cover.emoji(c))}</span>`).join('');
+    return `<article class="folder-card" data-binder="${b.id}" data-folder="${f.id}" data-shade="${binderShade(b)}">
+      <a class="folder-art" href="#creations/${b.id}/${f.id}" aria-label="${esc(t('Open folder'))}: ${esc(f.name)}" data-no-i18n>
+        <span class="folder-back" aria-hidden="true"></span>
+        <span class="binder-sheets folder-sheets" data-n="${sheets}" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="folder-front" aria-hidden="true"><span class="binder-stickers">${stickers}</span></span>
+      </a>
+      ${tapeHTML(f, '', b.id)}
+      <div class="binder-foot">
+        <a href="#creations/${b.id}/${f.id}" class="binder-count">${esc(setCount(sets.length))}</a>
+        <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
+          <a href="#creations/${b.id}/${f.id}">${I('folder')} Open</a>
+          <button data-folder-act="rename" data-binder="${b.id}" data-id="${f.id}">${I('pencil')} Rename folder</button>
+          <button data-folder-act="delete" data-binder="${b.id}" data-id="${f.id}" class="danger">${I('trash')} Delete folder</button>
+        </div></details>
+      </div>
+    </article>`;
+  }
+  async function newFolderFlow(binderId) {
+    const u = currentUser(), b = Binders.find(u, binderId); if (!b) return null;
+    const v = await modal({ title: 'New folder', okText: 'Create', body: `<input class="input" maxlength="${Binders.MAX_NAME}" placeholder="e.g. Unit 1">` });
+    if (v == null) return null;
+    const why = Binders.folderNameProblem(b, v);
+    if (why) { toast(t(why), 3500); return null; }
+    const f = { id: uid(), name: Binders.cleanName(v), createdAt: Date.now() };
+    b.folders = Binders.folders(b).concat([f]); saveUser(u);
+    if (/^#creations/.test(location.hash)) route();
+    return f;
+  }
+  async function folderAction(action, binderId, id, e) {
+    const details = e.target.closest('details'); if (details) details.open = false;
+    const u = currentUser(), b = Binders.find(u, binderId), f = Binders.findFolder(b, id); if (!f) return;
+    if (action === 'rename') {
+      const v = await modal({ title: 'Rename folder', okText: 'Save', body: `<input class="input" maxlength="${Binders.MAX_NAME}" value="${esc(f.name)}">` });
+      if (v == null) return;
+      const why = Binders.folderNameProblem(b, v, f.id);
+      if (why) return toast(t(why), 3500);
+      f.name = Binders.cleanName(v); saveUser(u); route();
+    } else if (action === 'delete') {
+      const inside = mine(await Store.all(), u).filter(c => Binders.folderOf(u, c) === id && Binders.of(u, c) === binderId);
+      const ok = await modal({ title: t('Delete folder "{name}"?', { name: f.name }), userTitle: true, okText: 'Delete folder', body: `<p>${inside.length ? 'The sets inside stay in the binder. Only the folder goes.' : 'This folder is empty.'}</p>` });
+      if (!ok) return;
+      for (const c of inside) { delete c.folder; await putC(c); }
+      b.folders = Binders.folders(b).filter(x => x.id !== id); saveUser(u);
+      toast('Folder deleted');
+      if (location.hash === `#creations/${binderId}/${id}`) location.hash = `#creations/${binderId}`; else route();
+    }
   }
 
-  // Desktop: drag a set tile onto a binder to file it.
+
+  // Desktop: drag a set tile onto a binder (or, inside a binder, onto a folder) to file it.
   function wireBinderDrops() {
     app.querySelectorAll('.set-grid .tile:not(.job-tile)').forEach(tile => {
       const id = tile.dataset.set; if (!id) return;
@@ -1290,16 +1354,17 @@
       tile.ondragstart = e => { e.dataTransfer.setData('text/x-notely-set', id); e.dataTransfer.effectAllowed = 'move'; tile.classList.add('dragging'); app.classList.add('drag-on'); };
       tile.ondragend = () => { tile.classList.remove('dragging'); app.classList.remove('drag-on'); };
     });
-    app.querySelectorAll('.binder-card').forEach(card => {
+    app.querySelectorAll('.binder-card, .folder-card').forEach(card => {
       card.ondragover = e => { if (e.dataTransfer.types.includes('text/x-notely-set')) { e.preventDefault(); card.classList.add('drop'); } };
       card.ondragleave = e => { if (!card.contains(e.relatedTarget)) card.classList.remove('drop'); };
       card.ondrop = async e => {
         e.preventDefault(); card.classList.remove('drop'); app.classList.remove('drag-on');
         const c = await Store.get(e.dataTransfer.getData('text/x-notely-set'));
-        if (c) moveToBinder(c, card.dataset.binder);
+        if (c) moveToBinder(c, card.dataset.binder, card.dataset.folder || '');
       };
     });
   }
+
   function wireTiles() { app.querySelectorAll('[data-action]').forEach(b => b.onclick = e => tileAction(b.dataset.action, b.dataset.id, e)); }
 
   function tileHTML(c) {
