@@ -12,7 +12,7 @@ const ctx = { window: {}, console };
 ctx.Icons = { icon: () => '', monster: () => '' };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/landing.js'), 'utf8') + '\nthis.Landing = Landing;', ctx);
-const { TABS, FEATURES, KEY_STEPS } = ctx.Landing;
+const { TABS, FEATURES, KEY_STEPS, LOOP, SIM } = ctx.Landing;
 
 const LANGS = ['es', 'fr', 'de', 'pt', 'it', 'zh', 'ja', 'ko'];
 function dict(code) {
@@ -32,12 +32,24 @@ test('the try-it tabs, the roadmap stops and the key steps have their parts', ()
   assert.strictEqual(KEY_STEPS.length, 3);
 });
 
+test('the roadmap loop has its steps, and the sample set ends mastered', () => {
+  assert.strictEqual(LOOP.length, 4);
+  LOOP.forEach(l => assert.ok(l.icon && l.title && l.text, l.title));
+  SIM.forEach(s => assert.ok(s.icon && s.title && s.note, s.title));
+  SIM.filter(s => s.scores).forEach(s => assert.strictEqual(s.scores.length, 5, s.title));
+  const last = SIM[SIM.length - 1];
+  assert.ok(last.final && last.scores.every(v => v >= 80), 'the last step is a passed final check');
+  assert.ok(SIM.some(s => s.title === 'Review what you missed'), 'shows the no-mistakes rule before the final check');
+});
+
 const NAMES = new Set(['Notemon']); // names, the same in every language
-test('every tab, roadmap and key sentence is translated', () => {
+test('every tab, roadmap, loop and key sentence is translated', () => {
   const strings = new Set();
   TABS.forEach(t => [t.label, t.text].forEach(x => strings.add(x)));
   FEATURES.forEach(f => [f.title, f.text, ...f.points].forEach(x => strings.add(x)));
   KEY_STEPS.forEach(k => k.forEach(x => strings.add(x)));
+  LOOP.forEach(l => [l.title, l.text].forEach(x => strings.add(x)));
+  SIM.forEach(s => [s.title, s.note, ...(s.line && !/\d/.test(s.line) ? s.line.split(' · ') : [])].forEach(x => strings.add(x)));
   for (const code of LANGS) {
     const d = dict(code);
     const missing = [...strings].filter(s => !NAMES.has(s) && !(s in d));

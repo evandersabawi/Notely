@@ -6,10 +6,12 @@
 // The page is built from the app's own parts, so it looks like Notely rather than a generic product page:
 //  1. Hero: the headline on the left; on the right a photo of notes and the set tile it turns into (the same
 //     tile as on Home).
-//  2. "Try it on a real set": a small copy of the app holding the sample set, with a tab for each mode.
+//  2. "It loops until you know it": how the roadmap works (quiz, find the gaps, a lesson on exactly that,
+//     quiz again, then the final check), beside one set going round the loop a step per press.
+//  3. "Try it on a real set": a small copy of the app holding the sample set, with a tab for each mode.
 //     Nothing plays on its own; the visitor picks a tab and answers.
-//  3. "What's in every set": a roadmap, drawn like the one in the app, where each stop opens in place.
-//  4. Your own Claude key in three steps, questions, a closing sign up, and the footer.
+//  4. "What's in every set": a roadmap, drawn like the one in the app, where each stop opens in place.
+//  5. Your own Claude key in three steps, questions, a closing sign up, and the footer.
 // Landing.render(root, { user }) returns a cleanup function.
 const Landing = (() => {
   const I = Icons.icon;
@@ -34,6 +36,27 @@ const Landing = (() => {
     { q: 'CO₂ gets into a leaf through the…', choices: ['Cuticle', 'Xylem', 'Phloem', 'Stomata'], answer: 3 },
   ];
   const LECTURE_LINES = 2; // sentences of the sample lecture shown (and played)
+
+  // ---------- the roadmap loop ----------
+  // How a roadmap works, in four steps that repeat, then the final check.
+  const LOOP = [
+    { icon: 'quiz', title: 'Take a quiz', text: 'Questions on every topic. Each answer counts toward its topic, so Notely knows exactly where you stand.' },
+    { icon: 'target', title: 'Find the gaps', text: 'Any topic under 80% goes on your roadmap, weakest first, up to three at a time.' },
+    { icon: 'book', title: 'Learn exactly that', text: 'Claude writes a short lesson on the questions you got wrong, then you go over those cards again.' },
+    { icon: 'repeat', title: 'Quiz again', text: 'New questions on just those topics. Still under 80%? Back to the gaps, and round it goes.' },
+  ];
+  // One set going round the loop, a step at a time. scores = each topic's % after the step (null = not quizzed yet).
+  const SIM = [
+    { icon: 'book', title: 'Study the whole set', line: '14 cards', note: 'Every roadmap starts with the cards, all of them, once.' },
+    { icon: 'quiz', title: 'Quiz on everything', res: '72%', scores: [92, 86, 40, 84, 60], note: 'Two topics came in under 80%, so they go on the roadmap.' },
+    { icon: 'target', title: 'Review your weakest topics', line: 'The Calvin cycle · Leaves and limiting factors', note: 'Claude writes a short lesson on the exact questions you missed, then you go over those cards.' },
+    { icon: 'quiz', title: 'Quiz on these topics', res: '79%', scores: [92, 86, 88, 84, 70], note: 'New questions this time. One topic is mastered, the other is still under 80%, so it loops again.' },
+    { icon: 'target', title: 'Review your weakest topics', line: 'Leaves and limiting factors', note: 'Another lesson, now on just that topic.' },
+    { icon: 'quiz', title: 'Quiz on these topics', res: '90%', scores: [92, 86, 88, 84, 90], note: 'Every topic is at 80% or more. But you missed one question, and the final check waits for a quiz with no mistakes.' },
+    { icon: 'target', title: 'Review what you missed', line: 'Leaves and limiting factors', note: 'A quick look at the one question you got wrong.' },
+    { icon: 'quiz', title: 'Quiz on these topics', res: '100%', scores: [92, 86, 88, 84, 100], note: 'No mistakes. The final check is next.' },
+    { icon: 'shield', title: 'Final check', res: '91%', scores: [100, 100, 100, 100, 100], final: true, note: 'A mixed quiz on everything. You scored over 85%, with at least 2/3 of every topic right, so the set turns gold.' },
+  ];
 
   // ---------- "What's in every set" ----------
   // Each stop of the roadmap: icon, title, one line, and three points shown when it is opened.
@@ -123,6 +146,46 @@ const Landing = (() => {
                   <span class="btn secondary">${I('swords')} Notemon</span>
                   <span class="btn secondary">${I('lecture')} Lecture</span>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="lp-sec" id="loop">
+          <div class="lp-wrap">
+            <div class="lp-head">
+              <p class="lp-eyebrow">How the roadmap works</p>
+              <h2>It loops until you know it</h2>
+              <p class="lp-sub">Most study apps quiz you once and move on. Notely finds what you got wrong, teaches you exactly that, and quizzes you again, round after round, until there's nothing left to miss.</p>
+            </div>
+            <div class="lp-loop">
+              <div class="lp-loop-how">
+                <ol class="lp-cycle">
+                  ${LOOP.map((l, i) => `<li><span class="lp-cycle-n" translate="no">${i + 1}</span><span class="lp-cycle-ico">${I(l.icon)}</span><div><b>${l.title}</b><p>${l.text}</p></div></li>`).join('')}
+                </ol>
+                <p class="lp-cycle-back">${I('repeat')} <span>Steps 2 to 4 repeat until every topic is at 80% or more and you get a whole quiz right.</span></p>
+                <div class="lp-final">
+                  <span class="lp-final-ico">${I('shield')}</span>
+                  <div>
+                    <b>Then the final check</b>
+                    <p>One mixed quiz on everything. Score 85% overall, with at least 2/3 of every topic right, and the set turns gold. Miss, and the shaky topics go back on the roadmap.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="lp-sim" id="lp-sim">
+                <div class="lp-sim-top">
+                  <div>
+                    <p class="lp-sim-kicker">Watch a set get mastered</p>
+                    <p class="lp-sim-sum" id="lp-sim-sum">0 of 5 topics mastered</p>
+                  </div>
+                  <span class="lp-sim-cover" translate="no">${cover}</span>
+                </div>
+                <span class="rm-meter lp-sim-meter" id="lp-sim-meter">${TOPICS.map(() => '<i></i>').join('')}</span>
+                <div class="lp-sim-step">
+                  <p class="lp-sim-note" id="lp-sim-note" aria-live="polite"></p>
+                  <button type="button" class="btn primary go" id="lp-sim-next"><span>Next step</span> ${I('arrowRight')}</button>
+                </div>
+                <ol class="rm-path lp-sim-path" id="lp-sim-path"></ol>
               </div>
             </div>
           </div>
@@ -249,9 +312,34 @@ const Landing = (() => {
     document.addEventListener('languagechange', markLang); stops.push(() => document.removeEventListener('languagechange', markLang));
 
     stops.push(tabs(root));
+    loop(root);
 
     window.scrollTo(0, 0);
     return () => { stops.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); document.body.classList.remove('landing'); };
+  }
+
+  // ---------- the loop: one set going round, a step per press ----------
+  function loop(root) {
+    const path = root.querySelector('#lp-sim-path'), note = root.querySelector('#lp-sim-note'), sum = root.querySelector('#lp-sim-sum');
+    const meter = [...root.querySelectorAll('#lp-sim-meter i')], next = root.querySelector('#lp-sim-next');
+    let cur = 0;
+    const node = (s, cls) => `<li class="rm-node ${cls}"><span class="rm-dot">${I(s.icon)}</span><div class="rm-body"><b>${s.title}</b>${s.line ? `<p class="rm-topics-line">${s.line}</p>` : ''}${s.res && cls !== 'ahead' ? `<p class="rm-topics-line lp-sim-res" translate="no">${s.res}</p>` : ''}</div></li>`;
+    function draw() {
+      const s = SIM[cur], done = cur === SIM.length - 1;
+      const scores = [...SIM.slice(0, cur + 1)].reverse().find(x => x.scores);
+      meter.forEach((m, i) => { const v = scores ? scores.scores[i] : null; m.className = v == null ? '' : done ? 'mastered' : v >= 80 ? 'mastered' : v >= 60 ? 'close' : 'weak'; });
+      const n = scores ? scores.scores.filter(v => v >= 80).length : 0;
+      sum.textContent = done ? 'All 5 topics mastered' : `${n} of 5 topics mastered`;
+      path.innerHTML = SIM.slice(0, cur + 1).map((x, i) => node(x, i < cur ? 'done' : 'now' + (x.final ? ' final' : ''))).join('')
+        + (done ? `<li class="rm-node goal reached fresh"><span class="rm-dot">${I('trophy')}</span><div class="rm-body"><b>Mastered</b><p class="rm-topics-line" translate="no">+100 XP</p></div></li>` : node(SIM[cur + 1], 'ahead'));
+      const last = path.querySelector('.rm-node.now'); if (last && cur) last.classList.add('fresh');
+      note.textContent = s.note;
+      next.querySelector('span').textContent = done ? 'Start over' : 'Next step';
+      next.classList.toggle('secondary', done); next.classList.toggle('primary', !done); next.classList.toggle('go', !done);
+      path.scrollTop = path.scrollHeight;
+    }
+    next.onclick = () => { cur = cur === SIM.length - 1 ? 0 : cur + 1; draw(); };
+    draw();
   }
 
   // ---------- the mini app: one tab per mode ----------
@@ -453,5 +541,5 @@ const Landing = (() => {
     return { stop: () => { stop(); audio.removeAttribute('src'); } };
   }
 
-  return { render, TABS, FEATURES, KEY_STEPS };
+  return { render, TABS, FEATURES, KEY_STEPS, LOOP, SIM };
 })();
