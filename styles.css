@@ -1599,11 +1599,15 @@ img.avatar.xl { width: 80px; height: 80px; }
 
 /* binder colours: a flat cover with a darker spine, chosen per binder */
 .binder-card, .binder-head { --b1: #1f5a9c; --b2: #163f6e; }
-:is(.binder-card, .binder-head, .folder-card)[data-shade="1"] { --b1: #2c7fc7; --b2: #1d5c94; }
-:is(.binder-card, .binder-head, .folder-card)[data-shade="2"] { --b1: #c38d1f; --b2: #8f6512; }
-:is(.binder-card, .binder-head, .folder-card)[data-shade="3"] { --b1: #2a8656; --b2: #1c5f3c; }
-:is(.binder-card, .binder-head, .folder-card)[data-shade="4"] { --b1: #4b5b72; --b2: #344052; }
-:is(.binder-card, .binder-head, .folder-card)[data-shade="5"] { --b1: #23797f; --b2: #17575c; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="1"] { --b1: #2c7fc7; --b2: #1d5c94; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="2"] { --b1: #c38d1f; --b2: #8f6512; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="3"] { --b1: #2a8656; --b2: #1c5f3c; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="4"] { --b1: #4b5b72; --b2: #344052; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="5"] { --b1: #23797f; --b2: #17575c; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="6"] { --b1: #c2453b; --b2: #8e2d26; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="7"] { --b1: #7657b8; --b2: #553d8a; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="8"] { --b1: #c9568c; --b2: #963c66; }
+:is(.binder-card, .binder-head, .folder-card, .swatch, .swatch-dot)[data-shade="9"] { --b1: #d2722b; --b2: #9c5119; }
 
 .binder-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-bottom: var(--s2); }
 .binder-card { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color .15s, transform .15s var(--ease); }
@@ -1712,3 +1716,16 @@ img.avatar.xl { width: 80px; height: 80px; }
   .folder-front { top: 56px; }
 }
 @media (prefers-reduced-motion: reduce) { .folder-front, .folder-card { transition: none; } .folder-card:hover .folder-front { transform: none; } }
+
+/* colour picker for binders and folders */
+.swatch, .swatch-dot { --b1: #1f5a9c; --b2: #163f6e; }
+.swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s3); margin: var(--s4) 0 var(--s3); }
+.swatch { aspect-ratio: 4 / 5; border: 0; padding: 0; border-radius: 4px 9px 9px 4px; background: var(--b1); box-shadow: inset 9px 0 0 var(--b2); cursor: pointer; position: relative; transition: transform .12s var(--ease); }
+.swatch i { position: absolute; left: 3px; top: 22%; bottom: 22%; width: 6px; border-top: 3px solid #d9dee6; border-bottom: 3px solid #d9dee6; }
+.swatch:hover { transform: translateY(-2px); }
+.swatch.active { outline: 3px solid var(--accent); outline-offset: 3px; }
+.swatch-inherit { margin-bottom: var(--s2); }
+.swatch-inherit.active { outline: 2px solid var(--accent); }
+.swatch-dot { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--b1); }
+button.binder-mini, button.folder-mini { border: 0; padding: 0; cursor: pointer; transition: transform .12s var(--ease); }
+button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px); }

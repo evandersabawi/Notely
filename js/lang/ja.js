@@ -1093,4 +1093,17 @@ I18N.register('ja', {
   "{n} folders": "{n}個のフォルダー",
   "Every set in this binder is in a folder.": "このバインダーのセットはすべてフォルダーに入っています。",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "このフォルダーは空です。セットの ⋯ メニューから「バインダーに移動」を選ぶか、バインダーの中でセットをこのフォルダーにドラッグしてください。",
+  // Binder and folder colours
+  "Change color": "色を変更",
+  "Same as binder": "バインダーと同じ",
+  "Blue": "青",
+  "Sky blue": "空色",
+  "Gold": "金色",
+  "Green": "緑",
+  "Slate": "スレート",
+  "Teal": "ティール",
+  "Red": "赤",
+  "Purple": "紫",
+  "Pink": "ピンク",
+  "Orange": "オレンジ",
 });

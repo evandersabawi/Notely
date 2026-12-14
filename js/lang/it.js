@@ -1093,4 +1093,17 @@ I18N.register('it', {
   "{n} folders": "{n} cartelle",
   "Every set in this binder is in a folder.": "Tutti i set di questo raccoglitore sono in una cartella.",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "Questa cartella è vuota. Apri il menu ⋯ di un set e scegli Sposta nel raccoglitore, oppure trascina un set su questa cartella nel suo raccoglitore.",
+  // Binder and folder colours
+  "Change color": "Cambia colore",
+  "Same as binder": "Come il raccoglitore",
+  "Blue": "Blu",
+  "Sky blue": "Azzurro",
+  "Gold": "Oro",
+  "Green": "Verde",
+  "Slate": "Ardesia",
+  "Teal": "Verde acqua",
+  "Red": "Rosso",
+  "Purple": "Viola",
+  "Pink": "Rosa",
+  "Orange": "Arancione",
 });

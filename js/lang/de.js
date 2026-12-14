@@ -1093,4 +1093,17 @@ I18N.register('de', {
   "{n} folders": "{n} Mappen",
   "Every set in this binder is in a folder.": "Alle Sets in diesem Ordner sind in einer Mappe.",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "Diese Mappe ist leer. Öffne das ⋯-Menü eines Sets und wähle In Ordner verschieben, oder zieh ein Set im Ordner auf diese Mappe.",
+  // Binder and folder colours
+  "Change color": "Farbe ändern",
+  "Same as binder": "Wie der Ordner",
+  "Blue": "Blau",
+  "Sky blue": "Himmelblau",
+  "Gold": "Gold",
+  "Green": "Grün",
+  "Slate": "Schiefergrau",
+  "Teal": "Petrol",
+  "Red": "Rot",
+  "Purple": "Lila",
+  "Pink": "Rosa",
+  "Orange": "Orange",
 });

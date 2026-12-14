@@ -1093,4 +1093,17 @@ I18N.register('pt', {
   "{n} folders": "{n} pastas",
   "Every set in this binder is in a folder.": "Todos os sets deste fichário estão em uma pasta.",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "Esta pasta está vazia. Abra o menu ⋯ de um set e escolha Mover para fichário, ou arraste um set para esta pasta dentro do fichário.",
+  // Binder and folder colours
+  "Change color": "Mudar cor",
+  "Same as binder": "Igual ao fichário",
+  "Blue": "Azul",
+  "Sky blue": "Azul-celeste",
+  "Gold": "Dourado",
+  "Green": "Verde",
+  "Slate": "Ardósia",
+  "Teal": "Azul-petróleo",
+  "Red": "Vermelho",
+  "Purple": "Roxo",
+  "Pink": "Rosa",
+  "Orange": "Laranja",
 });

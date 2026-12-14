@@ -1093,4 +1093,17 @@ I18N.register('es', {
   "{n} folders": "{n} subcarpetas",
   "Every set in this binder is in a folder.": "Todos los sets de esta carpeta están en una subcarpeta.",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "Esta subcarpeta está vacía. Abre el menú ⋯ de un set y elige Mover a carpeta, o arrastra un set a esta subcarpeta dentro de su carpeta.",
+  // Binder and folder colours
+  "Change color": "Cambiar color",
+  "Same as binder": "Igual que la carpeta",
+  "Blue": "Azul",
+  "Sky blue": "Celeste",
+  "Gold": "Dorado",
+  "Green": "Verde",
+  "Slate": "Pizarra",
+  "Teal": "Verde azulado",
+  "Red": "Rojo",
+  "Purple": "Morado",
+  "Pink": "Rosa",
+  "Orange": "Naranja",
 });

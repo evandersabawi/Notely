@@ -1075,7 +1075,27 @@
   // Binder logic (sorting, grouping, name checks) is in js/binders.js; this is the page around it.
   const SORT_LABELS = { newest: 'Newest first', oldest: 'Oldest first', recent: 'Recently used', name: 'Name (A–Z)', progress: 'Most mastered' };
   const setProgress = c => { const r = Roadmap.summary(c); return r && r.total ? (r.complete ? 1.01 : r.mastered / r.total) : null; };
-  const binderShade = b => Cover.hash(b.id) % 6;
+  // Binder colours: one a person picked (b.color, an index into COLORS), else one chosen from the id.
+  // A folder uses its own colour if it has one, else its binder's.
+  const COLORS = ['Blue', 'Sky blue', 'Gold', 'Green', 'Slate', 'Teal', 'Red', 'Purple', 'Pink', 'Orange'];
+  const validColor = n => Number.isInteger(n) && n >= 0 && n < COLORS.length;
+  const binderShade = b => (validColor(b.color) ? b.color : Cover.hash(b.id) % 6);
+  const folderShade = (b, f) => (validColor(f.color) ? f.color : binderShade(b));
+  // Pick a colour. Resolves with an index, 'binder' (a folder going back to its binder's colour), or null.
+  function pickColor(current, inherit) {
+    let pick = current;
+    const sw = (v, i) => `<button type="button" class="swatch${v === pick ? ' active' : ''}" data-v="${v}" data-shade="${i}" title="${esc(t(COLORS[i]))}" aria-label="${esc(t(COLORS[i]))}"><i></i></button>`;
+    return modal({
+      title: 'Change color', okText: 'Save',
+      body: `<div class="swatches">${COLORS.map((_, i) => sw(String(i), i)).join('')}</div>
+        ${inherit != null ? `<button type="button" class="btn ghost small swatch-inherit${pick === 'binder' ? ' active' : ''}" data-v="binder"><span class="swatch-dot" data-shade="${inherit}"></span> Same as binder</button>` : ''}`,
+      onOpen(m) {
+        m.querySelectorAll('[data-v]').forEach(btn => btn.onclick = () => {
+          pick = btn.dataset.v; m.querySelectorAll('[data-v]').forEach(x => x.classList.toggle('active', x === btn));
+        });
+      },
+    }).then(v => (v == null || pick == null ? null : pick === 'binder' ? 'binder' : +pick));
+  }
 
   async function renderCreations(openId, folderId) {
     const u = currentUser();
@@ -1105,11 +1125,13 @@
       const inBinder = fg.reduce((n, g) => n + g.sets.length, 0);
       const menu = folder ? `<details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
               <button data-folder-act="rename" data-binder="${open.id}" data-id="${folder.id}">${I('pencil')} Rename folder</button>
+              <button data-folder-act="color" data-binder="${open.id}" data-id="${folder.id}">${I('palette')} Change color</button>
               <button data-folder-act="delete" data-binder="${open.id}" data-id="${folder.id}" class="danger">${I('trash')} Delete folder</button>
             </div></details>`
         : `<details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
               <button data-binder-act="folder" data-id="${open.id}">${I('folder')} New folder</button>
               <button data-binder-act="rename" data-id="${open.id}">${I('pencil')} Rename binder</button>
+              <button data-binder-act="color" data-id="${open.id}">${I('palette')} Change color</button>
               <button data-binder-act="delete" data-id="${open.id}" class="danger">${I('trash')} Delete binder</button>
             </div></details>`;
       let body;
@@ -1130,10 +1152,10 @@
       app.innerHTML = `<section class="binder-page${folder ? ' folder-page' : ''}">
         ${folder ? `<a class="btn ghost back-link" href="#creations/${open.id}">${I('arrowLeft')} <span data-no-i18n>${esc(open.name)}</span></a>`
           : `<a class="btn ghost back-link" href="#creations">${I('arrowLeft')} Your creations</a>`}
-        <div class="page-head binder-head" data-shade="${binderShade(open)}">
+        <div class="page-head binder-head" data-shade="${folder ? folderShade(open, folder) : binderShade(open)}">
           <div class="binder-title">
-            ${folder ? `<span class="folder-mini" aria-hidden="true">${I('folder')}</span>${tapeHTML(folder, 'big', open.id)}`
-              : `<span class="binder-mini" aria-hidden="true">${I('binder')}</span>${tapeHTML(open, 'big')}`}
+            ${folder ? `<button type="button" class="folder-mini" data-folder-act="color" data-binder="${open.id}" data-id="${folder.id}" title="Change color" aria-label="Change color">${I('folder')}</button>${tapeHTML(folder, 'big', open.id)}`
+              : `<button type="button" class="binder-mini" data-binder-act="color" data-id="${open.id}" title="Change color" aria-label="Change color">${I('binder')}</button>${tapeHTML(open, 'big')}`}
             ${menu}
           </div>
           <div class="row tight">${folder ? '' : `<button class="btn secondary" id="newFolder">${I('folder')} New folder</button>`}${sortHTML}</div>
@@ -1199,6 +1221,7 @@
         <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
           <a href="#creations/${b.id}">${I('binder')} Open</a>
           <button data-binder-act="rename" data-id="${b.id}">${I('pencil')} Rename binder</button>
+          <button data-binder-act="color" data-id="${b.id}">${I('palette')} Change color</button>
           <button data-binder-act="delete" data-id="${b.id}" class="danger">${I('trash')} Delete binder</button>
         </div></details>
       </div>
@@ -1243,6 +1266,7 @@
     const details = e.target.closest('details'); if (details) details.open = false;
     const u = currentUser(), b = Binders.find(u, id); if (!b) return;
     if (action === 'folder') return newFolderFlow(id);
+    if (action === 'color') { const c = await pickColor(String(binderShade(b))); if (c != null && c !== 'binder') { b.color = c; saveUser(u); route(); } return; }
     if (action === 'rename') {
       const v = await modal({ title: 'Rename binder', okText: 'Save', body: `<input class="input" maxlength="${Binders.MAX_NAME}" value="${esc(b.name)}">` });
       if (v == null) return;
@@ -1297,7 +1321,7 @@
   function folderCardHTML(b, f, sets) {
     const sheets = Math.min(3, sets.length);
     const stickers = sets.slice(0, 3).map((c, i) => `<span class="binder-sticker" data-i="${i}">${esc(Cover.emoji(c))}</span>`).join('');
-    return `<article class="folder-card" data-binder="${b.id}" data-folder="${f.id}" data-shade="${binderShade(b)}">
+    return `<article class="folder-card" data-binder="${b.id}" data-folder="${f.id}" data-shade="${folderShade(b, f)}">
       <a class="folder-art" href="#creations/${b.id}/${f.id}" aria-label="${esc(t('Open folder'))}: ${esc(f.name)}" data-no-i18n>
         <span class="folder-back" aria-hidden="true"></span>
         <span class="binder-sheets folder-sheets" data-n="${sheets}" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -1309,6 +1333,7 @@
         <details class="menu"><summary aria-label="More">${I('more')}</summary><div class="menu-list">
           <a href="#creations/${b.id}/${f.id}">${I('folder')} Open</a>
           <button data-folder-act="rename" data-binder="${b.id}" data-id="${f.id}">${I('pencil')} Rename folder</button>
+          <button data-folder-act="color" data-binder="${b.id}" data-id="${f.id}">${I('palette')} Change color</button>
           <button data-folder-act="delete" data-binder="${b.id}" data-id="${f.id}" class="danger">${I('trash')} Delete folder</button>
         </div></details>
       </div>
@@ -1328,6 +1353,12 @@
   async function folderAction(action, binderId, id, e) {
     const details = e.target.closest('details'); if (details) details.open = false;
     const u = currentUser(), b = Binders.find(u, binderId), f = Binders.findFolder(b, id); if (!f) return;
+    if (action === 'color') {
+      const c = await pickColor(validColor(f.color) ? String(f.color) : 'binder', binderShade(b));
+      if (c == null) return;
+      if (c === 'binder') delete f.color; else f.color = c;
+      saveUser(u); route(); return;
+    }
     if (action === 'rename') {
       const v = await modal({ title: 'Rename folder', okText: 'Save', body: `<input class="input" maxlength="${Binders.MAX_NAME}" value="${esc(f.name)}">` });
       if (v == null) return;
