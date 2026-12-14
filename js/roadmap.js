@@ -242,31 +242,46 @@ const Roadmap = (() => {
     // The final check asks a little more per topic, so one slip doesn't decide a topic.
     const per = focus ? Math.max(3, Math.min(5, Math.floor(FOCUS_QUIZ_MAX / ids.length)))
       : step.final ? (ids.length <= 3 ? 5 : ids.length <= 6 ? 4 : 3) : ids.length <= 6 ? 3 : 2;
-    const out = [];
+    // Typed answers are at most half of the quiz. The written share is
+    // spread over the topics: each gets half its questions rounded down, and a few topics, picked at random,
+    // get one more, so the whole quiz reaches (but never passes) half. The rest are multiple choice.
+    // (Before, typed answers were a floor and multiple choice only a ceiling, so a topic with many short
+    // flash cards and missed typed answers could be all typed answers, and whole quizzes nearly so.)
+    const capW = Math.floor(per * ids.length / 2);
+    const wantW = new Map(ids.map(id => [id, Math.floor(per / 2)]));
+    for (const id of shuffle(ids).slice(0, Math.max(0, capW - Math.floor(per / 2) * ids.length))) wantW.set(id, wantW.get(id) + 1);
+    const byTopic = [];
     for (const id of ids) {
       const pool = [...mc, ...written].filter(i => i.topic === id);
       const score = i => (rm.seen[qkey(i.q)] || 0) * 3 + (i.fromCard ? 1.5 : 0) - (missedQ.has(i.q) ? 2 : 0)
         - (freshFrom && origin.get(i.q) === freshFrom ? 5 : 0) + Math.random();
       const ranked = pool.map(i => [score(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-      // At least half of each topic's questions are typed answers when the topic has enough of them:
-      // multiple choice may fill only the rest, and fills in when a topic runs short of written ones.
-      const nW = new Set(pool.filter(i => i.kind === 'written').map(i => i.q)).size;
-      const maxMC = per - Math.min(nW, Math.ceil(per / 2));
       const picked = [], usedQ = new Set();
-      let nMC = 0;
-      for (const i of ranked) {
-        if (picked.length >= per) break;
-        if (usedQ.has(i.q)) continue; // the same card can't be asked twice
-        if (i.kind !== 'written' && nMC >= maxMC) continue;
-        picked.push(i); usedQ.add(i.q); if (i.kind !== 'written') nMC++;
-      }
-      // Still short (a card asked both ways counts once): top up with anything left.
-      for (const i of ranked) { if (picked.length >= per) break; if (!usedQ.has(i.q)) { picked.push(i); usedQ.add(i.q); } }
-      out.push(...picked);
+      const take = (ok, max) => { let n = 0; for (const i of ranked) { if (picked.length >= per || n >= max) break; if (!usedQ.has(i.q) && ok(i)) { picked.push(i); usedQ.add(i.q); n++; } } };
+      take(i => i.kind === 'written', wantW.get(id));
+      take(i => i.kind !== 'written', per);
+      // A topic short of multiple choice tops up with typed answers; the trim below keeps the quiz at half.
+      take(() => true, per);
+      byTopic.push(picked);
     }
     // Different topics may share a card: drop repeats across topics too.
     const seenQ = new Set();
-    return shuffle(out.filter(i => !seenQ.has(i.q) && seenQ.add(i.q)));
+    for (const p of byTopic) for (let j = p.length - 1; j >= 0; j--) if (seenQ.has(p[j].q)) p.splice(j, 1); else seenQ.add(p[j].q);
+    trimWritten(byTopic);
+    return shuffle(byTopic.flat());
+  }
+  // Drop typed answers until they are at most half of the quiz, from the topics with the most typed answers
+  // first. Each topic keeps at least one question.
+  function trimWritten(byTopic) {
+    const nW = p => p.filter(i => i.kind === 'written').length;
+    for (;;) {
+      const total = byTopic.reduce((a, p) => a + p.length, 0), w = byTopic.reduce((a, p) => a + nW(p), 0);
+      if (w * 2 <= total) return;
+      const p = byTopic.filter(p => p.length > 1 && nW(p)).sort((a, b) => nW(b) - nW(a) || b.length - a.length)[0];
+      if (!p) return;
+      let j = p.length - 1; while (p[j].kind !== 'written') j--;
+      p.splice(j, 1);
+    }
   }
 
   // Did a final check pass? 80% overall, and at least half of every topic it asked about.
