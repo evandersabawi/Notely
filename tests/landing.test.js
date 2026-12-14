@@ -12,7 +12,7 @@ const ctx = { window: {}, console };
 ctx.Icons = { icon: () => '', monster: () => '' };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/landing.js'), 'utf8') + '\nthis.Landing = Landing;', ctx);
-const { STEPS, PATH } = ctx.Landing;
+const { TABS, FEATURES, KEY_STEPS } = ctx.Landing;
 
 const LANGS = ['es', 'fr', 'de', 'pt', 'it', 'zh', 'ja', 'ko'];
 function dict(code) {
@@ -23,17 +23,21 @@ function dict(code) {
   return out;
 }
 
-test('the demo and the path have their parts', () => {
-  assert.ok(STEPS.length >= 5 && STEPS.some(s => s.try), 'demo steps, with at least one "Try it"');
-  STEPS.forEach(s => assert.ok(s.title && s.text && s.label && (s.try || s.ms > 0), s.id));
-  PATH.forEach(p => assert.ok(p.title && p.text && p.intro && p.points.length === 3, p.title));
+test('the try-it tabs, the roadmap stops and the key steps have their parts', () => {
+  assert.ok(TABS.length >= 4, 'at least four modes to try');
+  TABS.forEach(t => assert.ok(t.id && t.icon && t.label && t.text, t.id));
+  assert.strictEqual(new Set(TABS.map(t => t.id)).size, TABS.length, 'tab ids are unique');
+  FEATURES.forEach(f => assert.ok(f.icon && f.title && f.text && f.points.length === 3, f.title));
+  assert.ok(FEATURES[FEATURES.length - 1].gold, 'the roadmap ends on the gold Mastered stop');
+  assert.strictEqual(KEY_STEPS.length, 3);
 });
 
 const NAMES = new Set(['Notemon']); // names, the same in every language
-test('every demo and path sentence is translated', () => {
+test('every tab, roadmap and key sentence is translated', () => {
   const strings = new Set();
-  STEPS.forEach((s, i) => [s.title, s.text, s.label, `Show step ${i + 1}: ${s.title}`].forEach(x => strings.add(x)));
-  PATH.forEach(p => [p.title, p.text, p.intro, ...p.points, ...p.chips].forEach(x => strings.add(x)));
+  TABS.forEach(t => [t.label, t.text].forEach(x => strings.add(x)));
+  FEATURES.forEach(f => [f.title, f.text, ...f.points].forEach(x => strings.add(x)));
+  KEY_STEPS.forEach(k => k.forEach(x => strings.add(x)));
   for (const code of LANGS) {
     const d = dict(code);
     const missing = [...strings].filter(s => !NAMES.has(s) && !(s in d));
