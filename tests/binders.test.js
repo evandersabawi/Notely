@@ -49,3 +49,23 @@ test('binder names are tidied and checked', () => {
   assert.strictEqual(Binders.nameProblem(u, 'Biology', 'b1'), '', 'renaming a binder to itself is fine');
   assert.strictEqual(Binders.nameProblem(u, 'Chemistry'), '');
 });
+
+test('folders inside a binder', () => {
+  const b = { id: 'b1', name: 'Biology', folders: [{ id: 'f2', name: 'Plants' }, { id: 'f1', name: 'animals' }, { id: 'x' }] };
+  const v = { binders: [b, { id: 'b2', name: 'History' }] };
+  const s = [
+    { id: 'a', binder: 'b1', folder: 'f2' }, { id: 'b', binder: 'b1' }, { id: 'c', binder: 'b1', folder: 'gone' },
+    { id: 'd', binder: 'b2', folder: 'f2' }, { id: 'e', binder: 'b1', folder: 'f1' },
+  ];
+  assert.deepStrictEqual(Binders.orderedFolders(b).map(f => f.id), ['f1', 'f2']);
+  assert.strictEqual(Binders.folderOf(v, s[0]), 'f2');
+  assert.strictEqual(Binders.folderOf(v, s[2]), '', 'a missing folder counts as loose in the binder');
+  assert.strictEqual(Binders.folderOf(v, s[3]), '', "another binder's folder id doesn't count");
+  const g = Binders.groupFolders(v, b, s);
+  assert.deepStrictEqual(g.map(x => x.folder && x.folder.name), ['animals', 'Plants', null]);
+  assert.deepStrictEqual(g.map(x => x.sets.map(c => c.id)), [['e'], ['a'], ['b', 'c']]);
+  assert.match(Binders.folderNameProblem(b, 'plants'), /already/);
+  assert.strictEqual(Binders.folderNameProblem(b, 'Plants', 'f2'), '');
+  assert.match(Binders.folderNameProblem(b, ' '), /name/);
+  assert.deepStrictEqual(Binders.folders({}), []);
+});

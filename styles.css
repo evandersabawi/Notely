@@ -1599,11 +1599,11 @@ img.avatar.xl { width: 80px; height: 80px; }
 
 /* binder colours: a flat cover with a darker spine, chosen per binder */
 .binder-card, .binder-head { --b1: #1f5a9c; --b2: #163f6e; }
-[data-shade="1"] { --b1: #2c7fc7; --b2: #1d5c94; }
-[data-shade="2"] { --b1: #c38d1f; --b2: #8f6512; }
-[data-shade="3"] { --b1: #2a8656; --b2: #1c5f3c; }
-[data-shade="4"] { --b1: #4b5b72; --b2: #344052; }
-[data-shade="5"] { --b1: #23797f; --b2: #17575c; }
+:is(.binder-card, .binder-head, .folder-card)[data-shade="1"] { --b1: #2c7fc7; --b2: #1d5c94; }
+:is(.binder-card, .binder-head, .folder-card)[data-shade="2"] { --b1: #c38d1f; --b2: #8f6512; }
+:is(.binder-card, .binder-head, .folder-card)[data-shade="3"] { --b1: #2a8656; --b2: #1c5f3c; }
+:is(.binder-card, .binder-head, .folder-card)[data-shade="4"] { --b1: #4b5b72; --b2: #344052; }
+:is(.binder-card, .binder-head, .folder-card)[data-shade="5"] { --b1: #23797f; --b2: #17575c; }
 
 .binder-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-bottom: var(--s2); }
 .binder-card { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color .15s, transform .15s var(--ease); }
@@ -1674,27 +1674,41 @@ img.avatar.xl { width: 80px; height: 80px; }
 }
 @media (prefers-reduced-motion: reduce) { .binder-cover, .binder-card, .binder-tape { transition: none; } .binder-card:hover .binder-cover { transform: none; } }
 
-/* opening a binder: the flying copy (js/app.js openBinder) */
-.binder-fly { position: fixed; z-index: 70; perspective: 1800px; container-type: size; pointer-events: none; --b1: #1f5a9c; --b2: #163f6e; }
-.binder-fly .bf-page { position: absolute; inset: 0; border-radius: 6px 14px 14px 6px; background: #fbfaf6;
-  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(4cqh - 1px), rgba(60, 120, 200, .22) calc(4cqh - 1px) 4cqh); background-position: 0 10cqh;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
-.binder-fly .bf-margin { position: absolute; top: 0; bottom: 0; left: 12cqw; width: 2px; background: rgba(220, 80, 80, .35); }
-.binder-fly .bf-cover { position: absolute; inset: 0; transform-origin: left center; transform-style: preserve-3d; }
-.binder-fly .bf-front, .binder-fly .bf-back { position: absolute; inset: 0; border-radius: 6px 14px 14px 6px; backface-visibility: hidden; }
-.binder-fly .bf-front { background: var(--b1); box-shadow: inset -1.5cqw 0 0 rgba(0, 0, 0, .12), 0 18px 50px rgba(0, 0, 0, .35); }
-.binder-fly .bf-back { background: var(--b2); transform: rotateY(180deg); box-shadow: inset 0 0 0 9999px rgba(0, 0, 0, .08); }
-.binder-fly .bf-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 12cqw; max-width: 60px; background: var(--b2); border-radius: 6px 0 0 6px; }
-.binder-fly .bf-rings { position: absolute; left: min(6cqw, 30px); top: 12cqh; bottom: 12cqh; display: flex; flex-direction: column; justify-content: space-between; }
-.binder-fly .bf-rings i { width: min(12cqw, 60px); height: min(5cqw, 26px); border-radius: 999px; border: 3px solid #d9dee6; border-left-color: #9aa5b4; background: rgba(0, 0, 0, .25); }
-.binder-fly .bf-tape { position: absolute; top: 16cqh; left: 22cqw; right: 18cqw; transform: rotate(-3deg); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-family: "Caveat", "Segoe Print", "Bradley Hand", var(--font-body); font-weight: 600; font-size: clamp(1.4rem, 9cqw, 4.5rem); line-height: 1.15; color: #2a2620;
-  background: rgba(246, 236, 196, .94); padding: .15em .6em .1em;
-  clip-path: polygon(0 6%, 3% 0, 6% 8%, 9% 0, 91% 0, 94% 7%, 97% 0, 100% 6%, 98% 50%, 100% 94%, 97% 100%, 94% 93%, 91% 100%, 9% 100%, 6% 92%, 3% 100%, 0 94%, 2% 50%); }
-.binder-card.opening { visibility: hidden; }
-.binder-entering .binder-page { animation: binder-in .5s .35s var(--ease) both; }
-@keyframes binder-in { from { opacity: 0; transform: translateY(10px); } }
-.binder-fly .bf-holes { position: absolute; left: min(4cqw, 22px); top: 12cqh; bottom: 12cqh; display: flex; flex-direction: column; justify-content: space-between; }
-.binder-fly .bf-holes i { width: min(3cqw, 18px); aspect-ratio: 1; border-radius: 50%; background: var(--bg); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .4); }
-.binder-fly .bf-title { position: absolute; top: calc(10cqh - 4cqh * 1.1); left: 15cqw; right: 6cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-family: "Caveat", "Segoe Print", "Bradley Hand", var(--font-body); font-weight: 600; font-size: clamp(1.6rem, 6cqw, 3.6rem); line-height: 1; color: #1f3f78; }
+/* the big tape in a binder's or folder's header grows to fit the whole name (it wraps only when very long) */
+.binder-tape.big { width: max-content; max-width: min(560px, 62vw); white-space: normal; text-align: start; }
+.binder-tape.big .binder-name { display: inline; -webkit-line-clamp: unset; overflow: visible; }
+.binder-tape .binder-name { padding-inline-end: .12em; }
+
+/* folders inside a binder: a file folder in the binder's colour, with a tab, sheets inside and a tape label */
+.folder-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-bottom: var(--s2); }
+.folder-card { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); transition: border-color .15s, transform .15s var(--ease); --b1: #1f5a9c; --b2: #163f6e; }
+.folder-card:hover { border-color: var(--muted); }
+.folder-card:has(details[open]) { z-index: 6; }
+.folder-art { position: relative; display: block; height: 178px; background: var(--raised); border-radius: calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px) 0 0; border-bottom: 1px solid var(--line); overflow: hidden; }
+.folder-art:hover { text-decoration: none; }
+.folder-back { position: absolute; left: 24px; right: 24px; top: 30px; bottom: 16px; background: var(--b2); border-radius: 0 10px 8px 8px; }
+.folder-back::before { content: ""; position: absolute; left: 0; top: -13px; width: 42%; height: 14px; background: var(--b2); border-radius: 8px 10px 0 0; }
+.folder-sheets i { top: 22px; bottom: 30px; left: 58px; right: 36px; }
+.folder-sheets i:nth-child(1) { transform: translate(-4px, 2px) rotate(-3deg); }
+.folder-sheets i:nth-child(2) { transform: translate(6px, -3px) rotate(2.5deg); }
+.folder-sheets i:nth-child(3) { transform: translate(0, 4px) rotate(-.5deg); }
+.folder-front { position: absolute; left: 24px; right: 24px; top: 62px; bottom: 16px; background: var(--b1); border-radius: 6px 6px 8px 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 -2px 8px rgba(0, 0, 0, .18); transform-origin: bottom center; transition: transform .2s var(--ease); }
+.folder-card:hover .folder-front { transform: perspective(500px) rotateX(-12deg); }
+.folder-card .binder-tape, .folder-card .binder-tape-input { position: absolute; top: 78px; left: 40px; right: 40px; transform: rotate(-2deg); text-align: center; z-index: 2; font-size: 1.35rem; }
+.folder-card .binder-tape:hover { transform: rotate(-2deg) scale(1.04); }
+.folder-card .binder-tape[data-long] { font-size: 1.1rem; }
+.drag-on .folder-card { border-style: dashed; border-color: var(--accent); }
+.folder-card.drop { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.folder-card.drop .folder-front { transform: perspective(500px) rotateX(-28deg); }
+.folder-mini { display: grid; place-items: center; width: 52px; height: 44px; border-radius: 6px; background: var(--b1); box-shadow: inset 0 -16px 0 var(--b2); color: #fff; flex: 0 0 auto; }
+.folder-mini .ico { width: 22px; height: 22px; opacity: .9; }
+.btn.small .ico { width: 16px; height: 16px; }
+.opt-list .opt.sub { margin-left: var(--s5); }
+@media (max-width: 560px) {
+  .folder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+  .folder-art { height: 150px; }
+  .folder-card .binder-tape, .folder-card .binder-tape-input { top: 70px; left: 32px; right: 32px; font-size: 1.15rem; padding: 5px 10px 4px; }
+  .folder-front { top: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .folder-front, .folder-card { transition: none; } .folder-card:hover .folder-front { transform: none; } }

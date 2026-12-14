@@ -59,6 +59,31 @@ const Binders = (() => {
     return n;
   }
 
-  return { MAX_NAME, SORTS, DEFAULT_SORT, list, find, of, cleanName, nameProblem, ordered, sortMode, sort, group, counts };
+  // ---------- folders inside a binder ----------
+  // Each binder can hold folders (b.folders = [{ id, name, createdAt }]); a set in one records c.folder too.
+  // A folder only counts while the set is still in that folder's binder.
+  const folders = b => (b && Array.isArray(b.folders) ? b.folders.filter(f => f && f.id && f.name) : []);
+  const orderedFolders = b => folders(b).slice().sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base', numeric: true }));
+  const findFolder = (b, id) => folders(b).find(f => f.id === id) || null;
+  function folderOf(u, c) {
+    const b = find(u, of(u, c));
+    return b && c.folder && findFolder(b, c.folder) ? c.folder : '';
+  }
+  function folderNameProblem(b, name, exceptId) {
+    const n = cleanName(name);
+    if (!n) return 'Give the folder a name.';
+    if (folders(b).some(f => f.id !== exceptId && f.name.toLowerCase() === n.toLowerCase())) return 'This binder already has a folder with that name.';
+    return '';
+  }
+  // The sets of one binder: [{ folder, sets }] for each folder (alphabetical), then { folder: null, sets } for the rest.
+  function groupFolders(u, b, sets) {
+    const groups = orderedFolders(b).map(folder => ({ folder, sets: [] }));
+    const byId = new Map(groups.map(g => [g.folder.id, g]));
+    const loose = { folder: null, sets: [] };
+    for (const c of sets) { if (of(u, c) !== b.id) continue; (byId.get(folderOf(u, c)) || loose).sets.push(c); }
+    return groups.concat([loose]);
+  }
+
+  return { folders, orderedFolders, findFolder, folderOf, folderNameProblem, groupFolders, MAX_NAME, SORTS, DEFAULT_SORT, list, find, of, cleanName, nameProblem, ordered, sortMode, sort, group, counts };
 })();
 if (typeof module !== 'undefined') module.exports = Binders;
