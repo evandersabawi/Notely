@@ -10,9 +10,10 @@
 // Once every topic is mastered, the final check still waits for one quiz with every question right: if the
 // last quiz had any mistakes, a short review of the topics they were in (a "polish" step) and a quiz on those
 // topics come first, until a quiz is answered without a mistake. Then the last step is a final check: a mixed quiz across all topics. Passing it
-// (80% overall, and at least half of every topic right) marks the whole set Mastered. Failing it puts the
-// topics under 80% back on the roadmap as a review, the same way any quiz does; once they are mastered
-// again, the final check comes back. The set's Roadmap button shows this: blue "Roadmap" while topics are
+// (85% overall, and at least 2/3 of every topic right) marks the whole set Mastered. Failing it puts the
+// topics under 80% back on the roadmap as a review, the same way any quiz does; if every topic is still at 80%
+// or more (only the overall score fell short), the topics with mistakes get a polish review instead. Once the
+// student answers a quiz without a mistake again, the final check comes back. The set's Roadmap button shows this: blue "Roadmap" while topics are
 // being learned, a shiny blue "Check" when the final check is next, and a shiny gold "Mastered" after it.
 //
 // Without an API key (or if Claude fails) a review step falls back to the questions that were missed and
@@ -37,8 +38,9 @@ const Roadmap = (() => {
   const MASTERY = 80;   // % of a topic's questions right in one quiz
   const FOCUS_MAX = 3;  // weak topics per review step
   const FOCUS_QUIZ_MAX = 12;
-  const CHECK_PASS = 80;  // % overall in the final check
-  const CHECK_FLOOR = 50; // % every topic needs in it, so one blank topic can't hide behind the others
+  const CHECK_PASS = 85;  // % overall in the final check
+  // Every topic needs at least 2/3 of its questions right in it, so one weak topic can't hide behind the others.
+  const topicFloorMet = b => b.correct * 3 >= b.total * 2;
 
   // ---------------- topics ----------------
   const KINDS = ['cards', 'questions', 'written'];
@@ -207,8 +209,10 @@ const Roadmap = (() => {
     const weak = weakTopics(c);
     if (!weak.length) {
       if (rm.checkedAt) return null;
-      // Every topic is at 80%, but the final check waits for a quiz with no mistakes.
-      const slips = last.kind === 'quiz' && !last.final ? slipTopics(c, last).slice(0, FOCUS_MAX) : [];
+      // Every topic is at 80%, but the final check waits for a quiz with no mistakes. That includes a failed
+      // final check where only the overall score fell short: review its mistakes before trying again.
+      const failedCheck = last.final && !!last.result && last.result.passed === false;
+      const slips = last.kind === 'quiz' && (!last.final || failedCheck) ? slipTopics(c, last).slice(0, FOCUS_MAX) : [];
       if (slips.length) return push({ kind: 'review', topics: slips, missed: missedFor(c, slips), polish: true });
       return push({ kind: 'quiz', final: true });
     }
@@ -269,8 +273,8 @@ const Roadmap = (() => {
     return shuffle(out.filter(i => !seenQ.has(i.q) && seenQ.add(i.q)));
   }
 
-  // Did a final check pass? 80% overall, and at least half of every topic it asked about.
-  const checkPassed = (res, by) => res.total === 0 || (pct(res.score, res.total) >= CHECK_PASS && Object.values(by).every(b => pct(b.correct, b.total) >= CHECK_FLOOR));
+  // Did a final check pass? 85% overall, and at least 2/3 of every topic it asked about.
+  const checkPassed = (res, by) => res.total === 0 || (res.score * 100 >= res.total * CHECK_PASS && Object.values(by).every(topicFloorMet));
 
   // Record a finished quiz on the roadmap. Returns the topics mastered for the first time in it.
   function recordQuiz(c, step, res) {
@@ -458,8 +462,8 @@ const Roadmap = (() => {
         const cls = `rm-node ${s.state} ${isNow ? 'now' : ''} ${s.final ? 'final' : ''} ${s.id === freshStep ? 'fresh' : ''}`;
         if (isNow) {
           const n = s.kind === 'study' ? activeCards(c).length : s.kind === 'review' ? stepTopics(c, s).length : quizItemsCount(s);
-          const desc = s.final ? (s.retake ? 'A fresh mixed quiz on every topic, to make sure it has stuck. Score at least 80% overall, with at least half of each topic right, to stay Mastered.'
-              : 'Every topic is mastered. One last mixed quiz on all of them: score at least 80% overall, with at least half of each topic right, to master this set.')
+          const desc = s.final ? (s.retake ? 'A fresh mixed quiz on every topic, to make sure it has stuck. Score at least 85% overall, with at least 2/3 of each topic right, to stay Mastered.'
+              : 'Every topic is mastered. One last mixed quiz on all of them: score at least 85% overall, with at least 2/3 of each topic right, to master this set.')
             : s.kind === 'study' ? `Go through all ${n} flash cards. Cards you mark "Again" come back until you know them.`
             : s.kind === 'review' && s.polish ? 'Every topic is at 80% or more. Get every question right in one quiz to unlock the final check. First, a short lesson on what you missed, then the cards.'
             : s.kind === 'review' ? 'A short lesson on what you got wrong, then the flash cards for these topics.'
@@ -703,7 +707,7 @@ const Roadmap = (() => {
       }
       endScreen(root, {
         title: 'Not quite yet', icon: 'target', stats,
-        extra: `<div class="rm-result"><p class="rm-check-rule">To pass, you need at least 80% overall and at least half of each topic right. The topics under 80% go back on your roadmap for a short review, then the final check comes back.</p>
+        extra: `<div class="rm-result"><p class="rm-check-rule">To pass, you need at least 85% overall and at least 2/3 of each topic right. What you missed goes back on your roadmap for a short review, then the final check comes back.</p>
           ${rows}${next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p><p class="rm-topics-line">${namesHTML(c, next.topics)}</p>` : ''}</div>`,
         actions: next ? `<a class="btn primary go" href="#roadmap/${c.id}/${next.id}">${I('target')} Start the review</a>${mapLinkHTML()}` : `<a class="btn primary go" href="#roadmap/${c.id}">See your roadmap</a>`,
         after: Games.missedHTML(res.answers),
