@@ -10,9 +10,10 @@
 // Once every topic is mastered, the final check still waits for one quiz with every question right: if the
 // last quiz had any mistakes, a short review of the topics they were in (a "polish" step) and a quiz on those
 // topics come first, until a quiz is answered without a mistake. Then the last step is a final check: a mixed quiz across all topics. Passing it
-// (80% overall, and at least half of every topic right) marks the whole set Mastered. Failing it puts the
-// topics under 80% back on the roadmap as a review, the same way any quiz does; once they are mastered
-// again, the final check comes back. The set's Roadmap button shows this: blue "Roadmap" while topics are
+// (85% overall, and at least 2/3 of every topic right) marks the whole set Mastered. Failing it puts the
+// topics under 80% back on the roadmap as a review, the same way any quiz does; if every topic is still at 80%
+// or more (only the overall score fell short), the topics with mistakes get a polish review instead. Once the
+// student answers a quiz without a mistake again, the final check comes back. The set's Roadmap button shows this: blue "Roadmap" while topics are
 // being learned, a shiny blue "Check" when the final check is next, and a shiny gold "Mastered" after it.
 //
 // Without an API key (or if Claude fails) a review step falls back to the questions that were missed and
@@ -37,8 +38,9 @@ const Roadmap = (() => {
   const MASTERY = 80;   // % of a topic's questions right in one quiz
   const FOCUS_MAX = 3;  // weak topics per review step
   const FOCUS_QUIZ_MAX = 12;
-  const CHECK_PASS = 80;  // % overall in the final check
-  const CHECK_FLOOR = 50; // % every topic needs in it, so one blank topic can't hide behind the others
+  const CHECK_PASS = 85;  // % overall in the final check
+  // Every topic needs at least 2/3 of its questions right in it, so one weak topic can't hide behind the others.
+  const topicFloorMet = b => b.correct * 3 >= b.total * 2;
 
   // ---------------- topics ----------------
   const KINDS = ['cards', 'questions', 'written'];
@@ -207,8 +209,10 @@ const Roadmap = (() => {
     const weak = weakTopics(c);
     if (!weak.length) {
       if (rm.checkedAt) return null;
-      // Every topic is at 80%, but the final check waits for a quiz with no mistakes.
-      const slips = last.kind === 'quiz' && !last.final ? slipTopics(c, last).slice(0, FOCUS_MAX) : [];
+      // Every topic is at 80%, but the final check waits for a quiz with no mistakes. That includes a failed
+      // final check where only the overall score fell short: review its mistakes before trying again.
+      const failedCheck = last.final && !!last.result && last.result.passed === false;
+      const slips = last.kind === 'quiz' && (!last.final || failedCheck) ? slipTopics(c, last).slice(0, FOCUS_MAX) : [];
       if (slips.length) return push({ kind: 'review', topics: slips, missed: missedFor(c, slips), polish: true });
       return push({ kind: 'quiz', final: true });
     }
@@ -242,35 +246,50 @@ const Roadmap = (() => {
     // The final check asks a little more per topic, so one slip doesn't decide a topic.
     const per = focus ? Math.max(3, Math.min(5, Math.floor(FOCUS_QUIZ_MAX / ids.length)))
       : step.final ? (ids.length <= 3 ? 5 : ids.length <= 6 ? 4 : 3) : ids.length <= 6 ? 3 : 2;
-    const out = [];
+    // Typed answers are at most half of the quiz. The written share is
+    // spread over the topics: each gets half its questions rounded down, and a few topics, picked at random,
+    // get one more, so the whole quiz reaches (but never passes) half. The rest are multiple choice.
+    // (Before, typed answers were a floor and multiple choice only a ceiling, so a topic with many short
+    // flash cards and missed typed answers could be all typed answers, and whole quizzes nearly so.)
+    const capW = Math.floor(per * ids.length / 2);
+    const wantW = new Map(ids.map(id => [id, Math.floor(per / 2)]));
+    for (const id of shuffle(ids).slice(0, Math.max(0, capW - Math.floor(per / 2) * ids.length))) wantW.set(id, wantW.get(id) + 1);
+    const byTopic = [];
     for (const id of ids) {
       const pool = [...mc, ...written].filter(i => i.topic === id);
       const score = i => (rm.seen[qkey(i.q)] || 0) * 3 + (i.fromCard ? 1.5 : 0) - (missedQ.has(i.q) ? 2 : 0)
         - (freshFrom && origin.get(i.q) === freshFrom ? 5 : 0) + Math.random();
       const ranked = pool.map(i => [score(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-      // At least half of each topic's questions are typed answers when the topic has enough of them:
-      // multiple choice may fill only the rest, and fills in when a topic runs short of written ones.
-      const nW = new Set(pool.filter(i => i.kind === 'written').map(i => i.q)).size;
-      const maxMC = per - Math.min(nW, Math.ceil(per / 2));
       const picked = [], usedQ = new Set();
-      let nMC = 0;
-      for (const i of ranked) {
-        if (picked.length >= per) break;
-        if (usedQ.has(i.q)) continue; // the same card can't be asked twice
-        if (i.kind !== 'written' && nMC >= maxMC) continue;
-        picked.push(i); usedQ.add(i.q); if (i.kind !== 'written') nMC++;
-      }
-      // Still short (a card asked both ways counts once): top up with anything left.
-      for (const i of ranked) { if (picked.length >= per) break; if (!usedQ.has(i.q)) { picked.push(i); usedQ.add(i.q); } }
-      out.push(...picked);
+      const take = (ok, max) => { let n = 0; for (const i of ranked) { if (picked.length >= per || n >= max) break; if (!usedQ.has(i.q) && ok(i)) { picked.push(i); usedQ.add(i.q); n++; } } };
+      take(i => i.kind === 'written', wantW.get(id));
+      take(i => i.kind !== 'written', per);
+      // A topic short of multiple choice tops up with typed answers; the trim below keeps the quiz at half.
+      take(() => true, per);
+      byTopic.push(picked);
     }
     // Different topics may share a card: drop repeats across topics too.
     const seenQ = new Set();
-    return shuffle(out.filter(i => !seenQ.has(i.q) && seenQ.add(i.q)));
+    for (const p of byTopic) for (let j = p.length - 1; j >= 0; j--) if (seenQ.has(p[j].q)) p.splice(j, 1); else seenQ.add(p[j].q);
+    trimWritten(byTopic);
+    return shuffle(byTopic.flat());
+  }
+  // Drop typed answers until they are at most half of the quiz, from the topics with the most typed answers
+  // first. Each topic keeps at least one question.
+  function trimWritten(byTopic) {
+    const nW = p => p.filter(i => i.kind === 'written').length;
+    for (;;) {
+      const total = byTopic.reduce((a, p) => a + p.length, 0), w = byTopic.reduce((a, p) => a + nW(p), 0);
+      if (w * 2 <= total) return;
+      const p = byTopic.filter(p => p.length > 1 && nW(p)).sort((a, b) => nW(b) - nW(a) || b.length - a.length)[0];
+      if (!p) return;
+      let j = p.length - 1; while (p[j].kind !== 'written') j--;
+      p.splice(j, 1);
+    }
   }
 
-  // Did a final check pass? 80% overall, and at least half of every topic it asked about.
-  const checkPassed = (res, by) => res.total === 0 || (pct(res.score, res.total) >= CHECK_PASS && Object.values(by).every(b => pct(b.correct, b.total) >= CHECK_FLOOR));
+  // Did a final check pass? 85% overall, and at least 2/3 of every topic it asked about.
+  const checkPassed = (res, by) => res.total === 0 || (res.score * 100 >= res.total * CHECK_PASS && Object.values(by).every(topicFloorMet));
 
   // Record a finished quiz on the roadmap. Returns the topics mastered for the first time in it.
   function recordQuiz(c, step, res) {
@@ -458,8 +477,8 @@ const Roadmap = (() => {
         const cls = `rm-node ${s.state} ${isNow ? 'now' : ''} ${s.final ? 'final' : ''} ${s.id === freshStep ? 'fresh' : ''}`;
         if (isNow) {
           const n = s.kind === 'study' ? activeCards(c).length : s.kind === 'review' ? stepTopics(c, s).length : quizItemsCount(s);
-          const desc = s.final ? (s.retake ? 'A fresh mixed quiz on every topic, to make sure it has stuck. Score at least 80% overall, with at least half of each topic right, to stay Mastered.'
-              : 'Every topic is mastered. One last mixed quiz on all of them: score at least 80% overall, with at least half of each topic right, to master this set.')
+          const desc = s.final ? (s.retake ? 'A fresh mixed quiz on every topic, to make sure it has stuck. Score at least 85% overall, with at least 2/3 of each topic right, to stay Mastered.'
+              : 'Every topic is mastered. One last mixed quiz on all of them: score at least 85% overall, with at least 2/3 of each topic right, to master this set.')
             : s.kind === 'study' ? `Go through all ${n} flash cards. Cards you mark "Again" come back until you know them.`
             : s.kind === 'review' && s.polish ? 'Every topic is at 80% or more. Get every question right in one quiz to unlock the final check. First, a short lesson on what you missed, then the cards.'
             : s.kind === 'review' ? 'A short lesson on what you got wrong, then the flash cards for these topics.'
@@ -703,7 +722,7 @@ const Roadmap = (() => {
       }
       endScreen(root, {
         title: 'Not quite yet', icon: 'target', stats,
-        extra: `<div class="rm-result"><p class="rm-check-rule">To pass, you need at least 80% overall and at least half of each topic right. The topics under 80% go back on your roadmap for a short review, then the final check comes back.</p>
+        extra: `<div class="rm-result"><p class="rm-check-rule">To pass, you need at least 85% overall and at least 2/3 of each topic right. What you missed goes back on your roadmap for a short review, then the final check comes back.</p>
           ${rows}${next ? `<p class="rm-next"><span>Next:</span> <b>${textFor(next).title}</b></p><p class="rm-topics-line">${namesHTML(c, next.topics)}</p>` : ''}</div>`,
         actions: next ? `<a class="btn primary go" href="#roadmap/${c.id}/${next.id}">${I('target')} Start the review</a>${mapLinkHTML()}` : `<a class="btn primary go" href="#roadmap/${c.id}">See your roadmap</a>`,
         after: Games.missedHTML(res.answers),
