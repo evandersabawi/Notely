@@ -20,6 +20,7 @@ Layout: a top bar with log in / sign up / log out, a sidebar with Home, Your cre
 - `audio/` – pre-generated lecture clips (`<sha256 of sentence>.opus`, 32 kbps) plus `manifest.json` and the sample lecture text
 - `tools/` – the local audio pipeline (see below)
 - `firestore.rules` – Firestore security rules (paste into the Firebase console when they change)
+- `manifest.webmanifest`, `sw.js`, `js/install.js` – the installable app: Chrome and Edge offer "Install app", and Notely opens offline once visited. `sw.js` never touches other sites (Claude API, Firebase, voice models) and always fetches pages fresh; files with `?v=N` are saved by version, so keep bumping `?v=` in index.html when a file changes. Change `CACHE` in sw.js only when its caching rules change. Tests: `tests/install.test.js`
 - `js/app.js` – accounts, routing, Home, Your Creations, Create, Settings, sample set
 
 ## Run locally

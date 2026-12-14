@@ -136,6 +136,14 @@ body.logged-out #app { max-width: none; }
   .lang-pick select { padding-right: 22px; max-width: 120px; }
 }
 
+/* Install app button (js/install.js). Icon only on narrow screens. */
+.install-btn .ico { width: 17px; height: 17px; }
+@media (max-width: 760px) {
+  .top-install { padding: 0 var(--s2); }
+  .top-install .install-label, .lp-install .install-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .lp-install { min-height: 36px; padding: 0 var(--s2); }
+}
+
 /* ---------- page furniture ---------- */
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin-bottom: var(--s5); flex-wrap: wrap; }
 .page-head p { margin: var(--s1) 0 0; color: var(--muted); }

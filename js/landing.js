@@ -89,6 +89,7 @@ const Landing = (() => {
           <div class="lp-actions">
             ${typeof I18N !== 'undefined' ? I18N.selectHTML('lp-lang') : ''}
             <button type="button" class="icon-btn lp-mode" id="lp-mode" aria-label="${modeLabel()}" title="${modeLabel()}">${I('sun', 'lp-sun')}${I('moon', 'lp-moon')}</button>
+            ${typeof Install !== 'undefined' ? Install.button('ghost lp-install') : ''}
             ${signedIn ? '' : '<a class="btn secondary lp-login" href="#login">Log in</a>'}
             ${mainBtn('lp-nav-cta', 'Sign up')}
           </div>
