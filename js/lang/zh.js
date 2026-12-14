@@ -1093,4 +1093,17 @@ I18N.register('zh', {
   "{n} folders": "{n} 个文件夹",
   "Every set in this binder is in a folder.": "这个活页夹里的学习集都已放进文件夹。",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "这个文件夹是空的。打开学习集的 ⋯ 菜单并选择“移到活页夹”，或在活页夹中把学习集拖到这个文件夹上。",
+  // Binder and folder colours
+  "Change color": "更改颜色",
+  "Same as binder": "与活页夹相同",
+  "Blue": "蓝色",
+  "Sky blue": "天蓝色",
+  "Gold": "金色",
+  "Green": "绿色",
+  "Slate": "石板灰",
+  "Teal": "蓝绿色",
+  "Red": "红色",
+  "Purple": "紫色",
+  "Pink": "粉色",
+  "Orange": "橙色",
 });

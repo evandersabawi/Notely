@@ -1093,4 +1093,17 @@ I18N.register('fr', {
   "{n} folders": "{n} dossiers",
   "Every set in this binder is in a folder.": "Tous les sets de ce classeur sont dans un dossier.",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "Ce dossier est vide. Ouvrez le menu ⋯ d'un set et choisissez Ranger dans un classeur, ou faites glisser un set sur ce dossier dans son classeur.",
+  // Binder and folder colours
+  "Change color": "Changer la couleur",
+  "Same as binder": "Comme le classeur",
+  "Blue": "Bleu",
+  "Sky blue": "Bleu ciel",
+  "Gold": "Or",
+  "Green": "Vert",
+  "Slate": "Ardoise",
+  "Teal": "Sarcelle",
+  "Red": "Rouge",
+  "Purple": "Violet",
+  "Pink": "Rose",
+  "Orange": "Orange",
 });

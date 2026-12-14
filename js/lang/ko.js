@@ -1093,4 +1093,17 @@ I18N.register('ko', {
   "{n} folders": "폴더 {n}개",
   "Every set in this binder is in a folder.": "이 바인더의 모든 세트가 폴더에 들어 있어요.",
   "This folder is empty. Open a set's ⋯ menu and choose Move to binder, or drag a set onto this folder in its binder.": "이 폴더는 비어 있어요. 세트의 ⋯ 메뉴에서 바인더로 옮기기를 선택하거나, 바인더 안에서 세트를 이 폴더로 끌어다 놓으세요.",
+  // Binder and folder colours
+  "Change color": "색 바꾸기",
+  "Same as binder": "바인더와 같게",
+  "Blue": "파랑",
+  "Sky blue": "하늘색",
+  "Gold": "금색",
+  "Green": "초록",
+  "Slate": "슬레이트",
+  "Teal": "청록",
+  "Red": "빨강",
+  "Purple": "보라",
+  "Pink": "분홍",
+  "Orange": "주황",
 });
