@@ -2,7 +2,8 @@
 //   node --test
 //
 // A typed answer counts when it is the answer (or one of its `accepted` wordings) give or take:
-// case, accents, punctuation, extra spaces and a leading "the/a/an"; singular or plural ("ellipsis" or
+// case, accents, punctuation, extra spaces and a leading "the/a/an"; symbols or words ("10%" or "about ten
+// percent", "$5" or "5 dollars", "100°C", "&", "α"); singular or plural ("ellipsis" or
 // "ellipses", "bacterium" or "bacteria"); and spelling slips, allowing more for longer words. Doubled letters
 // ("elipsis") and swapped letters ("recieve") count as small slips. A slip is not allowed to turn the answer
 // into a different term: numbers must match, the first letter must match (a silent first letter may be
@@ -11,9 +12,77 @@
 // "meiosis" when the answer is "mitosis") is wrong.
 const Marking = (() => {
   const ARTICLES = /^(the|a|an|el|la|los|las|le|les|l|der|die|das|il|lo|gli|o|os|as|un|une|una|uno|ein|eine)\s+/;
+
+  // Numbers written different ways read the same: "10%", "10 per cent" and "ten percent" are all
+  // "10 percent"; "$1,000", "1000 dollars" and "1,000 USD" are all "1000 dollar". A hedge in front of a number
+  // ("about 10 percent", "approximately 5", "~3", "约10%") is dropped on both sides, so "10%" passes for
+  // "About 10 percent". The number itself still has to match exactly: "9%" is not "about 10 percent".
+  const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+    'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const NUMWORD = new Map([...ONES.map((w, i) => [w, i]), ...TENS.map((w, i) => [w, i * 10]).filter(([w]) => w)]);
+  const SCALE = { hundred: 100, thousand: 1000, million: 1e6, billion: 1e9 };
+  const NUMWORDS = [...NUMWORD.keys(), ...Object.keys(SCALE)].join('|');
+  const NUMBER_WORDS = new RegExp(`\\b(?:${NUMWORDS})(?:[\\s-]+(?:${NUMWORDS}))*\\b`, 'g');
+  // "twenty-five" → "25", "one hundred five" → "105", "three thousand" → "3000". Words that don't build
+  // one number ("two three") stay separate numbers ("2 3").
+  function wordsToNumber(phrase) {
+    const out = [];
+    let total = 0, cur = 0, open = false;
+    const flush = () => { if (open) out.push(String(total + cur)); total = cur = 0; open = false; };
+    for (const w of phrase.split(/[\s-]+/)) {
+      if (NUMWORD.has(w)) {
+        const v = NUMWORD.get(w);
+        // A word fits only where a digit could still go: "twenty" then "five", "hundred" then anything.
+        if (open && !(cur === 0 || (cur % 100 === 0 && v < 100) || (cur % 10 === 0 && cur % 100 >= 20 && v < 10))) flush();
+        cur += v; open = true;
+      } else if (w === 'hundred') { if (cur % 100 !== cur) flush(); cur = (cur || 1) * 100; open = true; }
+      else { total += (cur || 1) * SCALE[w]; cur = 0; open = true; }
+    }
+    flush();
+    return out.join(' ');
+  }
+  // Symbols and words for the same unit, each turned into one word that follows the number.
+  const UNITS = [
+    [/%|\bper\s?cents?\b|\bpercents?\b|\bpct\b|\bpor\s?ciento\b|\bpour\s?cent\b|\bper\s?cento\b|\bprozent\b|\bpor\s?cento\b|パーセント|퍼센트/g, ' percent '],
+    [/\$|\bus\s?dollars?\b|\busd\b|\bdollars?\b|\bd[oó]lar(?:es)?\b/g, ' dollar '],
+    [/€|\beur\b|\beuros?\b/g, ' euro '],
+    [/£|\bgbp\b|\bpounds?(?:\s+sterling)?\b/g, ' pound '],
+    [/¥|\bjpy\b|\byen\b|円/g, ' yen '],
+    [/₩|\bkrw\b|\bwon\b|원/g, ' won '],
+    [/¢|\bcents?\b/g, ' cent '],
+  ];
+  const UNIT_WORDS = 'percent|dollar|euro|pound|yen|won|cent|degrees';
+  // Other symbols read as their words, so "salt & pepper" passes for "salt and pepper", "α-helix" for
+  // "alpha helix", "-5" for "minus 5" and "100°C" for "100 degrees Celsius".
+  const SYMBOLS = [
+    [/°\s*c\b|\bdeg(?:rees?)?\s*c\b|\bdegrees?\s+(?:celsius|centigrade)\b|\bcentigrade\b/g, ' degrees celsius '],
+    [/°\s*f\b|\bdeg(?:rees?)?\s*f\b|\bdegrees?\s+fahrenheit\b/g, ' degrees fahrenheit '],
+    [/°|\bdeg\b|\bdegrees?\b/g, ' degrees '],
+    [/(^|[\s(=:])[-−–]\s*(?=\d)|\bnegative\s+(?=\d)/g, '$1 minus '],
+    [/&/g, ' and '], [/±/g, ' plus or minus '], [/\+/g, ' plus '], [/[−–]/g, ' minus '],
+    [/≈/g, ' approximately '], [/≠/g, ' not equal to '], [/≤/g, ' less than or equal to '], [/≥/g, ' greater than or equal to '],
+    [/=/g, ' equals '], [/</g, ' less than '], [/>/g, ' greater than '],
+    [/×/g, ' times '], [/÷/g, ' divided by '], [/√/g, ' square root of '], [/∞/g, ' infinity '], [/@/g, ' at '],
+    [/→|⟶|->/g, ' to '], [/#\s*(?=\d)/g, ' number '], [/\bno\.\s*(?=\d)/g, ' number '],
+    [/α/g, ' alpha '], [/β/g, ' beta '], [/γ/g, ' gamma '], [/[δΔ]/g, ' delta '], [/[εϵ]/g, ' epsilon '], [/θ/g, ' theta '],
+    [/λ/g, ' lambda '], [/[μµ]/g, ' mu '], [/π/g, ' pi '], [/[σΣ]/g, ' sigma '], [/[ωΩ]/g, ' omega '], [/[φΦ]/g, ' phi '],
+  ];
+  // Hedges dropped in front of a number, on both sides (the number itself must still match).
+  const HEDGES = /(?:\b(?:about|approximately|approx|around|roughly|circa|ca|some|aproximadamente|alrededor\s+del?|cerca\s+del?|environ|etwa|ungefahr|quasi|cerca\s+di)\b\.?|~)\s*(?=\d)|(?:約|约|大约|大約|약)\s*(?=\d)/g;
+  function numbers(t) {
+    t = t.replace(/(\d),(?=\d{3}\b)/g, '$1')                         // 1,000 → 1000
+      .replace(/\d+(?:\.\d+)?/g, n => String(Number(n)))               // 10.0 → 10, 007 → 7
+      .replace(/\b(hundred|thousand|million|billion) and (?=[a-z])/g, '$1 ')  // one hundred and five
+      .replace(NUMBER_WORDS, wordsToNumber)                            // ten → 10
+      .replace(/([$€£¥₩])\s*(\d+(?:\.\d+)?)/g, '$2$1');                // $5 → 5$ (then "5 dollar")
+    for (const [re, word] of [...UNITS, ...SYMBOLS]) t = t.replace(re, word);
+    t = t.replace(/\s+/g, ' ').replace(HEDGES, '');
+    return t.replace(new RegExp(`\\b(${UNIT_WORDS}) \\1\\b`, 'g'), '$1');  // "us dollar dollar" → one
+  }
   function norm(s) {
-    let t = String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
-      .replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    let t = String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, '');
+    t = numbers(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     return t.replace(ARTICLES, '');
   }
 
