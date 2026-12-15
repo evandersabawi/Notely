@@ -9,7 +9,10 @@ const AudioGen = (() => {
   const settings = () => Store.settings.get();
   const helperUrl = () => (settings().helperUrl || 'http://localhost:8788').replace(/\/$/, '');
   const voice = () => settings().kokoroVoice || DEFAULT_VOICE;
-  const engine = () => settings().audioEngine || 'auto'; // auto | browser | helper
+  // 'helper' = the local Python helper; anything else (including the old 'auto') = in the browser.
+  // Notely only talks to the helper in 'helper' mode: on a hosted site, contacting localhost makes
+  // Chrome ask for permission to reach "other apps and services on this device".
+  const engine = () => settings().audioEngine === 'helper' ? 'helper' : 'browser';
 
   // ---------- voices per language ----------
   // Each entry: [id, name, description]. Descriptions are English and translated by js/i18n.js.
@@ -48,6 +51,7 @@ const AudioGen = (() => {
   // ---------- local Python helper (optional) ----------
   let helperCache = { t: 0, ok: null };
   async function helperHealth(force) {
+    if (engine() !== 'helper') return null;
     if (!force && Date.now() - helperCache.t < 15000) return helperCache.ok;
     let ok = null;
     try {
@@ -156,7 +160,7 @@ const AudioGen = (() => {
       if (!total) { report({ phase: 'done', done: 0, total: 0, text: 'Audio ready' }); return { generated: 0, missing: 0 }; }
       let generated = 0, source = 'browser';
       // The local helper only speaks English; other languages are always made in the browser.
-      const useHelper = lang === 'en' && engine() !== 'browser' && await helperHealth(true);
+      const useHelper = lang === 'en' && engine() === 'helper' && await helperHealth(true);
       if (useHelper) {
         source = 'helper';
         report({ phase: 'generating', done: 0, total, source, text: `Generating audio on your PC… 0/${total}` });
@@ -168,7 +172,7 @@ const AudioGen = (() => {
           report({ done: Math.min(total, i + batch.length), text: `Generating audio on your PC… ${Math.min(total, i + batch.length)}/${total}` });
         }
       } else if (engine() === 'helper' && lang === 'en') {
-        throw new Error('The audio helper is not running. Start tools/start_audio_helper.bat, or switch the audio engine to Auto in Settings.');
+        throw new Error('The audio helper is not running. Start tools/start_audio_helper.bat, or switch the audio engine to In-browser in Settings.');
       } else {
         report({ phase: 'loading', done: 0, total, source, text: `Loading the ${W.name} voice model…` });
         const mb = settings().audioGpu && navigator.gpu ? W.gpuMb : W.mb;
