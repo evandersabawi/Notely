@@ -131,12 +131,19 @@ const Games = (() => {
       `<button class="choice" data-i="${i}"><span class="letter">${'ABCD'[i] || i + 1}</span><span>${esc(ch)}</span></button>`).join('')}</div>`;
   }
   // Wire choice buttons; resolves with {correct, picked}. Shows feedback.
-  function askChoices(panel, item) {
+  function askChoices(panel, item, idk = false) {
     return new Promise(resolve => {
       const btns = [...panel.querySelectorAll('.choice')];
+      const skip = idk && panel.querySelector('#idk-mc');
+      if (skip) skip.onclick = () => {
+        btns.forEach(x => x.disabled = true); skip.parentElement.remove();
+        btns[item.answer].classList.add('correct');
+        resolve({ correct: false, picked: -1 });
+      };
       btns.forEach(b => b.onclick = () => {
         const i = +b.dataset.i;
         btns.forEach(x => x.disabled = true);
+        if (skip && skip.parentElement) skip.parentElement.remove();
         btns[item.answer].classList.add('correct');
         if (i !== item.answer) b.classList.add('wrong');
         resolve({ correct: i === item.answer, picked: i });
@@ -304,7 +311,8 @@ const Games = (() => {
   // ("Not needed" is only offered on flash cards, not on quiz questions.)
   // `judge(item, typed)`, optional: asks Claude whether a typed answer the local check turned down means the
   // same thing (see markAnswer); resolves true or false.
-  function quizRun(root, items, { onFinish, top = '', judge = null } = {}) {
+  // idk: an "I don't know" button under multiple choice too (typed answers always have one), counted as a miss.
+  function quizRun(root, items, { onFinish, top = '', judge = null, idk = false } = {}) {
     items = items.slice();
     let idx = 0, score = 0;
     const answers = [];
@@ -315,12 +323,12 @@ const Games = (() => {
       root.innerHTML = `${top}
         <div class="game-top"><span>Question ${idx + 1}/${total}</span><span>${I('check')} ${score}</span></div>
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
-        <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item)}
+        <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item) + (idk ? `<div class="row"><button class="btn ghost" type="button" id="idk-mc">I don't know</button></div>` : '')}
           <div class="feedback" id="fb" hidden></div>
           <div class="row right"><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;
       const panel = root.querySelector('.qpanel');
-      const asked = isWritten ? askWritten(root, item, judge) : askChoices(root, item);
+      const asked = isWritten ? askWritten(root, item, judge) : askChoices(root, item, idk);
       asked.then(({ correct, picked, typed, byMeaning }) => {
         if (!panel.isConnected) return; // left the quiz while Claude was checking
         const entry = isWritten ? { item, correct, typed } : { item, correct, picked };
@@ -333,6 +341,7 @@ const Games = (() => {
         fb.innerHTML = (correct
           ? '<b>Correct.</b> ' + (byMeaning ? `Your answer means the same as <b class="ans">${esc(answerText)}</b>. `
             : isWritten && norm(typed) !== norm(item.answer) ? `The answer is <b class="ans">${esc(answerText)}</b>. ` : '')
+          : (isWritten ? !typed : picked < 0) ? `The answer is <b class="ans">${esc(answerText)}</b>. ` // "I don't know": no "Not quite"
           : `<b>Not quite.</b> The answer is <b class="ans">${esc(answerText)}</b>. `) + esc(item.explanation || '');
         const n = root.querySelector('#next');
         n.hidden = false; n.focus();
@@ -347,7 +356,7 @@ const Games = (() => {
   function missedHTML(answers) {
     const missed = answers.filter(a => !a.correct);
     if (!missed.length) return '';
-    const yours = m => m.item.kind === 'written' ? (m.typed ? `You: ${esc(m.typed)}` : 'No answer') : `You: ${esc(m.item.choices[m.picked])}`;
+    const yours = m => m.item.kind === 'written' ? (m.typed ? `You: ${esc(m.typed)}` : 'No answer') : (m.picked >= 0 ? `You: ${esc(m.item.choices[m.picked])}` : 'No answer');
     const right = m => esc(m.item.kind === 'written' ? m.item.answer : m.item.choices[m.item.answer]);
     return `<div class="review"><h3>Review (${missed.length})</h3>${missed.map(m =>
       `<div class="review-item"><p>${esc(m.item.q)}</p><div><span class="pill bad">${yours(m)}</span> <span class="pill good">Answer: ${right(m)}</span></div>${m.item.explanation ? `<small>${esc(m.item.explanation)}</small>` : ''}</div>`).join('')}</div>`;
