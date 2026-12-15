@@ -1177,6 +1177,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .rm-check-pass .hint { margin: var(--s3) 0 0; }
 @keyframes seal-in { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 .rm-check-rule { margin: 0 0 var(--s4); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+.rm-diag { margin: 0 0 var(--s4); text-align: center; font-weight: 600; }
 .rm-review .banner p { margin: 0 0 var(--s1); }
 
 /* ---------- "Not needed" (drop a card or question from studying) ---------- */
