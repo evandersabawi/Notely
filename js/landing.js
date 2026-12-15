@@ -40,15 +40,14 @@ const Landing = (() => {
   // ---------- the roadmap loop ----------
   // How a roadmap works, in four steps that repeat, then the final check.
   const LOOP = [
-    { icon: 'quiz', title: 'Take a quiz', text: 'Questions on every topic. Each answer counts toward its topic, so Notely knows exactly where you stand.' },
+    { icon: 'quiz', title: 'Take a quiz', text: 'It starts with a quiz on every topic, before any studying. Each answer counts toward its topic, so you only study what you are missing.' },
     { icon: 'target', title: 'Find the gaps', text: 'Any topic under 80% goes on your roadmap, weakest first, up to three at a time.' },
     { icon: 'book', title: 'Learn exactly that', text: 'Claude writes a short lesson on the questions you got wrong, then you go over those cards again.' },
     { icon: 'repeat', title: 'Quiz again', text: 'New questions on just those topics. Still under 80%? Back to the gaps, and round it goes.' },
   ];
   // One set going round the loop, a step at a time. scores = each topic's % after the step (null = not quizzed yet).
   const SIM = [
-    { icon: 'book', title: 'Study the whole set', line: '14 cards', note: 'Every roadmap starts with the cards, all of them, once.' },
-    { icon: 'quiz', title: 'Quiz on everything', res: '72%', scores: [92, 86, 40, 84, 60], note: 'Two topics came in under 80%, so they go on the roadmap.' },
+    { icon: 'quiz', title: 'Diagnostic quiz', res: '72%', scores: [92, 86, 40, 84, 60], note: 'Every roadmap starts by testing you on everything. Three topics are already at 80% or more, so you skip them. Only the other two go on the roadmap.' },
     { icon: 'target', title: 'Review your weakest topics', line: 'The Calvin cycle · Leaves and limiting factors', note: 'Claude writes a short lesson on the exact questions you missed, then you go over those cards.' },
     { icon: 'quiz', title: 'Quiz on these topics', res: '79%', scores: [92, 86, 88, 84, 70], note: 'New questions this time. One topic is mastered, the other is still under 80%, so it loops again.' },
     { icon: 'target', title: 'Review your weakest topics', line: 'Leaves and limiting factors', note: 'Another lesson, now on just that topic.' },
