@@ -43,24 +43,24 @@ function result(scores) {
 }
 const check = scores => { const { c, step } = readySet(Object.keys(scores).length); Roadmap.recordQuiz(c, step, result(scores)); return { c, step }; };
 
-test('85% overall with at least 2/3 of every topic passes the final check', () => {
-  const { c, step } = check({ t0: [10, 10], t1: [8, 10] }); // 90% overall, 80% and 100% per topic
+test('90% overall with at least 2/3 of every topic passes the final check', () => {
+  const { c, step } = check({ t0: [10, 10], t1: [9, 10] }); // 95% overall, 90% and 100% per topic
   assert.strictEqual(step.result.passed, true);
   assert.strictEqual(Roadmap.summary(c).status, 'mastered');
 });
 
-test('exactly 85% overall passes', () => {
-  const { step } = check({ t0: [17, 20], t1: [17, 20] });
+test('exactly 90% overall passes', () => {
+  const { step } = check({ t0: [18, 20], t1: [18, 20] });
   assert.strictEqual(step.result.passed, true);
 });
 
-test('84% overall fails even with every topic above 2/3', () => {
-  const { c, step } = check({ t0: [21, 25], t1: [21, 25] }); // 84%, each topic 84%
+test('89% overall fails even with every topic above 2/3', () => {
+  const { c, step } = check({ t0: [89, 100], t1: [89, 100] }); // 89%, each topic 89%
   assert.strictEqual(step.result.passed, false);
   assert.notStrictEqual(Roadmap.summary(c).status, 'mastered');
 });
 
-test('a topic under 2/3 fails the check even when the overall score is 85% or more', () => {
+test('a topic under 2/3 fails the check even when the overall score is 90% or more', () => {
   const { step } = check({ t0: [3, 5], t1: [20, 20], t2: [20, 20] }); // 43/45 = 96% overall, but t0 is 60%
   assert.strictEqual(step.result.passed, false);
 });
