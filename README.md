@@ -1,6 +1,6 @@
 # Notely
 
-A personal study app: photograph your notes and Claude turns them into a study roadmap that adapts to what you get wrong, a monster-battle game, and a spoken lecture. Everything runs in the browser; there is no server.
+A personal study app: photograph your notes and Claude turns them into a study roadmap that adapts to what you get wrong, a monster-battle game, and a spoken lecture. Everything runs in the browser. The optional `server.js` only adds a shared Claude key (see below).
 
 Layout: a top bar with log in / sign up / log out, a sidebar with Home, Your creations, Create and a settings gear, and a Home screen showing your avatar, username, level/XP, stats and recent notes. Accounts come in two flavours. With Firebase configured (see below) they are **cloud accounts**: username + password (email optional), one account on every device, study sets synced. Without it they are **device-only accounts**: username, password (salted PBKDF2 hash), security question, and an export/import file to move an account to another device.
 
@@ -32,6 +32,17 @@ python -m http.server 8765
 ```
 
 Run it from the repository root, then open http://localhost:8765. Use a server rather than opening `index.html` from disk: the in-browser audio worker and cloud login need an http:// origin.
+
+## Shared Claude key (optional)
+
+`server.js` serves Notely and can lend everyone one Claude API key, so people without their own can still make sets. The key stays on the server: the app posts to `/api/claude` and the server adds the key. Anyone with their own key in Settings still goes straight to Anthropic with it.
+
+1. Copy `.env.example` to `.env` and put your key in `ANTHROPIC_API_KEY=`. `.env` is in `.gitignore`; never commit it.
+2. Run `node server.js` (Node 18+, no install) and open http://localhost:8765.
+
+The server only forwards Notely's own requests (its four models, at most 64K output tokens, no tools), and caps use at `HOSTED_DAILY_LIMIT` requests a day for the site (default 300) and `HOSTED_HOURLY_LIMIT` an hour per IP (default 60). Anyone who can open the site spends your credits, so also set a monthly spend limit in the Anthropic Console. Tests: `tests/server.test.js`.
+
+On Render, use a **Web Service** (not a Static Site): build command `true`, start command `node server.js`, and add `ANTHROPIC_API_KEY` under Environment. `render.yaml` sets up the same thing as a Blueprint. On a plain static host (GitHub Pages) there is no server, so everyone needs their own key, as before.
 
 ## Deploy to GitHub Pages
 

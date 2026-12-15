@@ -350,7 +350,7 @@ const Roadmap = (() => {
   // null without a key, so the quiz marks locally only.
   function judgeFor(c, ctx) {
     const s = ctx.settings();
-    if (!s.apiKey) return null;
+    if (!API.hasKey(s.apiKey)) return null;
     return (item, typed) => {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
       const context = activeCards(c).filter(k => k.front && k.back && (!item.topic || k.topic === item.topic)).slice(0, 40)
@@ -361,7 +361,7 @@ const Roadmap = (() => {
   }
   function startLesson(c, step, ctx) {
     const key = jobKey(c, step), s = ctx.settings();
-    if (step.lesson || jobs.has(key) || !s.apiKey) return;
+    if (step.lesson || jobs.has(key) || !API.hasKey(s.apiKey)) return;
     jobErrors.delete(key);
     const p = API.review({ creation: c, focus: reviewFocus(c, step), apiKey: s.apiKey, model: s.model })
       .then(r => applyLesson(c.id, step.id, r, ctx))
@@ -452,7 +452,7 @@ const Roadmap = (() => {
     function prepareTopics() {
       const s = ctx.settings();
       const fallback = () => { abort = null; fallbackTopics(c); ctx.save(c); draw(); };
-      if (!s.apiKey || !(c.cards || []).length) return fallback();
+      if (!API.hasKey(s.apiKey) || !(c.cards || []).length) return fallback();
       root.innerHTML = `<div class="rm-prep"><span class="spinner"></span><h2>Building your roadmap</h2>
         <p class="hint">Claude is sorting this set into topics, so the roadmap can track how well you know each one.</p>
         <button class="btn ghost" id="rm-skip">Skip and split it into parts</button></div>`;
@@ -627,7 +627,7 @@ const Roadmap = (() => {
         </section>`;
       };
       const status = waiting ? `<div class="rm-wait"><span class="spinner"></span><div><b>Claude is writing a short lesson on these topics</b><small>It also writes new questions for your next quiz. This takes about half a minute.</small></div></div>`
-        : !step.lesson && !s.apiKey ? `<div class="banner">${I('key')}<div><p>Without a Claude API key there is no lesson or new questions for this step. Go over what you missed and the cards instead.</p><a href="#settings">Add a key in Settings</a></div></div>`
+        : !step.lesson && !API.hasKey(s.apiKey) ? `<div class="banner">${I('key')}<div><p>Without a Claude API key there is no lesson or new questions for this step. Go over what you missed and the cards instead.</p><a href="#settings">Add a key in Settings</a></div></div>`
         : !step.lesson && err ? `<div class="error"><div>The lesson could not be written: ${esc(err)} <button class="btn ghost small" id="rm-retry">${I('repeat')} Try again</button></div></div>` : '';
       root.innerHTML = `<div class="rm-review">
         <div class="rm-steptop"><span>${I('target')} ${rereading ? 'Review' : 'Review your weakest topics'}</span></div>

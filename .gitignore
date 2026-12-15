@@ -7,3 +7,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 node_modules/
+
+# Secrets: the shared Claude key for server.js
+.env
+.env.*
+!.env.example
