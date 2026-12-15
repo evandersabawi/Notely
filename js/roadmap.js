@@ -359,7 +359,7 @@ const Roadmap = (() => {
     }));
   }
   // For the quiz: asks Claude whether a typed answer that the local marking turned down means the same as the
-  // expected one, with the flash cards on the same topic as context (the set keeps no other copy of the notes).
+  // expected one, with the flash cards on the same topic and the set's notes (when it has them) as context.
   // null without a key, so the quiz marks locally only.
   function judgeFor(c, ctx) {
     const s = ctx.settings();
@@ -368,7 +368,7 @@ const Roadmap = (() => {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
       const context = activeCards(c).filter(k => k.front && k.back && (!item.topic || k.topic === item.topic)).slice(0, 40)
         .map(k => `${k.front} → ${k.back}`);
-      return API.judge({ item: { question: item.q, answer: item.answer, accepted: item.accepted || [], explanation: item.explanation || '', setName: c.name || '', fromTopic: c.source === 'topic', context },
+      return API.judge({ item: { question: item.q, answer: item.answer, accepted: item.accepted || [], explanation: item.explanation || '', setName: c.name || '', fromTopic: c.source === 'topic', context, notes: Prompts.notesText(c) },
         typed, apiKey: s.apiKey, model: s.model, signal: ctl.signal }).finally(() => clearTimeout(timer));
     };
   }
@@ -376,11 +376,25 @@ const Roadmap = (() => {
     const key = jobKey(c, step), s = ctx.settings();
     if (step.lesson || jobs.has(key) || !API.hasKey(s.apiKey)) return;
     jobErrors.delete(key);
-    const p = API.review({ creation: c, focus: reviewFocus(c, step), apiKey: s.apiKey, model: s.model })
+    const focus = reviewFocus(c, step);
+    const p = API.review({ creation: c, focus, apiKey: s.apiKey, model: s.model })
+      .then(r => checkLesson(c, focus, r, s))
       .then(r => applyLesson(c.id, step.id, r, ctx))
       .catch(e => { jobErrors.set(key, e.message || String(e)); })
       .finally(() => { jobs.delete(key); if (onJob) onJob(); });
     jobs.set(key, p);
+  }
+  // A review step's lesson and new questions go through the fact check before the student sees them: anything
+  // that disagrees with the notes, or a question on something neither the cards nor the lesson teach, is dropped.
+  // If the check itself fails, they are kept and the set is checked again later (`unchecked`, see audit()).
+  async function checkLesson(c, focus, r, s) {
+    const studied = focus.flatMap(f => f.cards.map(k => `${k.front} -> ${k.back}`));
+    try {
+      const v = await API.verify({ notes: Prompts.notesText(c), set: { questions: r.questions || [], written: r.written || [], lessons: r.lessons || [] }, studied, apiKey: s.apiKey, model: s.model });
+      return { ...r, questions: v.questions, written: v.written, lessons: v.lessons };
+    } catch (e) {
+      return { ...r, unchecked: true };
+    }
   }
   async function applyLesson(id, stepId, r, ctx) {
     const c = live && live.id === id ? live : await Store.get(id);
@@ -412,7 +426,48 @@ const Roadmap = (() => {
       known.add(normName(q.question));
       c.written.push({ question: str(q.question), answer: str(q.answer), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(str).filter(Boolean), explanation: str(q.explanation), topic, origin: stepId, ...cardOf(q) });
     }
+    if (r.unchecked) delete c.checked;
     await ctx.save(c);
+  }
+
+  // ---------------- fact check for sets already saved ----------------
+  // Sets made before the fact check (and any whose check failed) get one pass over their quiz questions when the
+  // roadmap opens: every question that disagrees with the notes (or, without notes, the cards and lessons) or
+  // asks about something the student was never taught is removed. c.checked = AUDIT_V marks a set as done.
+  // Bump AUDIT_V when the check's rules change, so every set is checked again.
+  const AUDIT_V = 1;
+  const AUDIT_WAIT = 120000;
+  const audits = new Map(); // set id -> running check
+  // Everything the student is taught: the active flash cards and the lessons of review steps.
+  function taughtLines(c) {
+    const lines = activeCards(c).filter(k => k.front && k.back).map(k => `${k.front} -> ${k.back}`);
+    for (const st of state(c).steps) for (const l of (st.lesson && st.lesson.lessons) || []) lines.push(...l.keyPoints, ...l.paragraphs);
+    return lines;
+  }
+  function audit(c, ctx) {
+    if (c.checked === AUDIT_V) return null;
+    if (audits.has(c.id)) return audits.get(c.id);
+    const s = ctx.settings();
+    if (!API.hasKey(s.apiKey)) return null;
+    const qs = (c.questions || []).filter(q => q && q.question && !q.excluded), ws = (c.written || []).filter(q => q && q.question && !q.excluded);
+    if (!qs.length && !ws.length) { c.checked = AUDIT_V; return null; }
+    // A quiz waits for this, so it never takes longer than AUDIT_WAIT.
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), AUDIT_WAIT);
+    const p = API.verify({ notes: Prompts.notesText(c), set: { questions: qs, written: ws }, studied: taughtLines(c), apiKey: s.apiKey, model: s.model, signal: ctl.signal })
+      .then(async v => {
+        const keep = new Set([...v.questions, ...v.written].map(q => q.question));
+        const bad = new Set([...qs, ...ws].map(q => q.question).filter(t => !keep.has(t)));
+        const t = live && live.id === c.id ? live : (await Store.get(c.id)) || c;
+        t.questions = (t.questions || []).filter(q => !bad.has(q.question));
+        t.written = (t.written || []).filter(q => !bad.has(q.question));
+        t.checked = AUDIT_V;
+        if (t !== c) { c.questions = t.questions; c.written = t.written; c.checked = AUDIT_V; }
+        await ctx.save(t);
+      })
+      .catch(() => { /* kept as is; tried again next time the roadmap opens */ })
+      .finally(() => { clearTimeout(timer); audits.delete(c.id); if (onJob) onJob(); });
+    audits.set(c.id, p);
+    return p;
   }
 
   // ---------------- views ----------------
@@ -437,6 +492,7 @@ const Roadmap = (() => {
     const drop = dropper(c, ctx);
     let abort = null;
     if (!hasTopics(c)) { prepareTopics(); return cleanup; }
+    audit(c, ctx);
     draw();
     return cleanup;
 
@@ -671,6 +727,12 @@ const Roadmap = (() => {
 
     // ----- quiz -----
     function quizView(step) {
+      if (audits.has(c.id)) {
+        root.innerHTML = `<div class="rm-prep"><span class="spinner"></span><h2>Double-checking the questions</h2>
+          <p class="hint">Claude is making sure every question agrees with your notes and only asks about what you studied.</p></div>`;
+        onJob = () => { if (!disposed) { onJob = null; quizView(step); } };
+        return;
+      }
       const items = quizItems(c, step);
       if (!items.length) { recordQuiz(c, step, { score: 0, total: 0, pct: 0, answers: [] }); current(c); ctx.save(c); return overview(); }
       const tx = textFor(step);
@@ -758,5 +820,5 @@ const Roadmap = (() => {
     }
   }
 
-  return { render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, _state: state };
+  return { AUDIT_V, audit, render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, _state: state };
 })();

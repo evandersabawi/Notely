@@ -1126,5 +1126,8 @@ I18N.register('ko', {
   "No topic is at 80% yet, so your roadmap covers all of them, weakest first.": "아직 80%에 도달한 주제가 없어서 로드맵이 가장 약한 주제부터 모두 다뤄요.",
   "Every roadmap starts by testing you on everything. Three topics are already at 80% or more, so you skip them. Only the other two go on the roadmap.": "모든 로드맵은 전체를 테스트하는 것으로 시작해요. 세 주제는 이미 80% 이상이라 건너뛰고, 나머지 두 주제만 로드맵에 들어가요.",
   "It starts with a quiz on every topic, before any studying. Each answer counts toward its topic, so you only study what you are missing.": "공부하기 전에 모든 주제의 퀴즈로 시작해요. 각 답은 해당 주제에 반영되니까 부족한 것만 공부하면 돼요.",
+  "Double-checking every question…": "모든 문제를 다시 확인하는 중…",
+  "Double-checking the questions": "문제를 확인하는 중",
+  "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude가 모든 문제가 노트와 일치하고 공부한 내용만 묻는지 확인하고 있어요.",
   "Go back to the card before": "이전 카드로 돌아가기",
 });

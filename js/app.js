@@ -1775,6 +1775,10 @@
         r = await API.generate({ images, name: j.name, instructions: j.instructions, apiKey: s.apiKey, model: s.model, signal });
       }
       if (!live()) return;
+      // Before anyone studies it: drop every item that disagrees with the notes or quizzes on something no card teaches.
+      show('Double-checking every question…');
+      r = await factCheck(r, s, signal);
+      if (!live()) return;
       const c = sanitize(r, { name: j.name, cover, owner: j.owner, topic: j.topic });
       await putC(c);
       // The reward goes to whoever started the set, even if someone else is logged in by now.
@@ -1795,6 +1799,19 @@
       jobsChanged(true);
     }
   }
+  // The fact check (API.verify) on a freshly generated set. If the check itself fails (network, overload), the
+  // set is kept as it is and is checked again when its roadmap opens (Roadmap.audit).
+  async function factCheck(r, s, signal) {
+    try {
+      const v = await API.verify({ notes: r.notes, set: { cards: r.cards, questions: r.questions, written: r.written }, apiKey: s.apiKey, model: s.model, signal });
+      // Never let the check empty a set: if it flags nearly everything, something went wrong with the check.
+      if ((v.cards || []).length < 2) return r;
+      return { ...r, cards: v.cards, questions: v.questions, written: v.written, _checked: true };
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      return r;
+    }
+  }
   function sanitize(r, meta) {
     const topic = x => String(x.topic || '').trim(); // a topic name here; Roadmap.fromNames turns it into an id
     const cards = (r.cards || []).filter(k => k && k.front && k.back).map(k => ({ front: String(k.front).trim(), back: String(k.back).trim(), topic: topic(k),
@@ -1807,6 +1824,7 @@
     const written = (r.written || []).filter(q => q && q.question && q.answer)
       .map(q => ({ question: String(q.question).trim(), answer: String(q.answer).trim(), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(x => String(x).trim()).filter(Boolean), explanation: String(q.explanation || '').trim(), topic: topic(q), ...card(q) }));
     const monsters = (r.monsters || []).filter(m => m && m.name).slice(0, 5).map(m => ({ name: String(m.name).trim() }));
+    const notes = Prompts.notesText(r);
     if (cards.length < 2) throw new Error(meta.topic ? 'Claude could not write enough cards on this topic. Try describing it in more detail.' : 'Claude could not find enough content in these photos. Try clearer or closer photos.');
     const c = {
       id: uid(), createdAt: Date.now(), owner: meta.owner,
@@ -1814,6 +1832,9 @@
       subject: r.subject || '', summary: r.summary || '',
       emoji: String(r.emoji || '').trim().slice(0, 16), cover: meta.cover,
       ...(meta.topic ? { source: 'topic', topic: meta.topic } : {}),
+      // The notes as Claude transcribed them: the source of truth for reviews, the final check and the answer checker.
+      ...(notes ? { notes } : {}),
+      ...(r._checked ? { checked: Roadmap.AUDIT_V } : {}),
       cards, questions, written, monsters, stats: {}, model: r._model,
     };
     Roadmap.fromNames(c, r.topics);

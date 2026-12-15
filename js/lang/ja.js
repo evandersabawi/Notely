@@ -1126,5 +1126,8 @@ I18N.register('ja', {
   "No topic is at 80% yet, so your roadmap covers all of them, weakest first.": "80% に達したトピックはまだないので、ロードマップはすべてのトピックを苦手な順に扱います。",
   "Every roadmap starts by testing you on everything. Three topics are already at 80% or more, so you skip them. Only the other two go on the roadmap.": "どのロードマップも、まずすべてをテストすることから始まります。3 つのトピックはすでに 80% 以上なのでスキップ。残りの 2 つだけがロードマップに入ります。",
   "It starts with a quiz on every topic, before any studying. Each answer counts toward its topic, so you only study what you are missing.": "勉強の前に、まずすべてのトピックのクイズから。答えはそれぞれのトピックに記録されるので、足りないところだけを勉強できます。",
+  "Double-checking every question…": "すべての問題を確認しています…",
+  "Double-checking the questions": "問題を確認しています",
+  "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude が、どの問題もノートと食い違わず、勉強した内容だけを問うものになっているか確認しています。",
   "Go back to the card before": "前のカードに戻る",
 });
