@@ -214,6 +214,23 @@ const API = (() => {
     return request({ apiKey, model: m, system: Prompts.REVIEW_SYSTEM, content: Prompts.reviewContent(creation, focus), schema: Prompts.REVIEW_SCHEMA, maxTokens: 32000, effort: 'medium', signal });
   }
 
+  // Fact check: reads a new set (or a review step's lessons and questions) against the student's notes (or,
+  // for sets made before notes were kept, against its cards and lessons) and drops every item that disagrees
+  // with them, and every question on something the student was not taught. `set` is { cards, questions, written, lessons }; returns it
+  // without the flagged items, plus `dropped` (how many went) and `problems` (what the check said).
+  // Runs on the student's own model: this is the step that keeps wrong questions out, so it gets the best one.
+  // `studied`: what the student was already taught, when it is not among the items (see Prompts.verifyContent).
+  // Without notes, the cards and lessons (in the items or in `studied`) are the source.
+  async function verify({ notes, set, studied = [], apiKey, model: m, signal }) {
+    const hasNotes = !!String(notes || '').trim();
+    const items = Prompts.verifyItems(set);
+    if (!items.length || (!hasNotes && !studied.length && !(set.cards || []).length)) return { ...set, dropped: 0, problems: [] };
+    const r = await request({ apiKey, model: m, system: Prompts.verifySystem(hasNotes), content: Prompts.verifyContent(notes, set, studied),
+      schema: Prompts.VERIFY_SCHEMA, maxTokens: 24000, effort: 'medium', signal });
+    const problems = Array.isArray(r.problems) ? r.problems : [];
+    return { ...Prompts.dropFlagged(set, problems), problems };
+  }
+
   // Does a typed quiz answer mean the same as the expected one? A small, fast call on Haiku (the user's own
   // key); if the key may not use Haiku, their chosen model. Resolves true or false; throws on any failure,
   // and the caller then keeps the local verdict.
@@ -268,5 +285,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, judge, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, verify, judge, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();

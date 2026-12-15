@@ -1126,4 +1126,7 @@ I18N.register('fr', {
   "No topic is at 80% yet, so your roadmap covers all of them, weakest first.": "Aucun thème n'est encore à 80 % : votre parcours les couvre tous, du plus faible au plus solide.",
   "Every roadmap starts by testing you on everything. Three topics are already at 80% or more, so you skip them. Only the other two go on the roadmap.": "Chaque parcours commence par un test sur tout. Trois thèmes sont déjà à 80 % ou plus, vous les passez donc. Seuls les deux autres entrent dans le parcours.",
   "It starts with a quiz on every topic, before any studying. Each answer counts toward its topic, so you only study what you are missing.": "Tout commence par un quiz sur chaque thème, avant de réviser. Chaque réponse compte pour son thème : vous ne révisez que ce qui vous manque.",
+  "Double-checking every question…": "Vérification de chaque question…",
+  "Double-checking the questions": "Vérification des questions",
+  "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude vérifie que chaque question est conforme à tes notes et ne porte que sur ce que tu as étudié.",
 });
