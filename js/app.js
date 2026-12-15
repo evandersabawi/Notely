@@ -1915,9 +1915,9 @@
           ${row('Sample set', 'Adds a ready-made set about photosynthesis to try things out.', `<button class="btn secondary" id="sample">Add</button>`, 'inline')}
         </div>
         <h3 class="set-sub">Local audio helper</h3>
-        <p class="hint">For PCs with the Python tools set up: <code>tools\\start_audio_helper.bat</code> makes audio faster and with exact word timing. <span id="helper-status">Checking helper…</span></p>
+        <p class="hint">For PCs with the Python tools set up: <code>tools\\start_audio_helper.bat</code> makes audio faster and with exact word timing. <span id="helper-status">${s.audioEngine === 'helper' ? 'Checking helper…' : 'Off. Choose Local helper only below to use it.'}</span></p>
         <div class="set-group">
-          ${row('Audio engine', '', `<select class="input" id="audioEngine" aria-label="Audio engine">${[['auto', 'Auto (helper if running, otherwise in-browser)'], ['browser', 'In-browser only'], ['helper', 'Local helper only']].map(([v, l]) => `<option value="${v}" ${(s.audioEngine || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+          ${row('Audio engine', '', `<select class="input" id="audioEngine" aria-label="Audio engine">${[['browser', 'In-browser (default)'], ['helper', 'Local helper only']].map(([v, l]) => `<option value="${v}" ${(s.audioEngine === 'helper' ? 'helper' : 'browser') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
           ${row('Helper address', '', `<input class="input" id="helperUrl" value="${esc(s.helperUrl || 'http://localhost:8788')}" aria-label="Helper address" spellcheck="false">`)}
         </div>
         <h3 class="set-sub">Delete</h3>
@@ -1978,9 +1978,16 @@
     app.querySelector('#autoLecture').onchange = e => save({ autoLecture: e.target.checked });
     app.querySelector('#model').onchange = e => save({ model: e.target.value });
     app.querySelector('#audioGpu').onchange = e => save({ audioGpu: e.target.checked });
-    app.querySelector('#audioEngine').onchange = e => save({ audioEngine: e.target.value });
+    app.querySelector('#audioEngine').onchange = e => { save({ audioEngine: e.target.value }); checkHelper(); };
     app.querySelector('#helperUrl').onchange = e => { save({ helperUrl: e.target.value.trim() || 'http://localhost:8788' }); checkHelper(); };
-    const checkHelper = () => AudioGen.helperHealth(true).then(h => { const el = app.querySelector('#helper-status'); if (el) el.textContent = h ? `Helper is running (voice ${h.voice}, ${h.clips} clips on disk).` : 'Helper not running. That is fine: audio is made in the browser instead.'; });
+    // The helper lives on localhost, and contacting it makes Chrome ask for local network access.
+    // So Notely only looks for it when Audio engine is set to Local helper only.
+    const checkHelper = () => {
+      const el = app.querySelector('#helper-status');
+      if (Store.settings.get().audioEngine !== 'helper') { if (el) el.textContent = 'Off. Choose Local helper only below to use it.'; return; }
+      if (el) el.textContent = 'Checking helper…';
+      AudioGen.helperHealth(true).then(h => { const el = app.querySelector('#helper-status'); if (el) el.textContent = h ? `Helper is running (voice ${h.voice}, ${h.clips} clips on disk).` : 'Helper not running. Start the helper, or switch Audio engine back to In-browser.'; });
+    };
     // Only look for the helper once someone opens More options.
     const more = app.querySelector('.set-more');
     more.addEventListener('toggle', () => { if (more.open && !more.dataset.checked) { more.dataset.checked = '1'; checkHelper(); } });
