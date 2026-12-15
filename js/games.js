@@ -178,7 +178,8 @@ const Games = (() => {
     } catch (e) { /* storage full or blocked: just don't remember */ }
   }
   // Is it worth asking Claude? Only for a real attempt the local check turned down.
-  const judgeable = typed => /\p{L}/u.test(typed) && typed.length <= 80;
+  // Numbers and symbols count too ("10%" has no letters but is a real answer).
+  const judgeable = typed => /[\p{L}\p{N}]/u.test(typed) && typed.length <= 80;
   // Is one typed wording right? The local check first; when it says no and the caller gave a
   // `judge(item, typed)` (which asks Claude), Claude's verdict: does it mean the same thing? Any failure
   // (no key, offline, slow) keeps the local "no". Resolves with 'spelling' (local match), 'meaning' (Claude) or false.
@@ -266,14 +267,18 @@ const Games = (() => {
   // with { cards, repeats } once every card is marked "Got it". The roadmap uses it for its study steps.
   // With `drop` ({ remove(card), restore(card) }) each card gets a "Not needed" button that takes it out of
   // the deck (and, through `remove`, out of the set's future studying), with an Undo.
+  // "Back" returns to the card before and takes back what was pressed on it (Again, Got it or Not needed),
+  // so it can be marked again. It can go all the way back to the first card.
   function flashDeck(root, cards, { onFinish, top = '', drop = null } = {}) {
     let queue = shuffle(cards), total = queue.length, done = 0, again = 0, flipped = false, finished = false;
+    const history = []; // { card, did: 'got' | 'again' | 'drop' }, newest last
     function render() {
       if (!queue.length) { finished = true; return onFinish && onFinish({ cards: total, repeats: again }); }
       const card = queue[0];
       root.innerHTML = `${top}
         <div class="game-top"><span>${done}/${total} learned</span><span>${again} repeat${again === 1 ? '' : 's'}</span></div>
         <div class="progress"><i style="width:${pct(done, total)}%"></i></div>
+        <div class="row fc-nav"><button class="btn ghost small" id="fc-back" type="button" title="Go back to the card before"${history.length ? '' : ' disabled'}>${I('arrowLeft')} Back</button></div>
         <div class="flashcard ${flipped ? 'flipped' : ''}" id="fc" role="button" tabindex="0">
           <div class="fc-inner">
             <div class="fc-face fc-front"><small>PROMPT</small><p>${esc(card.front)}</p><em>tap to flip</em></div>
@@ -285,19 +290,33 @@ const Games = (() => {
       const flip = () => { flipped = !flipped; fc.classList.toggle('flipped', flipped); };
       fc.onclick = flip;
       fc.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } };
-      root.querySelector('#again').onclick = () => { queue.push(queue.shift()); again++; flipped = false; render(); };
-      root.querySelector('#got').onclick = () => { queue.shift(); done++; flipped = false; render(); };
+      root.querySelector('#again').onclick = () => { history.push({ card, did: 'again' }); queue.push(queue.shift()); again++; flipped = false; render(); };
+      root.querySelector('#got').onclick = () => { history.push({ card, did: 'got' }); queue.shift(); done++; flipped = false; render(); };
+      root.querySelector('#fc-back').onclick = back;
       const d = root.querySelector('#drop');
       if (d) d.onclick = () => {
+        const entry = { card, did: 'drop' };
+        history.push(entry);
         queue.shift(); total--; flipped = false;
         drop.remove(card);
         undoToast('Removed from your studying.', () => {
           drop.restore(card);
+          const i = history.indexOf(entry); if (i >= 0) history.splice(i, 1);
           if (finished || !root.isConnected) return; // the deck is over: it is back for next time
           queue.unshift(card); total++; render();
         });
         render();
       };
+    }
+    // Undo the last press and show that card again, front up.
+    function back() {
+      const last = history.pop();
+      if (!last) return;
+      const { card, did } = last;
+      if (did === 'got') done--;
+      else if (did === 'again') { const i = queue.lastIndexOf(card); if (i >= 0) queue.splice(i, 1); again--; }
+      else if (did === 'drop') { hideUndo(); drop.restore(card); total++; }
+      queue.unshift(card); flipped = false; render();
     }
     render();
   }

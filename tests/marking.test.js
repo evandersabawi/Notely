@@ -160,3 +160,47 @@ test('markAnswer: "He gets shot" for "He is wounded" goes to the checker whole (
   assert.deepEqual(j.asked, ['He gets shot']);
   assert.equal((await Marking.markAnswer(item, 'he gets shot or killed', fakeJudge(item, { 'he gets shot': true }).markOne)).correct, false);
 });
+
+test('numbers written different ways: "10%" for "About 10 percent"', () => {
+  for (const t of ['10%', '10 %', '10 percent', '10 per cent', 'ten percent', 'about 10%', '~10%', 'approx. 10%', 'roughly ten per cent', '10.0%'])
+    ok(t, 'About 10 percent');
+  ok('About 10 percent', '10%');
+  for (const t of ['9%', '100%', '1%', '10', 'about 9 percent']) no(t, 'About 10 percent');
+  ok('twenty-five', '25');
+  ok('one hundred and five', '105');
+  ok('3,200', 'three thousand two hundred');
+  no('2 and 3', 'five');
+  ok('approximately 5', '5');
+});
+
+test('money: symbols, codes and words are the same', () => {
+  for (const t of ['$5', '5 dollars', '5 dollar', '5$', '5 USD', 'five dollars', 'about $5']) ok(t, '$5');
+  for (const t of ['$1,000', '1000 dollars', '1,000 USD', 'one thousand dollars']) ok(t, '$1000');
+  ok('€20', '20 euros');
+  ok('£3.50', '3.50 pounds');
+  ok('¥500', '500 yen');
+  ok('50¢', '50 cents');
+  no('$6', '$5');
+  no('5 euros', '$5');
+  no('£5', '$5');
+});
+
+test('other symbols read as their words', () => {
+  ok('100°C', '100 degrees Celsius');
+  ok('100 °C', '100 degrees C');
+  ok('32°F', '32 degrees Fahrenheit');
+  ok('90°', '90 degrees');
+  no('100°F', '100°C');
+  ok('-5', 'minus 5');
+  ok('negative 5', '-5');
+  no('5', '-5');
+  ok('salt & pepper', 'salt and pepper');
+  ok('α-helix', 'alpha helix');
+  ok('β sheet', 'Beta sheets');
+  ok('ΔH', 'delta H');
+  ok('Ca2+', 'Ca²⁺');
+  ok('x = 4', 'x equals 4');
+  ok('a + b', 'a plus b');
+  no('a - b', 'a + b');
+  ok('E = mc²', 'E = mc2');
+});
