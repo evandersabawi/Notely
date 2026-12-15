@@ -1742,3 +1742,6 @@ button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px)
 .reordering { user-select: none; -webkit-user-select: none; }
 .reorder-hint { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); }
 .reorder-hint .ico { width: 16px; height: 16px; }
+
+/* Flash card Back button: steps back to the card before and takes back what was pressed on it. */
+.fc-nav { margin: var(--s3) 0 var(--s2); }

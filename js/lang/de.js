@@ -1126,4 +1126,5 @@ I18N.register('de', {
   "No topic is at 80% yet, so your roadmap covers all of them, weakest first.": "Noch kein Thema liegt bei 80 %, also deckt dein Lernpfad alle ab, das schwächste zuerst.",
   "Every roadmap starts by testing you on everything. Three topics are already at 80% or more, so you skip them. Only the other two go on the roadmap.": "Jeder Lernpfad beginnt mit einem Test über alles. Drei Themen liegen schon bei 80 % oder mehr, also überspringst du sie. Nur die anderen zwei kommen auf den Lernpfad.",
   "It starts with a quiz on every topic, before any studying. Each answer counts toward its topic, so you only study what you are missing.": "Es beginnt mit einem Quiz zu allen Themen, bevor du lernst. Jede Antwort zählt für ihr Thema, so lernst du nur, was dir fehlt.",
+  "Go back to the card before": "Zur vorherigen Karte zurück",
 });
