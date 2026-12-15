@@ -54,7 +54,7 @@ const Landing = (() => {
     { icon: 'quiz', title: 'Quiz on these topics', res: '90%', scores: [92, 86, 88, 84, 90], note: 'Every topic is at 80% or more. But you missed one question, and the final check waits for a quiz with no mistakes.' },
     { icon: 'target', title: 'Review what you missed', line: 'Leaves and limiting factors', note: 'A quick look at the one question you got wrong.' },
     { icon: 'quiz', title: 'Quiz on these topics', res: '100%', scores: [92, 86, 88, 84, 100], note: 'No mistakes. The final check is next.' },
-    { icon: 'shield', title: 'Final check', res: '91%', scores: [100, 100, 100, 100, 100], final: true, note: 'A mixed quiz on everything. You scored over 90%, with at least 2/3 of every topic right, so the set turns gold.' },
+    { icon: 'shield', title: 'Final check', res: '97%', scores: [100, 100, 100, 100, 100], final: true, note: 'A mixed quiz on everything. You scored over 95%, with at least 2/3 of every topic right, so the set turns gold.' },
   ];
 
   // ---------- "What's in every set" ----------
@@ -167,7 +167,7 @@ const Landing = (() => {
                   <span class="lp-final-ico">${I('shield')}</span>
                   <div>
                     <b>Then the final check</b>
-                    <p>One mixed quiz on everything. Score 90% overall, with at least 2/3 of every topic right, and the set turns gold. Miss, and the shaky topics go back on the roadmap.</p>
+                    <p>One mixed quiz on everything. Score 95% overall, with at least 2/3 of every topic right, and the set turns gold. Miss, and the shaky topics go back on the roadmap.</p>
                   </div>
                 </div>
               </div>
