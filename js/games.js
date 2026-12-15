@@ -178,7 +178,8 @@ const Games = (() => {
     } catch (e) { /* storage full or blocked: just don't remember */ }
   }
   // Is it worth asking Claude? Only for a real attempt the local check turned down.
-  const judgeable = typed => /\p{L}/u.test(typed) && typed.length <= 80;
+  // Numbers and symbols count too ("10%" has no letters but is a real answer).
+  const judgeable = typed => /[\p{L}\p{N}]/u.test(typed) && typed.length <= 80;
   // Is one typed wording right? The local check first; when it says no and the caller gave a
   // `judge(item, typed)` (which asks Claude), Claude's verdict: does it mean the same thing? Any failure
   // (no key, offline, slow) keeps the local "no". Resolves with 'spelling' (local match), 'meaning' (Claude) or false.
