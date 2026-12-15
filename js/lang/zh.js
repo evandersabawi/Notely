@@ -1110,4 +1110,9 @@ I18N.register('zh', {
   "Custom order": "自定义顺序",
   "Drag to reorder": "拖动以调整顺序",
   "Drag the handles to put things in your own order.": "拖动把手，按你自己的顺序排列。",
+  "For now Notely makes sets with a shared key, so you don't need one. If you add your own, Notely uses yours instead.": "目前 Notely 使用共享密钥生成学习集，所以你不需要自己的密钥。如果你添加了自己的密钥，Notely 会改用你的。",
+  "Using the shared key.": "正在使用共享密钥。",
+  "Notely's shared Claude key has reached its limit for today. Add your own key in Settings to keep going.": "Notely 的共享 Claude 密钥今天已达到上限。在设置中添加你自己的密钥即可继续。",
+  "You have made a lot of requests this hour. Wait a while, or add your own Claude API key in Settings.": "你这一小时内的请求太多了。请稍等一会儿，或在设置中添加你自己的 Claude API 密钥。",
+  "Notely's shared Claude key is not working right now. You can add your own key in Settings to keep going.": "Notely 的共享 Claude 密钥目前无法使用。你可以在设置中添加自己的密钥继续使用。",
 });

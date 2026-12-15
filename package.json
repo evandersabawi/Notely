@@ -1,0 +1,7 @@
+{
+  "name": "notely",
+  "private": true,
+  "description": "Notely study app. Static files plus server.js, which adds an optional shared Claude key.",
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "engines": { "node": ">=18" }
+}

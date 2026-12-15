@@ -1110,4 +1110,9 @@ I18N.register('ja', {
   "Custom order": "カスタム順",
   "Drag to reorder": "ドラッグして並べ替え",
   "Drag the handles to put things in your own order.": "ハンドルをドラッグして、好きな順に並べ替えられます。",
+  "For now Notely makes sets with a shared key, so you don't need one. If you add your own, Notely uses yours instead.": "現在、Notely は共有キーでセットを作成するため、ご自身のキーは不要です。ご自身のキーを追加すると、そちらが使われます。",
+  "Using the shared key.": "共有キーを使用中です。",
+  "Notely's shared Claude key has reached its limit for today. Add your own key in Settings to keep going.": "Notely の共有 Claude キーは今日の上限に達しました。続けるには設定でご自身のキーを追加してください。",
+  "You have made a lot of requests this hour. Wait a while, or add your own Claude API key in Settings.": "この1時間のリクエストが多すぎます。しばらく待つか、設定でご自身の Claude API キーを追加してください。",
+  "Notely's shared Claude key is not working right now. You can add your own key in Settings to keep going.": "Notely の共有 Claude キーは現在使用できません。設定でご自身のキーを追加すると続けられます。",
 });

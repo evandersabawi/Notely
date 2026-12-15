@@ -1110,4 +1110,9 @@ I18N.register('es', {
   "Custom order": "Orden personalizado",
   "Drag to reorder": "Arrastra para reordenar",
   "Drag the handles to put things in your own order.": "Arrastra las asas para ordenar las cosas a tu manera.",
+  "For now Notely makes sets with a shared key, so you don't need one. If you add your own, Notely uses yours instead.": "Por ahora Notely crea los sets con una clave compartida, así que no necesitas una. Si añades la tuya, Notely usará la tuya.",
+  "Using the shared key.": "Usando la clave compartida.",
+  "Notely's shared Claude key has reached its limit for today. Add your own key in Settings to keep going.": "La clave compartida de Claude de Notely ha llegado a su límite de hoy. Añade tu propia clave en Ajustes para seguir.",
+  "You have made a lot of requests this hour. Wait a while, or add your own Claude API key in Settings.": "Has hecho muchas solicitudes esta hora. Espera un rato o añade tu propia clave de la API de Claude en Ajustes.",
+  "Notely's shared Claude key is not working right now. You can add your own key in Settings to keep going.": "La clave compartida de Claude de Notely no funciona ahora mismo. Puedes añadir tu propia clave en Ajustes para seguir.",
 });

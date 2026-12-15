@@ -1,8 +1,15 @@
-// Generation. The browser calls the Claude API directly with the user's own key (no backend).
+// Generation. The browser calls the Claude API directly with the user's own key. When Notely runs on its own
+// server (server.js) with a shared key, people without a key of their own go through that server instead:
+// it posts to api/claude and the server adds the key, which never reaches the browser.
 // Prompts live in js/prompts.js.
 // Also contains client-side image compression helpers.
 const API = (() => {
   const ENDPOINT = 'https://api.anthropic.com/v1/messages';
+  const HOSTED_ENDPOINT = 'api/claude';
+  // server.js sets this in index.html when it has a shared key.
+  const hosted = () => !!(typeof window !== 'undefined' ? window : globalThis).NOTELY_HOSTED;
+  // Can this person generate? With their own key, or with the shared one.
+  const hasKey = apiKey => !!apiKey || hosted();
   const { SCHEMA, SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM } = Prompts;
 
   // Models offered to people who bring their own key. Older saved choices map to their successors.
@@ -18,10 +25,19 @@ const API = (() => {
 
   // Turn an API error into something a student can act on.
   const BILLING_URL = 'https://console.anthropic.com/settings/billing';
-  function friendlyError(status, j) {
+  function friendlyError(status, j, shared) {
     const raw = (j && j.error && j.error.message) || '';
     const type = (j && j.error && j.error.type) || '';
     let msg, link = null, kind = 'api';
+    // Limits and problems of the shared key are the site's, not the student's.
+    if (shared) {
+      if (type === 'shared_limit') return Object.assign(new Error(/today/.test(raw)
+        ? 'Notely\'s shared Claude key has reached its limit for today. Add your own key in Settings to keep going.'
+        : 'You have made a lot of requests this hour. Wait a while, or add your own Claude API key in Settings.'), { kind: 'rate', status, raw });
+      if (status === 401 || status === 403 || type === 'billing_error' || type === 'not_configured' || /credit balance|billing/i.test(raw)) {
+        return Object.assign(new Error('Notely\'s shared Claude key is not working right now. You can add your own key in Settings to keep going.'), { kind: 'auth', status, raw });
+      }
+    }
     if (status === 401 || type === 'authentication_error') { msg = 'Your API key was rejected. Check that it is pasted correctly in Settings.'; kind = 'auth'; }
     else if (type === 'billing_error' || /credit balance|purchase credits|plans & billing|billing/i.test(raw)) {
       msg = 'You are out of Claude credits, so nothing can be generated right now. Add credits (about $5 covers many sets) and try again.'; link = BILLING_URL; kind = 'credits';
@@ -98,7 +114,8 @@ const API = (() => {
   // `cutMsg`: what to tell the student if the reply runs out of room and cannot be used.
   // `salvage(parsed)`: optional; returns true if a cut-off reply is still complete enough to use.
   async function request({ apiKey, model: m, system, content, schema, maxTokens = 32000, effort = 'high', signal, cutMsg, salvage }) {
-    if (!apiKey) throw new Error('No API key set. Add one in Settings.');
+    const shared = !apiKey && hosted();
+    if (!apiKey && !shared) throw new Error('No API key set. Add one in Settings.');
     const body = {
       model: model(m),
       max_tokens: maxTokens,
@@ -108,7 +125,7 @@ const API = (() => {
       messages: [{ role: 'user', content }],
       output_config: { effort, format: { type: 'json_schema', schema } },
     };
-    const headers = {
+    const headers = shared ? { 'content-type': 'application/json' } : {
       'content-type': 'application/json',
       'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
@@ -122,7 +139,7 @@ const API = (() => {
     const offline = () => { const err = new Error('Could not reach the Claude API. Check your internet connection.'); err.kind = 'network'; return err; };
     let res, data;
     try {
-      res = await fetch(ENDPOINT, { method: 'POST', headers, body: JSON.stringify(body), signal });
+      res = await fetch(shared ? HOSTED_ENDPOINT : ENDPOINT, { method: 'POST', headers, body: JSON.stringify(body), signal });
     } catch (e) {
       if (signal && signal.aborted) throw e;
       throw offline();
@@ -130,7 +147,7 @@ const API = (() => {
     if (!res.ok) {
       let j = null;
       try { j = await res.json(); } catch (e) { /* ignore */ }
-      throw friendlyError(res.status, j);
+      throw friendlyError(res.status, j, shared);
     }
     try { data = await readStream(res); }
     catch (e) {
@@ -212,8 +229,8 @@ const API = (() => {
     return r.same === true;
   }
 
-  // Can this user generate at all? Needs their own Claude API key.
-  const canGenerate = apiKey => !!apiKey;
+  // Can this user generate at all? Needs their own Claude API key, or a shared one on this site.
+  const canGenerate = hasKey;
 
   // ---------- image helpers ----------
   async function loadBitmap(file) {
@@ -251,5 +268,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { generate, generateTopic, lecture, topics, review, judge, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, judge, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();

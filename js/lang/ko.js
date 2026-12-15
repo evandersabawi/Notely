@@ -1110,4 +1110,9 @@ I18N.register('ko', {
   "Custom order": "사용자 지정 순서",
   "Drag to reorder": "끌어서 순서 바꾸기",
   "Drag the handles to put things in your own order.": "손잡이를 끌어서 원하는 순서로 정리하세요.",
+  "For now Notely makes sets with a shared key, so you don't need one. If you add your own, Notely uses yours instead.": "지금은 Notely가 공유 키로 세트를 만들기 때문에 키가 필요 없어요. 직접 키를 추가하면 Notely가 그 키를 사용해요.",
+  "Using the shared key.": "공유 키를 사용 중이에요.",
+  "Notely's shared Claude key has reached its limit for today. Add your own key in Settings to keep going.": "Notely의 공유 Claude 키가 오늘 한도에 도달했어요. 계속하려면 설정에서 내 키를 추가하세요.",
+  "You have made a lot of requests this hour. Wait a while, or add your own Claude API key in Settings.": "이번 시간에 요청을 너무 많이 했어요. 잠시 기다리거나 설정에서 내 Claude API 키를 추가하세요.",
+  "Notely's shared Claude key is not working right now. You can add your own key in Settings to keep going.": "Notely의 공유 Claude 키가 지금 작동하지 않아요. 설정에서 내 키를 추가하면 계속할 수 있어요.",
 });

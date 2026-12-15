@@ -929,7 +929,7 @@
     const s = u.stats || {};
     let changed = false;
     const tick = (cond, id) => { if (cond && markStep(u, id)) changed = true; };
-    tick(!!settings().apiKey, 'key');
+    tick(API.hasKey(settings().apiKey), 'key');
     tick(s.flashRuns || s.quizzes, 'roadmap');
     tick(s.monstersCaught || s.notemonWins, 'notemon');
     tick(s.lectures, 'lecture');
@@ -1659,7 +1659,7 @@
     const st = createState;
     app.innerHTML = `<section class="create">
       <h1>Create a study set</h1>
-      ${s.apiKey ? '' : `<div class="banner">${I('key')}<div>Notely makes sets with your own Claude API key. Add one in <a href="#settings">Settings</a>.</div></div>`}
+      ${API.hasKey(s.apiKey) ? '' : `<div class="banner">${I('key')}<div>Notely makes sets with your own Claude API key. Add one in <a href="#settings">Settings</a>.</div></div>`}
 
       <div class="jobs" id="jobs" ${myJobs().length ? '' : 'hidden'}>${jobsListHTML()}</div>
 
@@ -1879,7 +1879,8 @@
 
       <h2 class="section-label" id="api-key">Claude API key</h2>
       <div class="set-group"><div class="set-block">
-        <p class="hint">Notely makes your sets with your own key. Anthropic bills you directly, usually a few cents per set. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a key</a></p>
+        ${API.hosted() ? `<p class="hint">For now Notely makes sets with a shared key, so you don't need one. If you add your own, Notely uses yours instead.</p>`
+          : `<p class="hint">Notely makes your sets with your own key. Anthropic bills you directly, usually a few cents per set. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a key</a></p>`}
         <div class="row nowrap"><input class="input" id="key" type="password" placeholder="sk-ant-…" value="${esc(s.apiKey || '')}" autocomplete="off" spellcheck="false" aria-label="Claude API key"><button class="btn secondary" id="show" type="button">Show</button></div>
         <small id="key-status"></small>
       </div></div>
@@ -1956,7 +1957,7 @@
 
     // API key: saved as you type.
     const key = app.querySelector('#key'), keyStatus = app.querySelector('#key-status');
-    const showKeyStatus = () => { keyStatus.textContent = key.value.trim() ? 'Saved. It stays in this browser and is only sent to Anthropic.' : 'No key yet. Notely needs one to make sets.'; };
+    const showKeyStatus = () => { keyStatus.textContent = key.value.trim() ? 'Saved. It stays in this browser and is only sent to Anthropic.' : API.hosted() ? 'Using the shared key.' : 'No key yet. Notely needs one to make sets.'; };
     showKeyStatus();
     let keyTimer = null;
     // A newly added key also ticks "Add your Claude API key" on the getting-started checklist (renderChrome).
