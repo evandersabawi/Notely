@@ -1126,4 +1126,5 @@ I18N.register('zh', {
   "No topic is at 80% yet, so your roadmap covers all of them, weakest first.": "还没有主题达到 80%，所以你的学习路线包含所有主题，从最薄弱的开始。",
   "Every roadmap starts by testing you on everything. Three topics are already at 80% or more, so you skip them. Only the other two go on the roadmap.": "每条学习路线都从测试全部内容开始。三个主题已达到 80% 或以上，可以跳过。只有另外两个主题进入学习路线。",
   "It starts with a quiz on every topic, before any studying. Each answer counts toward its topic, so you only study what you are missing.": "先在学习之前做一次覆盖所有主题的测验。每个答案都计入对应主题，你只需学习欠缺的部分。",
+  "Go back to the card before": "返回上一张卡片",
 });
