@@ -6,9 +6,7 @@
 /* ---------- tokens ---------- */
 :root {
   --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --font-display: "Plus Jakarta Sans", "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  /* the serif stays for the Notely wordmark and for long reading (lecture transcripts) */
-  --font-serif: "Source Serif 4", Georgia, "Noto Serif", "Times New Roman", serif;
+  --font-display: "Source Serif 4", Georgia, "Noto Serif", "Times New Roman", serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
 
   --fs-xs: .8125rem;  /* 13px */
@@ -92,7 +90,7 @@ img, svg { display: inline-block; }
   padding: 0 var(--s4); background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .top-left, .top-right { display: flex; align-items: center; gap: var(--s2); }
-.brand { display: inline-flex; align-items: center; gap: var(--s2); color: var(--text); font-family: var(--font-serif); font-weight: 600; font-size: var(--fs-xl); letter-spacing: -.02em; }
+.brand { display: inline-flex; align-items: center; gap: var(--s2); color: var(--text); font-family: var(--font-display); font-weight: 600; font-size: var(--fs-xl); letter-spacing: -.02em; }
 .brand:hover { text-decoration: none; }
 .brand-mark { display: inline-flex; }
 .brand-mark img { width: 28px; height: 28px; }
@@ -1035,7 +1033,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .lec-meta { display: flex; justify-content: space-between; gap: var(--s4); color: var(--muted); font-size: var(--fs-xs); margin: calc(-1 * var(--s3)) 0 var(--s4); flex-wrap: wrap; }
 .lec-loading { text-align: center; padding: var(--s7) var(--s4); color: var(--muted); }
 .lec-loading .spinner { width: 24px; height: 24px; color: var(--accent); }
-.lec-transcript { font-family: var(--font-serif); font-size: 1.1875rem; line-height: 1.75; }
+.lec-transcript { font-family: var(--font-display); font-size: 1.1875rem; line-height: 1.75; }
 .lec-transcript h2 { margin: 0 0 var(--s4); font-size: var(--fs-2xl); }
 .lec-heading { margin: var(--s6) 0 var(--s2); font-family: var(--font-body); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 .lec-transcript p { margin: 0 0 var(--s4); }
@@ -1982,8 +1980,7 @@ button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px)
    a soft focus halo on fields, and menus/dialogs that ease in. No new colours. */
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 html { scrollbar-color: var(--line) transparent; }
-h1, h2, h3 { font-weight: 700; letter-spacing: -.025em; }
-h1 { font-size: 2rem; letter-spacing: -.03em; }
+h1, h2 { letter-spacing: -.02em; }
 
 /* buttons are pills */
 .btn, .icon-btn { border-radius: var(--r-pill); }
