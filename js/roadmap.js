@@ -803,8 +803,9 @@ const Roadmap = (() => {
         endScreen(root, {
           title: 'Set mastered', icon: 'trophy', stats,
           extra: `<div class="rm-check-pass"><span class="mastered-seal big shine">${I('trophy')} Mastered</span>
-            <p class="hint">You passed the final check. Every topic in this set is mastered.</p></div><div class="rm-result">${rows}</div>`,
-          actions: `<a class="btn primary go" href="#roadmap/${c.id}">${I('route')} See your roadmap</a><a class="btn ghost" href="#creations">Back to creations</a>`,
+            <p class="hint">You passed the final check. Every topic in this set is mastered.</p>
+            <p class="rm-nm-unlocked">${I('swords')} Notemon battles are unlocked for this set.</p></div><div class="rm-result">${rows}</div>`,
+          actions: `<a class="btn battle" href="#notemon/${c.id}">${I('swords')} Notemon battle</a><a class="btn primary go" href="#roadmap/${c.id}">${I('route')} See your roadmap</a><a class="btn ghost" href="#creations">Back to creations</a>`,
           after: Games.missedHTML(res.answers),
         });
         const end = root.querySelector('.end'); if (end) end.classList.add('end-mastered');
