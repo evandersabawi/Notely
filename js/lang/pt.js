@@ -1130,4 +1130,12 @@ I18N.register('pt', {
   "Double-checking the questions": "Verificando as perguntas",
   "Claude is making sure every question agrees with your notes and only asks about what you studied.": "O Claude está garantindo que cada pergunta esteja de acordo com suas anotações e só cubra o que você estudou.",
   "Go back to the card before": "Voltar ao cartão anterior",
+  "Ultra Lightning Blast": "Ultra Explosão de Raios",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "Responda 3 seguidas contra o relógio. Cinco raios caem de uma vez, não podem ser desviados nem bloqueados, e o deixam atordoado.",
+  "Supercharged": "Supercarregado",
+  "Supercharged! Lightning crackles past full…": "Supercarga! Os raios passam do máximo…",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "Ultra Explosão de Raios! {name} sofre {n} e fica atordoado!",
+  "Ultra Lightning Blast! {name} takes {n}!": "Ultra Explosão de Raios! {name} sofre {n}!",
+  "The lightning fizzled! Your energy is spent.": "Os raios falharam! Sua energia se esgotou.",
+  "Stunned!": "Atordoado!",
 });

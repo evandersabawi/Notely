@@ -1130,4 +1130,12 @@ I18N.register('zh', {
   "Double-checking the questions": "正在核对题目",
   "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude 正在确认每道题都与你的笔记一致，并且只考你学过的内容。",
   "Go back to the card before": "返回上一张卡片",
+  "Ultra Lightning Blast": "终极闪电爆发",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "限时连续答对 3 题。五道闪电同时落下，无法闪避或格挡，并使它眩晕。",
+  "Supercharged": "超充能",
+  "Supercharged! Lightning crackles past full…": "超充能！闪电溢出了上限……",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "终极闪电爆发！{name} 受到 {n} 点伤害并陷入眩晕！",
+  "Ultra Lightning Blast! {name} takes {n}!": "终极闪电爆发！{name} 受到 {n} 点伤害！",
+  "The lightning fizzled! Your energy is spent.": "闪电熄灭了！你的能量已耗尽。",
+  "Stunned!": "眩晕！",
 });

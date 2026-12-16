@@ -8,7 +8,7 @@ const names = ['A', 'B', 'C', 'D', 'E'];
 // Monster always jabs, so we can see whether it got a turn.
 function battle() { const S = E.newBattle(names, () => 0.5); S.mon.intent = 'jab'; S.mon.hidden = false; return S; }
 
-test('only Second Wind pushes energy past 3, and that unlocks the Ultra Energy Blast', () => {
+test('Second Wind pushes energy past 3, and that unlocks the Ultra Energy Blast', () => {
   const S = battle();
   ['strike', 'strike'].forEach(m => { S.mon.intent = 'jab'; E.playTurn(S, m, true); });
   S.chain = []; S.mon.hp = S.mon.max;
@@ -22,8 +22,72 @@ test('only Second Wind pushes energy past 3, and that unlocks the Ultra Energy B
   assert.strictEqual(S.you.energy, 4);
   assert.ok(steps.some(s => s.fx === 'overcharge'));
   assert.ok(E.canUse(S, 'ultra'));
+  assert.ok(!E.canUse(S, 'volt'), 'only one of the two at a time');
   E.playTurn(S, 'strike', true);
   assert.strictEqual(S.you.energy, 4, 'a plain move never takes overcharge away');
+});
+
+// Any move, then Thunderclap (Strike, Blast), then Chain Lightning (Blast): the lightning's extra energy spills past full.
+function chainLightning(first) {
+  const S = battle(); S.mon.max = S.mon.hp = 999;
+  const all = [];
+  for (const m of [first, 'strike', 'blast', 'blast']) { S.mon.intent = 'jab'; S.mon.hidden = false; S.mon.stun = false; all.push(...E.playTurn(S, m, true)); }
+  return { S, all };
+}
+
+test('Chain Lightning overcharges you and unlocks the Ultra Lightning Blast', () => {
+  const { S, all } = chainLightning('blast');
+  assert.ok(all.some(s => s.combo && s.combo.id === 'thunder'));
+  assert.ok(all.some(s => s.combo && s.combo.id === 'arc'));
+  assert.strictEqual(S.you.energy, 4);
+  assert.strictEqual(S.you.over, 'volt');
+  assert.ok(all.some(s => s.fx === 'overcharge' && s.volt));
+  assert.ok(E.canUse(S, 'volt'));
+  assert.ok(!E.canUse(S, 'ultra'), 'only one of the two at a time');
+});
+
+test('Chain Lightning below full just adds one energy', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 999;
+  S.lastCombo = 'thunder'; S.you.energy = 0;
+  E.playTurn(S, 'blast', true);
+  assert.strictEqual(S.you.energy, 2);
+  assert.ok(!E.canUse(S, 'volt'));
+});
+
+test('the last overcharge decides which hidden move you get', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 999; S.you.energy = 4; S.you.over = 'volt';
+  S.mon.intent = 'jab'; E.playTurn(S, 'guard', true); S.mon.intent = 'jab';
+  const steps = E.playTurn(S, 'guard', true); // Second Wind
+  assert.ok(steps.some(s => s.fx === 'overcharge' && !s.volt), 'says the charge changed');
+  assert.ok(E.canUse(S, 'ultra')); assert.ok(!E.canUse(S, 'volt'));
+});
+
+test('a landed Ultra Lightning Blast strikes 5 bolts, ignores shields, and stuns', () => {
+  const S = battle();
+  S.mi = 4; S.mon.max = S.mon.hp = 500; S.mon.shield = 30; S.mon.vanish = true; S.you.energy = 4; S.you.over = 'volt';
+  const hp = S.you.hp;
+  const steps = E.playTurn(S, 'volt', true, 3);
+  const hit = steps.find(s => s.fx === 'ultra');
+  assert.ok(hit.volt);
+  assert.strictEqual(hit.bolts.length, E.VOLT_BOLTS);
+  assert.strictEqual(hit.dmg, hit.bolts.reduce((a, b) => a + b, 0));
+  assert.ok(hit.bolts[4] > hit.bolts[0], 'the last bolt is the biggest');
+  assert.strictEqual(S.mon.hp, 500 - hit.dmg);
+  assert.strictEqual(S.mon.shield, 0);
+  assert.strictEqual(S.you.hp, hp, 'instant: no monster turn');
+  assert.ok(S.mon.stun && hit.stunned, 'and it skips its next turn too');
+  assert.strictEqual(S.you.energy, 0); assert.strictEqual(S.you.over, null);
+  S.mon.intent = 'jab';
+  const next = E.playTurn(S, 'strike', true);
+  assert.ok(next.some(s => s.fx === 'stunned'));
+  assert.strictEqual(S.you.hp, hp);
+});
+
+test('a failed Ultra Lightning Blast fizzles like the other one', () => {
+  const S = battle(); S.you.energy = 4; S.you.over = 'volt';
+  const steps = E.playTurn(S, 'volt', false, 2);
+  assert.ok(steps.some(s => s.fx === 'fizzle' && s.volt));
+  assert.strictEqual(S.you.energy, 0);
 });
 
 test('a landed Ultra Energy Blast hits hard, ignores shields and the monster gets no turn', () => {
