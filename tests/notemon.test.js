@@ -408,3 +408,13 @@ test('a declined three-move combo stays ready for the next move', () => {
   assert.deepStrictEqual(S.chain, ['strike', 'strike']);
   assert.strictEqual(E.nextCombo(S, 'strike').id, 'triple');
 });
+
+test('bonus steps say which hits were doubled or crits, so the animations can power up', () => {
+  const S = battle(); S.you.double = true; S.you.lucky = true; S.mon.hp = S.mon.max = 999;
+  const hit = E.playTurn(S, 'strike', true).find(s => s.fx === 'hit');
+  assert.ok(hit.doubled && hit.crit && hit.sure);
+  const U = battle(); U.you.energy = E.OVERCHARGE; U.you.double = true; U.mon.hp = U.mon.max = 999;
+  const ub = E.playTurn(U, 'ultra', true, 3).find(s => s.fx === 'ultra');
+  assert.ok(ub.doubled, 'Ultra Energy Blast step is marked doubled');
+  assert.ok(ub.dmg >= E.MOVES.ultra.lo * 2);
+});

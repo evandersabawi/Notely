@@ -101,13 +101,15 @@
       <div class="cine-skip">Tap to skip</div>`;
     return st;
   }
+  // The sprite's markup without the bonus aura (the cut-scene has its own glow).
+  function bodyOf(src) { const k = src.cloneNode(true); k.querySelectorAll('.buff-aura').forEach(e => e.remove()); return k.innerHTML; }
   function fighter(layer, src, who) {
     const r = src.getBoundingClientRect();
     const w = r.width || 84, h = r.height || 84;
     const f = document.createElement('div');
     f.className = 'cine-f ' + who + ([...src.classList].find(k => /^mon-\d+$/.test(k)) ? ' mon ' + [...src.classList].find(k => /^mon-\d+$/.test(k)) : '');
     f.style.cssText = `width:${w}px;height:${h}px;margin:${-h / 2}px 0 0 ${-w / 2}px`;
-    f.innerHTML = `<span class="cine-glow"></span>${who === 'me' ? '<span class="cine-aura"><i></i><i></i></span><span class="cine-comet"></span>' : ''}<div class="cine-body">${src.innerHTML}</div>`;
+    f.innerHTML = `<span class="cine-glow"></span>${who === 'me' ? '<span class="cine-aura"><i></i><i></i></span><span class="cine-comet"></span>' : ''}<div class="cine-body">${bodyOf(src)}</div>`;
     layer.appendChild(f);
     return { el: f, w, h, x: r.left + w / 2, y: r.top + h / 2, glow: f.querySelector('.cine-glow'), aura: f.querySelector('.cine-aura'), comet: f.querySelector('.cine-comet') };
   }
@@ -153,7 +155,17 @@
     c.tl.key(e, t1 + 170, { opacity: 0, transform: `rotate(${ang}rad) scaleX(1) scaleY(.2)` }, 'ease-out');
   }
   // A hit landing at `at`: a spiky burst, a ring, and sparks flying away from the attacker (who came from `deg`).
-  function impact(c, t, at, deg, k = 1, color = 'gold') {
+  // Your crits make every impact bigger with an extra gold shockwave; double damage lands each impact twice.
+  function impact(c, t, at, deg, k = 1, color = 'gold', echo = false) {
+    const bo = (!echo && c.boost) || {};
+    if (bo.doubled && !c.noEcho) impact(c, t + 170, { x: at.x + c.FS * 0.2, y: at.y - c.FS * 0.14 }, deg, k * 0.95, 'gold', true);
+    if (bo.crit) {
+      k *= 1.4;
+      const w = put(c.fx, 'cine-ring gold', at.x, at.y, c.FS * 1.2, c.FS * 1.2);
+      c.tl.key(w, t + 39, { opacity: 0, transform: 'scale(.4)' });
+      c.tl.key(w, t + 40, { opacity: 1, transform: 'scale(.4)' });
+      c.tl.key(w, t + 460, { opacity: 0, transform: 'scale(3.6)' }, 'cubic-bezier(.1,.7,.3,1)');
+    }
     const { tl, R, FS } = c, s = FS * 1.15 * k, rot = Math.round(R() * 360);
     const b = put(c.fx, 'cine-burst ' + color, at.x, at.y, s, s);
     tl.key(b, t - 1, { opacity: 0, transform: `rotate(${rot}deg) scale(.2)` });
@@ -203,6 +215,17 @@
   // With `fade` (ms), the number drifts up and fades after that long (for bursts of many small hits).
   function damage(c, t, at, text, kind = '', fade = 0) {
     const { tl, FS } = c, big = kind === 'big', k = big ? 0.78 : kind === 'small' || kind === 'hurt' ? 0.42 : 0.6;
+    // Keep clear of the hit counter (top right): on smaller screens the number used to land right on top of it.
+    if (c.counterEl) {
+      const b = c.counterEl.firstChild, was = b.textContent;
+      b.textContent = '88'; // measure it at its widest (two digits), not as the 0 it starts at
+      const r = c.counterEl.getBoundingClientRect(), fs = FS * k, w = text.length * fs * 0.72, h = fs * 1.15, pad = FS * 0.12;
+      b.textContent = was;
+      if (at.x + w / 2 > r.left - pad && at.x - w / 2 < r.right + pad && at.y + h / 2 > r.top - pad && at.y - h / 2 < r.bottom + pad) {
+        const x = r.left - pad - w / 2; // slide it left of the counter; if there's no room, drop it below
+        at = x - w / 2 > pad ? { x, y: at.y } : { x: at.x, y: r.bottom + pad + h / 2 };
+      }
+    }
     const e = put(c.fx, 'cine-dmg ' + kind, at.x, at.y, FS * 3, FS * (big ? 1 : 0.8));
     e.style.fontSize = FS * k + 'px';
     e.textContent = text;
@@ -210,6 +233,18 @@
     tl.key(e, t + 150, { opacity: 1, transform: 'scale(1.35)' }, 'cubic-bezier(.2,.9,.3,1.3)');
     tl.key(e, t + 280, { opacity: 1, transform: 'scale(1)' }, 'ease-out');
     if (fade) tl.key(e, t + 280 + fade, { opacity: 0, transform: `translateY(${-FS * 0.35}px) scale(.9)` }, 'ease-in');
+    // A crit or double damage gets a small tag under the main number (kept separate so the number doesn't widen).
+    const bo = c.boost || {};
+    if (c.dmg && text === '-' + c.dmg && (bo.crit || bo.doubled) && !c.tagged) {
+      c.tagged = true;
+      const g = put(c.fx, 'cine-dmg tag', at.x, at.y + FS * 0.62, FS * 3, FS * 0.4);
+      g.style.fontSize = FS * 0.26 + 'px';
+      g.textContent = bo.crit && bo.doubled ? '★ CRITICAL ×2' : bo.crit ? '★ CRITICAL' : 'DOUBLE ×2';
+      tl.key(g, t + 199, { opacity: 0, transform: 'scale(.3)' });
+      tl.key(g, t + 330, { opacity: 1, transform: 'scale(1.2)' }, 'cubic-bezier(.2,.9,.3,1.3)');
+      tl.key(g, t + 450, { opacity: 1, transform: 'scale(1)' }, 'ease-out');
+      if (fade) tl.key(g, t + 450 + fade, { opacity: 0 }, 'ease-in');
+    }
   }
   // Fade in the stage and fly both fighters from their spots in the battle to the middle. Ends at 680 ms.
   // q < 1 plays it faster (the combos use 0.6).
@@ -240,12 +275,63 @@
     counter.className = 'cine-count';
     counter.style.fontSize = Math.max(16, c.FS * 0.2) + 'px';
     counter.innerHTML = '<b>0</b><span>hits</span>';
+    c.counterEl = counter;
     c.tl.key(counter, t, { opacity: 0, transform: 'translateX(30px)' }); c.tl.key(counter, t + 100, { opacity: 1, transform: 'translateX(0px)' }, 'ease-out');
     let count = 0;
     return () => { counter.firstChild.textContent = ++count; counter.classList.remove('bump'); void counter.offsetWidth; counter.classList.add('bump'); };
   }
   // A glowing layer that pulses: keys = [[t, opacity, scale], ...]
   function pulse(tl, el, keys) { keys.forEach(([t, o, s]) => tl.key(el, t, { opacity: o, transform: `scale(${s})` }, 'ease-in-out')); }
+
+  // The meteor landing: a light pillar, shock rings, cracks that stay until `keep`, rocks, dust and gusts.
+  function groundSmash(c, TI, M, gY, keep) {
+    const { tl, R, FS } = c;
+    const G = { x: M.x, y: gY + FS * 0.45 };
+    flash(c, TI, 1, 90, 450);
+    shake(c, TI, 700, FS * 0.24);
+    const pillar = put(c.back, 'cine-pillar', M.x, c.vh / 2, FS * 1.5, c.vh * 1.3);
+    tl.key(pillar, TI - 1, { opacity: 0, transform: 'scaleX(1)' }); tl.key(pillar, TI + 20, { opacity: 1, transform: 'scaleX(1)' });
+    tl.key(pillar, TI + 600, { opacity: 0, transform: 'scaleX(.12)' }, 'ease-out');
+    [0, 110, 220].forEach((d, i) => {
+      const g = put(c.back, 'cine-gring', G.x, G.y, FS * 2, FS * 0.5);
+      tl.key(g, TI + d - 1, { opacity: 0, transform: 'scale(.2)' }); tl.key(g, TI + d, { opacity: 1, transform: 'scale(.25)' });
+      tl.key(g, TI + d + 750, { opacity: 0, transform: `scale(${(c.vw * (1.9 - i * 0.35)) / (FS * 2)})` }, 'cubic-bezier(.1,.7,.3,1)');
+    });
+    impact(c, TI, { x: M.x, y: gY - FS * 0.3 }, -90, 2.2);
+    [0, 9, -7, 180, 171, 189, 22, 158, -16, 196, 38, 142].forEach((deg, i) => {
+      const len = FS * (1 + R() * 1.6) * (Math.abs(Math.sin(deg * Math.PI / 180)) > 0.3 ? 0.6 : 1);
+      const k = put(c.back, 'cine-crack', G.x, G.y, len, Math.max(2, FS * 0.035), true);
+      const flat = `rotate(${deg}deg)`;
+      tl.key(k, TI + 10 + i * 6, { opacity: 0, transform: `${flat} scaleX(0)` });
+      tl.key(k, TI + 30 + i * 6, { opacity: 1, transform: `${flat} scaleX(.1)` });
+      tl.key(k, TI + 190 + i * 6, { opacity: 1, transform: `${flat} scaleX(1)` }, 'cubic-bezier(.1,.8,.3,1)');
+      tl.key(k, keep, { opacity: 0.8, transform: `${flat} scaleX(1)` });
+    });
+    for (let i = 0; i < 16; i++) {
+      const vx = (R() * 2 - 1) * FS * 3, h = FS * (0.9 + R() * 2.2), sz = FS * (0.08 + R() * 0.12), spin = (R() * 2 - 1) * 540;
+      const rock = put(c.fx, 'cine-rock', G.x + (R() - 0.5) * FS * 0.6, G.y - FS * 0.1, sz, sz);
+      tl.key(rock, TI - 1, { opacity: 0, transform: 'translate(0px,0px) rotate(0deg)' });
+      tl.key(rock, TI + 20, { opacity: 1, transform: 'translate(0px,0px) rotate(0deg)' });
+      tl.key(rock, TI + 320, { opacity: 1, transform: `translate(${vx * 0.55}px,${-h}px) rotate(${spin * 0.5}deg)` }, 'cubic-bezier(.2,.8,.5,1)');
+      tl.key(rock, TI + 820, { opacity: 0, transform: `translate(${vx}px,${-h + FS * 2.6}px) rotate(${spin}deg)` }, 'cubic-bezier(.5,0,.9,.6)');
+    }
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 ? 1 : -1, off = (R() * 2 - 1) * FS * 0.35;
+      const d = put(c.fx, 'cine-dust', G.x + side * FS * (0.3 + R() * 0.5), G.y + off * 0.3 - FS * 0.1, FS * (0.9 + R() * 0.6), FS * (0.7 + R() * 0.4));
+      tl.key(d, TI + 30, { opacity: 0, transform: 'translateX(0px) scale(.3)' });
+      tl.key(d, TI + 200, { opacity: 0.85, transform: `translateX(${side * FS * 0.6}px) scale(1)` }, 'ease-out');
+      tl.key(d, TI + 1150, { opacity: 0, transform: `translateX(${side * FS * (1.5 + R())}px) translateY(${-FS * 0.3}px) scale(1.8)` }, 'ease-out');
+    }
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 ? 1 : -1, y = G.y - FS * (0.2 + R() * 1.6);
+      const w = put(c.fx, 'cine-gust', G.x + side * FS * 0.7, y, FS * (0.8 + R()), Math.max(2, FS * 0.03), true);
+      const tr = (x, k) => `translateX(${x}px) rotate(${side < 0 ? 180 : 0}deg) scaleX(${k})`;
+      tl.key(w, TI + i * 12, { opacity: 0, transform: tr(0, 0.2) });
+      tl.key(w, TI + i * 12 + 40, { opacity: 1, transform: tr(side * FS * 0.3, 1) });
+      tl.key(w, TI + i * 12 + 420, { opacity: 0, transform: tr(side * c.vw * 0.5, 0.6) }, 'ease-out');
+    }
+    return G;
+  }
 
   // ---------- the Finisher ----------
   // Your character flies at the monster from every side, faster and faster, uppercuts it into the air,
@@ -266,8 +352,10 @@
     mon.go(900, { r: 5 }); mon.go(1050, { r: -4 }); mon.go(1250, { r: 2 });
     banner(c, 760, 1420, c.name);
 
-    // The barrage.
-    const hits = [[180, 1500], [-35, 1930], [95, 2310], [5, 2640], [-145, 2930], [40, 3180], [-100, 3400], [150, 3600], [-15, 3790]];
+    // The barrage. With double damage it's 20 hits, faster and faster (see the end of this function).
+    const dbl = !!(c.boost && c.boost.doubled);
+    if (dbl) c.noEcho = true; // the scene itself shows the doubling, so impacts don't echo
+    const hits = dbl ? speedHits() : [[180, 1500], [-35, 1930], [95, 2310], [5, 2640], [-145, 2930], [40, 3180], [-100, 3400], [150, 3600], [-15, 3790]];
     const bump = hitCounter(c, 1450);
     hits.forEach(([deg, th], i) => {
       const a = deg * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
@@ -290,6 +378,7 @@
       flash(c, th, 0.22, 0, 110);
       tl.cue(th, bump);
     });
+    if (dbl) return finisherDouble(c, { me, mon, M, P, sP, bump, TB: hits[hits.length - 1][1] });
 
     // The uppercut: from below, launching the monster into the air. You keep going, off the top of the screen.
     const tu = 4070, hangY = M.y - FS * 1.0;
@@ -339,50 +428,7 @@
     me.go(TI, { y: gY - FS * 0.85, sy: 0.82 }, 'cubic-bezier(.7,0,1,.5)');
 
     // Ground impact.
-    const G = { x: M.x, y: gY + FS * 0.45 };
-    flash(c, TI, 1, 90, 450);
-    shake(c, TI, 700, FS * 0.24);
-    const pillar = put(c.back, 'cine-pillar', M.x, c.vh / 2, FS * 1.5, c.vh * 1.3);
-    tl.key(pillar, TI - 1, { opacity: 0, transform: 'scaleX(1)' }); tl.key(pillar, TI + 20, { opacity: 1, transform: 'scaleX(1)' });
-    tl.key(pillar, TI + 600, { opacity: 0, transform: 'scaleX(.12)' }, 'ease-out');
-    [0, 110, 220].forEach((d, i) => {
-      const g = put(c.back, 'cine-gring', G.x, G.y, FS * 2, FS * 0.5);
-      tl.key(g, TI + d - 1, { opacity: 0, transform: 'scale(.2)' }); tl.key(g, TI + d, { opacity: 1, transform: 'scale(.25)' });
-      tl.key(g, TI + d + 750, { opacity: 0, transform: `scale(${(c.vw * (1.9 - i * 0.35)) / (FS * 2)})` }, 'cubic-bezier(.1,.7,.3,1)');
-    });
-    impact(c, TI, { x: M.x, y: gY - FS * 0.3 }, -90, 2.2);
-    [0, 9, -7, 180, 171, 189, 22, 158, -16, 196, 38, 142].forEach((deg, i) => {
-      const len = FS * (1 + R() * 1.6) * (Math.abs(Math.sin(deg * Math.PI / 180)) > 0.3 ? 0.6 : 1);
-      const k = put(c.back, 'cine-crack', G.x, G.y, len, Math.max(2, FS * 0.035), true);
-      const flat = `rotate(${deg}deg)`;
-      tl.key(k, TI + 10 + i * 6, { opacity: 0, transform: `${flat} scaleX(0)` });
-      tl.key(k, TI + 30 + i * 6, { opacity: 1, transform: `${flat} scaleX(.1)` });
-      tl.key(k, TI + 190 + i * 6, { opacity: 1, transform: `${flat} scaleX(1)` }, 'cubic-bezier(.1,.8,.3,1)');
-      tl.key(k, 6900, { opacity: 0.8, transform: `${flat} scaleX(1)` });
-    });
-    for (let i = 0; i < 16; i++) {
-      const vx = (R() * 2 - 1) * FS * 3, h = FS * (0.9 + R() * 2.2), sz = FS * (0.08 + R() * 0.12), spin = (R() * 2 - 1) * 540;
-      const rock = put(c.fx, 'cine-rock', G.x + (R() - 0.5) * FS * 0.6, G.y - FS * 0.1, sz, sz);
-      tl.key(rock, TI - 1, { opacity: 0, transform: 'translate(0px,0px) rotate(0deg)' });
-      tl.key(rock, TI + 20, { opacity: 1, transform: 'translate(0px,0px) rotate(0deg)' });
-      tl.key(rock, TI + 320, { opacity: 1, transform: `translate(${vx * 0.55}px,${-h}px) rotate(${spin * 0.5}deg)` }, 'cubic-bezier(.2,.8,.5,1)');
-      tl.key(rock, TI + 820, { opacity: 0, transform: `translate(${vx}px,${-h + FS * 2.6}px) rotate(${spin}deg)` }, 'cubic-bezier(.5,0,.9,.6)');
-    }
-    for (let i = 0; i < 8; i++) {
-      const side = i % 2 ? 1 : -1, off = (R() * 2 - 1) * FS * 0.35;
-      const d = put(c.fx, 'cine-dust', G.x + side * FS * (0.3 + R() * 0.5), G.y + off * 0.3 - FS * 0.1, FS * (0.9 + R() * 0.6), FS * (0.7 + R() * 0.4));
-      tl.key(d, TI + 30, { opacity: 0, transform: 'translateX(0px) scale(.3)' });
-      tl.key(d, TI + 200, { opacity: 0.85, transform: `translateX(${side * FS * 0.6}px) scale(1)` }, 'ease-out');
-      tl.key(d, TI + 1150, { opacity: 0, transform: `translateX(${side * FS * (1.5 + R())}px) translateY(${-FS * 0.3}px) scale(1.8)` }, 'ease-out');
-    }
-    for (let i = 0; i < 10; i++) {
-      const side = i % 2 ? 1 : -1, y = G.y - FS * (0.2 + R() * 1.6);
-      const w = put(c.fx, 'cine-gust', G.x + side * FS * 0.7, y, FS * (0.8 + R()), Math.max(2, FS * 0.03), true);
-      const tr = (x, k) => `translateX(${x}px) rotate(${side < 0 ? 180 : 0}deg) scaleX(${k})`;
-      tl.key(w, TI + i * 12, { opacity: 0, transform: tr(0, 0.2) });
-      tl.key(w, TI + i * 12 + 40, { opacity: 1, transform: tr(side * FS * 0.3, 1) });
-      tl.key(w, TI + i * 12 + 420, { opacity: 0, transform: tr(side * c.vw * 0.5, 0.6) }, 'ease-out');
-    }
+    groundSmash(c, TI, M, gY, 6900);
     damage(c, TI + 150, { x: M.x, y: gY - FS * 1.6 }, '-' + c.dmg);
 
     // Aftermath: the monster pops back up dazed, you backflip back to your side.
@@ -395,6 +441,116 @@
     me.go(TI + 800, { sy: 0.85, sx: 1.08 }, 'ease-out');
     me.go(TI + 960, { sy: 1, sx: 1, g: 10 }, 'ease-in-out');
     return { end: 7100, me: me.p, mon: mon.p };
+  }
+
+  // 20 hits from every side, the gaps shrinking from 260 ms to 70 ms.
+  function speedHits() {
+    const out = []; let t = 1500;
+    for (let i = 0; i < 20; i++) {
+      const deg = Math.round(((i * 137.5 + 180) % 360) - 180);
+      out.push([Math.abs(deg - 90) < 25 ? deg + 50 : deg, Math.round(t)]); // never straight from below (that's saved for the end)
+      t += 260 - (190 * i) / 19;
+    }
+    return out;
+  }
+  // Double damage on the Finisher: after the 20-hit barrage you shoot into the sky, come down on the monster
+  // like a meteor and drive it into the ground, dive into the cracks, then burst up from below and launch it.
+  function finisherDouble(c, { me, mon, M, P, sP, bump, TB }) {
+    const { tl, R, FS } = c;
+    const gY = M.y + FS * 0.25, up = { x: M.x - FS * 0.3, y: M.y };
+    // Shoot straight up and out of the top of the screen.
+    const T0 = TB + 220;
+    me.go(T0 - 21, { x: up.x, y: up.y, o: 0, sx: 1, sy: 1, r: 0 }); me.go(T0, { o: 1 });
+    me.go(T0 + 260, { y: -FS * 2, sy: 1.3 }, 'cubic-bezier(.3,0,.8,.6)'); me.go(T0 + 261, { o: 0, sy: 1 });
+    streak(c, T0, T0 + 260, up, { x: up.x, y: -FS * 2 }, 1.3);
+    mon.go(T0 + 300, { r: -7 }, 'ease-out'); mon.go(T0 + 620, { r: 6 }, 'ease-in-out'); mon.go(T0 + 900, { r: 0 }, 'ease-in-out');
+    // The quiet beat: speed lines drop, the camera drifts up, a glint high in the sky.
+    tl.key(c.lines, T0, { opacity: 0.55 }); tl.key(c.lines, T0 + 200, { opacity: 0 });
+    tl.key(c.cam, T0, { transform: 'translateY(0px) scale(1)' });
+    tl.key(c.cam, T0 + 700, { transform: `translateY(${FS * 0.5}px) scale(1.1)` }, 'ease-in-out');
+    tl.key(c.cam, T0 + 960, { transform: `translateY(${FS * 0.55}px) scale(1.12)` });
+    const TI = T0 + 1180, air = TI - 100;
+    tl.key(c.cam, TI, { transform: 'translateY(0px) scale(1)' }, 'cubic-bezier(.5,0,.5,1)');
+    const glint = put(c.fx, 'cine-glint', M.x, Math.max(c.vh * 0.08, FS * 0.4), FS * 0.9, FS * 0.9);
+    tl.key(glint, T0 + 350, { opacity: 0, transform: 'rotate(0deg) scale(0)' });
+    tl.key(glint, T0 + 510, { opacity: 1, transform: 'rotate(45deg) scale(1)' }, 'ease-out');
+    tl.key(glint, T0 + 750, { opacity: 0, transform: 'rotate(90deg) scale(.2)' }, 'ease-in');
+    const sky = put(c.back, 'cine-sky', M.x, 0, FS * 5, FS * 5);
+    tl.key(sky, T0 + 500, { opacity: 0, transform: 'scale(.4)' }); tl.key(sky, TI - 300, { opacity: 0.9, transform: 'scale(1)' }, 'ease-in');
+    tl.key(sky, TI, { opacity: 0.6 }); tl.key(sky, TI + 480, { opacity: 0 });
+    tl.key(c.vlines, TI - 520, { opacity: 0 }); tl.key(c.vlines, TI - 320, { opacity: 0.75 }); tl.key(c.vlines, TI + 40, { opacity: 0.75 }); tl.key(c.vlines, TI + 260, { opacity: 0 });
+
+    // Slam from above: a meteor straight down onto the monster, driving it into the ground.
+    me.go(TI - 420, { x: M.x, y: -FS * 1.4, o: 0, s: sP * 1.35, sx: 1, sy: 1.1, r: 0, g: 30 });
+    me.go(TI - 400, { o: 1 });
+    tl.key(c.me.comet, TI - 420, { opacity: 0 }); tl.key(c.me.comet, TI - 380, { opacity: 1 }); tl.key(c.me.comet, TI + 60, { opacity: 1 }); tl.key(c.me.comet, TI + 280, { opacity: 0 });
+    me.go(air, { y: M.y - FS * 1.35 }, 'cubic-bezier(.6,0,1,.7)');
+    negative(c, air, 70);
+    impact(c, air, { x: M.x, y: M.y - FS * 0.55 }, -90, 1.7);
+    tl.cue(air, bump);
+    mon.go(air);
+    mon.go(TI, { y: gY, b: 3, r: 0, sx: 1.5, sy: 0.5 }, 'cubic-bezier(.7,0,1,.5)');
+    me.go(TI, { y: gY - FS * 0.8, sy: 0.82 }, 'cubic-bezier(.7,0,1,.5)');
+    const TU = TI + 1150; // the slam from below
+    groundSmash(c, TI, M, gY, TU + 600);
+
+    // You bounce up off it, then dive head-first into the cracks.
+    me.go(TI + 60, { y: gY - FS * 0.9, sy: 0.8 });
+    me.go(TI + 300, { y: gY - FS * 1.9, sy: 1, r: 180, s: sP * 1.15 }, 'cubic-bezier(.2,.7,.5,1)');
+    me.go(TI + 560, { y: gY + FS * 0.2, sy: 1.25, r: 180 }, 'cubic-bezier(.6,0,1,.6)');
+    me.go(TI + 580, { o: 0 });
+    // The monster stays squashed, then peels itself up, dazed.
+    mon.go(TI + 420, { sx: 1.35, sy: 0.62, b: 1.4 }, 'ease-out');
+    mon.go(TI + 820, { sx: 1, sy: 1, b: 1, y: M.y }, 'ease-in-out');
+    mon.go(TU - 300, { r: 8 }, 'ease-in-out'); mon.go(TU - 120, { r: -5 }, 'ease-in-out');
+    // Rumble, and light leaking up through the ground under it.
+    shake(c, TU - 420, 420, t => FS * 0.02 + FS * 0.07 * t);
+    const G = { x: M.x, y: gY + FS * 0.45 };
+    const glow = put(c.back, 'cine-gring', G.x, G.y, FS * 2, FS * 0.5);
+    tl.key(glow, TU - 420, { opacity: 0, transform: 'scale(.3)' });
+    tl.key(glow, TU - 40, { opacity: 1, transform: 'scale(.9)' }, 'ease-in');
+    tl.key(glow, TU + 300, { opacity: 0, transform: 'scale(1.6)' }, 'ease-out');
+
+    // Slam from below: you erupt out of the ground and launch it into the air.
+    const C = { x: M.x, y: M.y + FS * 0.62 };
+    me.go(TU - 150, { x: M.x, y: G.y + FS * 0.4, o: 1, r: 360, s: sP * 1.2, sx: 1, sy: 1.25, g: 30 });
+    me.go(TU, { x: C.x, y: C.y }, 'cubic-bezier(.55,0,1,.6)');
+    me.go(TU + 320, { y: M.y - FS * 2.4, sy: 1.25 }, 'cubic-bezier(.3,0,.8,.6)');
+    streak(c, TU - 150, TU, { x: M.x, y: G.y + FS * 0.4 }, C, 1.3);
+    streak(c, TU + 30, TU + 320, C, { x: M.x, y: M.y - FS * 2.4 }, 1.6);
+    impact(c, TU, C, 90, 2.3);
+    tl.cue(TU, bump);
+    negative(c, TU, 60);
+    flash(c, TU, 0.95, 60, 380);
+    shake(c, TU, 600, FS * 0.22);
+    const pillar = put(c.back, 'cine-pillar', M.x, c.vh / 2, FS * 1.7, c.vh * 1.3);
+    tl.key(pillar, TU - 1, { opacity: 0, transform: 'scaleX(1)' }); tl.key(pillar, TU + 20, { opacity: 1, transform: 'scaleX(1)' });
+    tl.key(pillar, TU + 650, { opacity: 0, transform: 'scaleX(.12)' }, 'ease-out');
+    for (let i = 0; i < 14; i++) { // rocks thrown straight up with it
+      const vx = (R() * 2 - 1) * FS * 1.6, h = FS * (1.6 + R() * 2.4), sz = FS * (0.08 + R() * 0.12), spin = (R() * 2 - 1) * 540;
+      const rock = put(c.fx, 'cine-rock', G.x + (R() - 0.5) * FS * 0.6, G.y - FS * 0.1, sz, sz);
+      tl.key(rock, TU - 1, { opacity: 0, transform: 'translate(0px,0px) rotate(0deg)' });
+      tl.key(rock, TU + 20, { opacity: 1, transform: 'translate(0px,0px) rotate(0deg)' });
+      tl.key(rock, TU + 380, { opacity: 1, transform: `translate(${vx * 0.6}px,${-h}px) rotate(${spin * 0.5}deg)` }, 'cubic-bezier(.2,.8,.5,1)');
+      tl.key(rock, TU + 900, { opacity: 0, transform: `translate(${vx}px,${-h + FS * 2.8}px) rotate(${spin}deg)` }, 'cubic-bezier(.5,0,.9,.6)');
+    }
+    // It flies up spinning, hangs, and crashes back down.
+    const top = Math.max(FS * 0.7, M.y - FS * 2.1);
+    mon.go(TU);
+    mon.go(TU + 60, { y: M.y - FS * 0.6, b: 2.8, r: -20, sx: 0.85, sy: 1.2 }, 'ease-out');
+    mon.go(TU + 520, { y: top, b: 1, r: -200, sx: 1, sy: 1 }, 'cubic-bezier(.2,.8,.4,1)');
+    mon.go(TU + 700, { y: top - FS * 0.05, r: -250 }, 'ease-in-out');
+    mon.go(TU + 1000, { y: M.y, r: -360, sx: 1.3, sy: 0.72 }, 'cubic-bezier(.6,0,1,.6)');
+    shake(c, TU + 1000, 260, FS * 0.08);
+    mon.go(TU + 1160, { sx: 1, sy: 1 }, 'ease-out');
+    mon.go(TU + 1340, { r: -351 }, 'ease-in-out'); mon.go(TU + 1500, { r: -366 }, 'ease-in-out');
+    damage(c, TU + 150, { x: M.x, y: M.y - FS * 1.6 }, '-' + c.dmg);
+    // You flip back down to your side.
+    me.go(TU + 700, { x: (M.x + P.x) / 2, y: P.y - FS * 1.8, r: 360 + 200, sy: 1, s: sP * 1.1, g: 10 }, 'cubic-bezier(.2,.7,.5,1)');
+    me.go(TU + 1080, { x: P.x, y: P.y, r: 720, s: sP }, 'cubic-bezier(.5,0,.6,1)');
+    me.go(TU + 1160, { sy: 0.85, sx: 1.08 }, 'ease-out');
+    me.go(TU + 1320, { sy: 1, sx: 1 }, 'ease-in-out');
+    return { end: TU + 1800, me: me.p, mon: mon.p };
   }
 
   // ---------- the Ultra Energy Blast ----------
@@ -2190,9 +2346,10 @@
       onHidden: () => { try { o.onHidden && o.onHidden(); } catch (e) { /* ignore */ } },
     };
     const fighters = q('.cine-fighters');
+    c.boost = kind === 'ult' ? {} : { crit: !!c.extra.crit, doubled: !!c.extra.doubled };
     c.me = fighter(fighters, o.me, 'me');
     c.mon = fighter(fighters, o.mon, 'mon');
-    c.portrait = kind === 'ult' ? o.mon.innerHTML : o.me.innerHTML; // whoever's move it is gets the cut-in
+    c.portrait = kind === 'ult' ? bodyOf(o.mon) : bodyOf(o.me); // whoever's move it is gets the cut-in
 
     let stopped = false, skipping = false, cur = null;
     const all = [];

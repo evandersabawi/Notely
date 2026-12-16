@@ -889,6 +889,52 @@ img.avatar.xl { width: 80px; height: 80px; }
 .float.crit { color: #fff; text-shadow: 0 0 8px var(--gold-fill); }
 .float.sure { color: var(--gold-fill); font-size: calc(var(--fs-xl) * 1.25); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 12px var(--gold-fill); }
 .combo-pop.ult { border-color: var(--bad); color: var(--bad); }
+/* Active bonuses (notemon.js AURA / bonusHTML): an aura on your character until the bonus is used, and a strip
+   above the moves. Lucky = gold stars circling you; Double damage = two rings pulsing out of you, with ×2. */
+.nm .player .sprite { position: relative; }
+.buff-aura { position: absolute; inset: -14px; pointer-events: none; display: none; }
+.sprite.buff-lucky .buff-aura, .sprite.buff-double .buff-aura { display: block; }
+.buff-aura i, .buff-aura b { position: absolute; display: none; }
+.sprite.buff-lucky .ba-star { display: block; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--gold-fill);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); filter: drop-shadow(0 0 4px var(--gold-fill));
+  animation: ba-orbit 2.4s linear infinite; }
+.sprite.buff-lucky .ba-star:nth-child(2) { animation-delay: -.8s; width: 10px; height: 10px; margin: -5px 0 0 -5px; }
+.sprite.buff-lucky .ba-star:nth-child(3) { animation-delay: -1.6s; width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+.sprite.buff-lucky { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gold-fill) 70%, transparent)); }
+.sprite.buff-double .ba-ring { display: block; inset: 4px; border-radius: 50%; border: 2.5px solid var(--gold-fill); opacity: 0; animation: ba-ring 1.4s ease-out infinite; }
+.sprite.buff-double .ba-ring:nth-of-type(5) { animation-delay: -.7s; }
+.sprite.buff-double .ba-x2 { display: block; right: -8px; bottom: 6px; font-size: 15px; font-weight: 800; line-height: 1; padding: 2px 5px; border-radius: var(--r-pill);
+  color: var(--on-gold); background: var(--gold-fill); box-shadow: 0 0 10px var(--gold-fill); animation: ba-bob 1s ease-in-out infinite; }
+@keyframes ba-orbit { from { transform: rotate(0deg) translateX(58px) rotate(0deg) scale(1); } 50% { transform: rotate(180deg) translateX(58px) rotate(-180deg) scale(.7); } to { transform: rotate(360deg) translateX(58px) rotate(-360deg) scale(1); } }
+@keyframes ba-ring { 0% { opacity: .9; transform: scale(.75); } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes ba-bob { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scale(1.08); } }
+.bonuses { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); margin-bottom: var(--s2); }
+.bonus { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: var(--r-pill); border: 1px solid var(--gold); background: var(--gold-soft); color: var(--text); font-size: var(--fs-sm); }
+.bonus svg { width: 16px; height: 16px; color: var(--gold); }
+.bonus b { color: var(--gold); }
+.using-bonus { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--gold-fill); color: var(--on-gold); font-size: var(--fs-xs); font-weight: 700; }
+.using-bonus svg { width: 12px; height: 12px; }
+.afx-fallstar { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: radial-gradient(circle, #fff 0 22%, var(--gold-fill) 50%);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); filter: drop-shadow(0 0 8px var(--gold-fill)); animation: afx-fallstar .6s cubic-bezier(.5,0,.9,.6) both; }
+@keyframes afx-fallstar { 0% { opacity: 0; transform: translateY(-160px) rotate(-200deg) scale(.6); } 20% { opacity: 1; } 85% { opacity: 1; transform: translateY(0) rotate(0) scale(1.1); } 100% { opacity: 0; transform: scale(1.8); } }
+.afx-twin { width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; border: 3px solid var(--gold-fill); box-shadow: 0 0 12px var(--gold-fill); animation: afx-twin .4s ease-in both; }
+@keyframes afx-twin { 0% { opacity: 0; transform: translate(0, 0) scale(1.4); } 30% { opacity: 1; } 100% { opacity: 1; transform: translate(var(--dx), var(--dy)) scale(.7); } }
+.afx-x2 { margin: -16px 0 0 -26px; width: 52px; text-align: center; font-size: 28px; font-weight: 800; color: var(--gold-fill); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 12px var(--gold-fill); animation: afx-x2 .9s ease-out both; }
+@keyframes afx-x2 { 0% { opacity: 0; transform: scale(2.4); } 25% { opacity: 1; transform: scale(.9); } 40% { transform: scale(1.05); } 75% { opacity: 1; transform: translateY(-10px) scale(1); } 100% { opacity: 0; transform: translateY(-24px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .buff-aura i, .buff-aura b { animation: none !important; } .sprite.buff-double .ba-ring { opacity: .7; } }
+/* Bonus variants of your attacks (yourAttack in notemon.js). .pw = a critical hit: the same move, bigger and gold-edged.
+   .twin = double damage's second copy of the move, in gold. */
+.afx.pw { filter: drop-shadow(0 0 7px var(--gold-fill)) brightness(1.15); }
+.afx-slash.pw { --w: 165px; height: 8px; margin-top: -4px; }
+.afx-orb.pw { width: 40px; height: 40px; margin: -20px 0 0 -20px; background: radial-gradient(circle, #fff 0 24%, var(--gold-fill) 46%, var(--accent) 64%, transparent 72%); }
+.afx-orb.big.pw { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
+.afx-orb.twin { background: radial-gradient(circle, #fff 0 25%, var(--gold-fill) 60%, transparent 72%); box-shadow: 0 0 14px var(--gold-fill), 14px 0 18px -4px color-mix(in srgb, var(--gold-fill) 60%, transparent); }
+.afx-bolt.pw { width: 72px; margin-left: -36px; height: 190px; margin-top: -190px; }
+.afx-bolt.twin { background: linear-gradient(180deg, transparent, #fff 30%, var(--gold-fill)); }
+.afx-shield.pw { scale: 1.25; }
+.sprite.lunge-r-big { animation: lunge-r-big .42s cubic-bezier(.3,.7,.4,1); }
+@keyframes lunge-r-big { 0%, 100% { transform: translateX(0); filter: none; } 20% { transform: translateX(-8px) scale(.94); } 45% { transform: translateX(48px) scale(1.14); filter: drop-shadow(0 0 10px var(--gold-fill)); } }
+@media (prefers-reduced-motion: reduce) { .sprite.lunge-r-big { animation: none; } }
 .combo-pop.ult b { text-transform: uppercase; letter-spacing: .04em; }
 .intent.ult { background: color-mix(in srgb, var(--bad) 12%, var(--bg)); animation: ult-throb 1s ease-in-out infinite; }
 @keyframes ult-throb { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 0%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 25%, transparent); } }
@@ -1287,6 +1333,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-gust { transform-origin: 0 50%; border-radius: 999px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent); }
 .cine-dmg { display: flex !important; align-items: center; justify-content: center; font-weight: 900; font-style: italic; letter-spacing: -.02em; color: #ffe27a;
   -webkit-text-stroke: 2px #6b3d00; text-shadow: 0 4px 0 #6b3d00, 0 0 24px rgba(255,190,60,.9); white-space: nowrap; }
+.cine-dmg.tag { letter-spacing: .08em; font-style: normal; }
 .cine-dmg.big { color: #e8f4ff; -webkit-text-stroke: 2px #0b2a6b; text-shadow: 0 5px 0 #0b2a6b, 0 0 30px rgba(77,163,255,1); }
 .cine-mote { border-radius: 50%; background: #d6ecff; box-shadow: 0 0 10px 2px rgba(77,163,255,.95); }
 .cine-mote.gold { background: #fff3c4; box-shadow: 0 0 10px 2px rgba(255,200,60,.95); }
