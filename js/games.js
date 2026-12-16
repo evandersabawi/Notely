@@ -164,7 +164,7 @@ const Games = (() => {
   // Verdicts Claude already gave ("does this typed answer mean the same?"), so the same answer to the same
   // question is never asked about twice. Kept on this device, newest last, at most JUDGED_MAX.
   // The name carries the checker's version: when its rules change, old verdicts are dropped and asked again.
-  const JUDGED = 'notely.judged.v2', JUDGED_MAX = 500;
+  const JUDGED = 'notely.judged.v3', JUDGED_MAX = 500;
   try { localStorage.removeItem('notely.judged'); } catch (e) { /* storage blocked */ }
   const judgedKey = (item, typed) => [item.q, item.answer, norm(typed)].join('\u241f');
   function judgedGet(k) { try { return (JSON.parse(localStorage.getItem(JUDGED)) || {})[k]; } catch (e) { return undefined; } }

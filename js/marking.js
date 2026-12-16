@@ -62,9 +62,12 @@ const Marking = (() => {
     [/(^|[\s(=:])[-−–]\s*(?=\d)|\bnegative\s+(?=\d)/g, '$1 minus '],
     [/&/g, ' and '], [/±/g, ' plus or minus '], [/\+/g, ' plus '], [/[−–]/g, ' minus '],
     [/≈/g, ' approximately '], [/≠/g, ' not equal to '], [/≤/g, ' less than or equal to '], [/≥/g, ' greater than or equal to '],
+    // Logic: "¬p ∧ q" reads "not p and q", "p ⇒ q" "p implies q", "p ↔ q" "p if and only if q".
+    [/↔|⟷|⇔|<->|<=>/g, ' if and only if '], [/⇒|⟹|=>/g, ' implies '], [/¬/g, ' not '], [/∧/g, ' and '], [/∨/g, ' or '],
+    [/∴/g, ' therefore '], [/→|⟶|->/g, ' to '],
     [/=/g, ' equals '], [/</g, ' less than '], [/>/g, ' greater than '],
     [/×/g, ' times '], [/÷/g, ' divided by '], [/√/g, ' square root of '], [/∞/g, ' infinity '], [/@/g, ' at '],
-    [/→|⟶|->/g, ' to '], [/#\s*(?=\d)/g, ' number '], [/\bno\.\s*(?=\d)/g, ' number '],
+    [/#\s*(?=\d)/g, ' number '], [/\bno\.\s*(?=\d)/g, ' number '],
     [/α/g, ' alpha '], [/β/g, ' beta '], [/γ/g, ' gamma '], [/[δΔ]/g, ' delta '], [/[εϵ]/g, ' epsilon '], [/θ/g, ' theta '],
     [/λ/g, ' lambda '], [/[μµ]/g, ' mu '], [/π/g, ' pi '], [/[σΣ]/g, ' sigma '], [/[ωΩ]/g, ' omega '], [/[φΦ]/g, ' phi '],
   ];
@@ -171,8 +174,24 @@ const Marking = (() => {
 
   // The wordings of an answer worth accepting: the whole thing, the part before a bracket, and the part
   // inside it ("RuBP (ribulose bisphosphate)" accepts either), and each side of " / ".
+  // A statement in logic notation ("P → Q", "¬p ⇒ q", "p ↔ q") is also accepted in words: "if p, then q",
+  // "p implies q", "p only if q", "q if p"; "p if and only if q", "p iff q". Only single-letter statements, so
+  // an arrow between words ("glucose → pyruvate") still reads "to". The order matters: "if q then p" (the
+  // converse) is not accepted.
+  const LETTER = '([¬~!]?\\s*\\p{L})';
+  const IMPLIES = new RegExp(`^\\s*${LETTER}\\s*(?:→|⟶|⇒|⟹|->|=>|⊃)\\s*${LETTER}\\s*$`, 'u');
+  const IFF = new RegExp(`^\\s*${LETTER}\\s*(?:↔|⟷|⇔|<->|<=>|≡)\\s*${LETTER}\\s*$`, 'u');
+  function logic(ans) {
+    const say = x => x.replace(/^[¬~!]\s*/, 'not ');
+    let m = String(ans).match(IMPLIES);
+    if (m) { const [p, q] = [say(m[1]), say(m[2])]; return [`if ${p} then ${q}`, `if ${p} ${q}`, `${p} implies ${q}`, `${p} only if ${q}`, `${q} if ${p}`]; }
+    m = String(ans).match(IFF);
+    if (m) { const [p, q] = [say(m[1]), say(m[2])]; return [`${p} if and only if ${q}`, `${p} iff ${q}`, `${q} if and only if ${p}`, `${q} iff ${p}`]; }
+    return [];
+  }
+
   function variants(ans) {
-    const out = [ans];
+    const out = [ans, ...logic(ans)];
     const m = String(ans).match(/^(.*?)\s*\((.+)\)\s*$/);
     if (m) out.push(m[1], m[2]);
     if (/\s\/\s/.test(ans)) out.push(...String(ans).split(/\s\/\s/));
@@ -208,15 +227,18 @@ const Marking = (() => {
   // A typed answer that offers alternatives ("major assertions or major claims", "mitosis / meiosis") split
   // into its parts, so the caller can require every part to be right: listing guesses must not pass. Splits on
   // " or " (and o / ou / oder / oppure / 或 / または / 또는), "/" and ";". Commas split too, but only when every
-  // comma-separated piece is short (3 words or fewer), so a list of terms ("mitosis, meiosis") is split while a
-  // longer answer with a comma in it ("dogs, raised from Jessie's puppies") stays whole. One part means no
-  // alternatives.
+  // comma-separated piece is short (3 words or fewer) and none starts with a word like "then" or "so", so a
+  // list of terms ("mitosis, meiosis") is split while a longer answer with a comma in it ("dogs, raised from
+  // Jessie's puppies") or one sentence ("if p, then q") stays whole. One part means no alternatives.
+  // A piece that starts with a word that carries on a sentence ("if p, then q", "it rains, so it floods") means
+  // the comma is part of one answer, not a list.
+  const CLAUSE = /^(?:then|so|but|because|since|which|that|who|whose|where|when|whenever|while|if|unless|therefore|thus|hence|yet|although|though|whereas|otherwise)\b/i;
   const OR = /\s+(?:or|o|ou|oder|oppure)\s+|\s*(?:或|または|또는|[/;])\s*/iu;
   const words = x => norm(x).split(' ').filter(Boolean).length;
   function alternatives(typed) {
     return String(typed ?? '').split(OR).flatMap(x => {
       const bits = x.split(/,\s+/);
-      return bits.length > 1 && bits.every(b => words(b) <= 3) ? bits : [x];
+      return bits.length > 1 && bits.every(b => words(b) <= 3 && !CLAUSE.test(b.trim())) ? bits : [x];
     }).map(x => x.trim()).filter(x => norm(x));
   }
 
