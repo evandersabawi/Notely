@@ -1,6 +1,7 @@
 /* Notely styles.
    Design rules: one dominant neutral, a blue accent with a little gold, status colours only for right/wrong.
-   Surfaces are flat. Elevation (shadow) only on things that float: menus, modals, toasts. */
+   Surfaces are mostly flat: cards get a faint resting shadow (--shadow-1) and lift a little on hover;
+   the deep shadow (--elev) is only for things that float: menus, modals, toasts. */
 
 /* ---------- tokens ---------- */
 :root {
@@ -17,11 +18,15 @@
   --fs-3xl: 2.25rem;  /* 36px */
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
-  --r-sm: 6px; --r: 10px; --r-lg: 14px; --r-pill: 999px;
+  --r-sm: 8px; --r: 12px; --r-lg: 18px; --r-pill: 999px;
 
   --topbar-h: 56px; --sidebar-w: 224px; --content-w: 1040px;
   --elev: 0 1px 2px rgba(0, 0, 0, .12), 0 8px 24px rgba(0, 0, 0, .18);
   --ease: cubic-bezier(.2, .7, .3, 1);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .2);
+  --shadow-2: 0 2px 4px rgba(0, 0, 0, .18), 0 12px 28px rgba(0, 0, 0, .28);
+  --ring: 0 0 0 4px var(--accent-soft);
+  --glass: color-mix(in srgb, var(--bg) 78%, transparent);
 }
 
 /* One Notely colour scheme, matching the logo: sky blue is the accent, gold is a small second note.
@@ -49,6 +54,8 @@
   --battle: #6a3fd1; --on-battle: #ffffff; --battle-soft: rgba(106, 63, 209, .1);
   --ok: #2f7d4f; --bad: #b3372c;
   --elev: 0 1px 2px rgba(15, 30, 50, .06), 0 8px 24px rgba(15, 30, 50, .1);
+  --shadow-1: 0 1px 2px rgba(15, 30, 50, .05), 0 1px 3px rgba(15, 30, 50, .04);
+  --shadow-2: 0 2px 4px rgba(15, 30, 50, .05), 0 12px 28px rgba(15, 30, 50, .09);
 }
 
 /* ---------- base ---------- */
@@ -941,6 +948,25 @@ img.avatar.xl { width: 80px; height: 80px; }
 .afx-x2 { margin: -16px 0 0 -26px; width: 52px; text-align: center; font-size: 28px; font-weight: 800; color: var(--gold-fill); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 12px var(--gold-fill); animation: afx-x2 .9s ease-out both; }
 @keyframes afx-x2 { 0% { opacity: 0; transform: scale(2.4); } 25% { opacity: 1; transform: scale(.9); } 40% { transform: scale(1.05); } 75% { opacity: 1; transform: translateY(-10px) scale(1); } 100% { opacity: 0; transform: translateY(-24px) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .buff-aura i, .buff-aura b { animation: none !important; } .sprite.buff-double .ba-ring { opacity: .7; } }
+/* The monster's own Lucky / Double damage (notemon.js rollEvent monLucky/monDouble): the same aura, strip, arrival and
+   attack effects as yours, but in red, because they're coming for you. */
+.nm .monster .sprite { position: relative; }
+.mon.buff-lucky .ba-star { background: var(--bad); filter: drop-shadow(0 0 4px var(--bad)); }
+.sprite.mon.buff-lucky { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--bad) 75%, transparent)); }
+.mon.buff-double .ba-ring { border-color: var(--bad); }
+.mon.buff-double .ba-x2 { left: -8px; right: auto; color: #fff; background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+.badge.boost { background: color-mix(in srgb, var(--bad) 12%, var(--bg)); font-weight: 700; }
+.bonus.foe { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--bg)); }
+.bonus.foe svg, .bonus.foe b { color: var(--bad); }
+.intent-boost { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: var(--r-pill); background: var(--bad); color: #fff; font-weight: 800; }
+.intent .intent-boost .ico { width: 11px; height: 11px; color: #fff; }
+.afx-fallstar.foe { background: radial-gradient(circle, #fff 0 22%, var(--bad) 50%); filter: drop-shadow(0 0 8px var(--bad)); }
+.afx-twin.foe { border-color: var(--bad); box-shadow: 0 0 12px var(--bad); }
+.afx-x2.foe { color: var(--bad); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 12px var(--bad); }
+.afx-lock.foe { border-color: var(--bad); box-shadow: 0 0 12px var(--bad); }
+.afx-tick.foe { background: var(--bad); }
+.afx-echo.foe { border-color: var(--bad); }
+.float.big.foe { color: var(--bad); font-size: calc(var(--fs-xl) * 1.15); text-shadow: 0 2px 0 rgba(0,0,0,.3), 0 0 10px color-mix(in srgb, var(--bad) 60%, transparent); }
 /* Bonus variants of your attacks (yourAttack in notemon.js). .pw = a critical hit: the same move, bigger and gold-edged.
    .twin = double damage's second copy of the move, in gold. */
 .afx.pw { filter: drop-shadow(0 0 7px var(--gold-fill)) brightness(1.15); }
@@ -2008,3 +2034,78 @@ button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px)
 .nm-set-best .ico { width: 13px; height: 13px; color: var(--battle); }
 .nm-set-best.muted .ico { display: none; }
 @media (prefers-reduced-motion: reduce) { .nm-banner-stage .nm-mon, .nm-hero-stage .nm-mon { animation: none; } .btn.battle:hover .ico { transform: none; } }
+
+/* ---------- modern refinements (Dec 2026) ----------
+   A light touch on top of the rules above: frosted top bar, softer corners, cards that lift a little on hover,
+   a soft focus halo on fields, and menus/dialogs that ease in. No new colours. */
+::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+html { scrollbar-color: var(--line) transparent; }
+h1, h2 { letter-spacing: -.02em; }
+
+/* buttons are pills */
+.btn, .icon-btn { border-radius: var(--r-pill); }
+.btn.small { padding: 0 var(--s3); }
+
+.topbar, .sidebar { background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+@media (max-width: 760px) { .sidebar { background: var(--bg); } }
+.sidebar nav a, .side-settings { transition: background .15s, color .15s, transform .15s var(--ease); }
+.sidebar nav a.active, .side-settings.active { font-weight: 600; }
+.sidebar nav a:active, .side-settings:active { transform: scale(.98); }
+
+/* buttons: a hair of depth on the filled ones, a small lift on hover */
+.btn { transition: background .15s, border-color .15s, color .15s, box-shadow .2s var(--ease), transform .2s var(--ease), filter .15s; }
+.btn.primary, .btn.battle { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), var(--shadow-1); }
+.btn.primary:hover:not(:disabled), .btn.battle:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent); }
+.btn.primary.go:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 6px 16px color-mix(in srgb, var(--go) 28%, transparent); }
+.btn.battle:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 6px 16px color-mix(in srgb, var(--battle) 30%, transparent); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(.98); }
+:root[data-mode="light"] .btn:not(.primary):not(.battle):not(.ghost):not(.ok):not(.bad) { background: var(--surface); box-shadow: var(--shadow-1); }
+:root[data-mode="light"] .btn:not(.primary):not(.battle):not(.ghost):not(.ok):not(.bad):hover { background: var(--raised); border-color: var(--line); }
+.icon-btn { transition: background .15s, color .15s; }
+
+/* fields: soft halo instead of a hard outline */
+.input, .lang-pick select { transition: border-color .15s, box-shadow .2s var(--ease), background .15s; }
+.input:focus, .lang-pick select:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+:focus-visible { outline-offset: 3px; }
+
+/* cards: faint resting shadow, lift on hover where the whole card is a target */
+.tile, .binder-card, .folder-card, .gs, .set-group, .qpanel, .rm-card, .nm-banner, .arena { box-shadow: var(--shadow-1); }
+.tile, .binder-card, .folder-card { transition: border-color .2s, box-shadow .25s var(--ease), transform .25s var(--ease); }
+.tile:hover, .binder-card:hover, .folder-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: color-mix(in srgb, var(--muted) 55%, var(--line)); }
+.tile:has(details[open]) { transform: none; }
+/* custom-order dragging moves cards with inline transforms: no hover lift or easing while reordering */
+.reordering .tile, .reordering .binder-card, .reordering .folder-card { transition: none; }
+.reordering .tile:hover:not(.lifting), .reordering .binder-card:hover:not(.lifting), .reordering .folder-card:hover:not(.lifting) { transform: none; }
+.can-reorder.lifting { box-shadow: var(--elev), 0 0 0 2px var(--accent); }
+.choice { transition: background .15s, border-color .15s, transform .15s var(--ease), box-shadow .2s; }
+.choice:hover:not(:disabled) { box-shadow: var(--ring); }
+.choice:active:not(:disabled) { transform: scale(.99); }
+.dropzone { transition: border-color .2s, background .2s, transform .2s var(--ease); }
+.dropzone:hover, .dropzone.over { border-style: solid; }
+
+/* set covers sit inside the card with their own rounded corners */
+.tile > .tile-cover, .binder-art, .folder-art { margin: 6px 6px 0; border-radius: calc(var(--r-lg) - 6px); border-bottom: 0; overflow: hidden; }
+.tile-body { padding-top: var(--s3); }
+
+/* light mode: cards lean on their shadow more than their border */
+:root[data-mode="light"] :is(.tile, .binder-card, .folder-card, .gs, .set-group, .qpanel, .modal-card) { border-color: color-mix(in srgb, var(--line) 65%, transparent); }
+:root[data-mode="light"] { --shadow-1: 0 1px 2px rgba(15, 30, 50, .05), 0 2px 8px rgba(15, 30, 50, .05); }
+
+/* quieter dividers around the app frame */
+.topbar { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+.sidebar { border-right-color: color-mix(in srgb, var(--line) 70%, transparent); }
+
+/* floating things ease in */
+.menu-list { border-radius: var(--r); animation: pop-in .16s var(--ease); transform-origin: top right; }
+.modal { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade-in .18s ease-out; }
+.modal-card { animation: pop-in .22s var(--ease); }
+.backdrop { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.toast { border-radius: var(--r-pill); padding: var(--s3) var(--s5); animation: toast-in .28s var(--ease); }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-list, .modal, .modal-card, .toast { animation: none; }
+  .tile:hover, .binder-card:hover, .folder-card:hover, .btn:hover, .btn:active { transform: none !important; }
+}
