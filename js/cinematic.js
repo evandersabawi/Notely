@@ -357,27 +357,7 @@
     if (dbl) c.noEcho = true; // the scene itself shows the doubling, so impacts don't echo
     const hits = dbl ? speedHits() : [[180, 1500], [-35, 1930], [95, 2310], [5, 2640], [-145, 2930], [40, 3180], [-100, 3400], [150, 3600], [-15, 3790]];
     const bump = hitCounter(c, 1450);
-    hits.forEach(([deg, th], i) => {
-      const a = deg * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
-      const gap = i + 1 < hits.length ? hits[i + 1][1] - th : 270;
-      const travel = Math.min(150, gap * 0.42);
-      const C = { x: M.x + dx * FS * 0.62, y: M.y + dy * FS * 0.62 };
-      const S = i === 0 ? { x: me.p.x, y: me.p.y } : { x: M.x + dx * FS * 2.2, y: M.y + dy * FS * 2.2 };
-      const face = dx > 0.2 ? -1 : 1, lean = face * 16;
-      if (i > 0) { me.go(th - travel - 20, { x: S.x, y: S.y, o: 0, sx: face, sy: 1, r: lean }); me.go(th - travel, { o: 1 }); }
-      else me.go(th - travel, { sx: face, sy: 1, r: lean });
-      me.go(th, { x: C.x, y: C.y }, 'cubic-bezier(.55,0,1,.6)');
-      me.go(th + 70, { x: C.x + dx * FS * 0.5, y: C.y + dy * FS * 0.5, r: -lean }, 'cubic-bezier(.2,.8,.3,1)');
-      me.go(th + 110, { o: 0 });
-      streak(c, th - travel, th, S, C);
-      impact(c, th, C, deg, i === 0 ? 1.2 : 1);
-      mon.go(th);
-      mon.go(th + 35, { x: M.x - dx * FS * 0.2, y: M.y - dy * FS * 0.2, b: 2.4, r: -dx * 12, sx: 1 - 0.16 * Math.abs(dx) + 0.12 * Math.abs(dy), sy: 1 - 0.16 * Math.abs(dy) + 0.12 * Math.abs(dx) }, 'ease-out');
-      mon.go(th + Math.min(gap * 0.8, 220), { x: M.x, y: M.y, b: 1, r: 0, sx: 1, sy: 1 }, 'cubic-bezier(.2,.7,.3,1)');
-      shake(c, th, 150, FS * 0.07);
-      flash(c, th, 0.22, 0, 110);
-      tl.cue(th, bump);
-    });
+    finisherBarrage(c, { me, mon, M, hits, bump });
     if (dbl) return finisherDouble(c, { me, mon, M, P, sP, bump, TB: hits[hits.length - 1][1] });
 
     // The uppercut: from below, launching the monster into the air. You keep going, off the top of the screen.
@@ -441,6 +421,59 @@
     me.go(TI + 800, { sy: 0.85, sx: 1.08 }, 'ease-out');
     me.go(TI + 960, { sy: 1, sx: 1, g: 10 }, 'ease-in-out');
     return { end: 7100, me: me.p, mon: mon.p };
+  }
+
+  // The Finisher's barrage: you fly at the monster from every side, one hit per [deg, t] in `hits`.
+  // o.color tints the streaks and impacts ('blue', or a function of the hit's index); o.zig draws each dash as a
+  // zig-zag of lightning; o.each(i, t, C, P2) runs for every hit (C = where you hit it, P2 = where you end up).
+  function finisherBarrage(c, { me, mon, M, hits, bump, color = '', zig = false, each }) {
+    const { tl, FS } = c;
+    hits.forEach(([deg, th], i) => {
+      const a = deg * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+      const gap = i + 1 < hits.length ? hits[i + 1][1] - th : 270;
+      const travel = Math.min(150, gap * 0.42);
+      const C = { x: M.x + dx * FS * 0.62, y: M.y + dy * FS * 0.62 };
+      const S = i === 0 ? { x: me.p.x, y: me.p.y } : { x: M.x + dx * FS * 2.2, y: M.y + dy * FS * 2.2 };
+      const face = dx > 0.2 ? -1 : 1, lean = face * 16;
+      const col = typeof color === 'function' ? color(i) : color;
+      if (i > 0) { me.go(th - travel - 20, { x: S.x, y: S.y, o: 0, sx: face, sy: 1, r: lean }); me.go(th - travel, { o: 1 }); }
+      else me.go(th - travel, { sx: face, sy: 1, r: lean });
+      me.go(th, { x: C.x, y: C.y }, 'cubic-bezier(.55,0,1,.6)');
+      const P2 = { x: C.x + dx * FS * 0.5, y: C.y + dy * FS * 0.5 };
+      me.go(th + 70, { x: P2.x, y: P2.y, r: -lean }, 'cubic-bezier(.2,.8,.3,1)');
+      me.go(th + 110, { o: 0 });
+      if (zig) zigzag(c, th - travel, th, S, C, 0.45);
+      else streak(c, th - travel, th, S, C, 1, col === 'blue' ? 'blue' : '');
+      impact(c, th, C, deg, i === 0 ? 1.2 : 1, col || 'gold');
+      mon.go(th);
+      mon.go(th + 35, { x: M.x - dx * FS * 0.2, y: M.y - dy * FS * 0.2, b: 2.4, r: -dx * 12, sx: 1 - 0.16 * Math.abs(dx) + 0.12 * Math.abs(dy), sy: 1 - 0.16 * Math.abs(dy) + 0.12 * Math.abs(dx) }, 'ease-out');
+      mon.go(th + Math.min(gap * 0.8, 220), { x: M.x, y: M.y, b: 1, r: 0, sx: 1, sy: 1 }, 'cubic-bezier(.2,.7,.3,1)');
+      shake(c, th, 150, FS * 0.07);
+      flash(c, th, 0.22, 0, 110);
+      tl.cue(th, bump);
+      if (each) each(i, th, C, P2);
+    });
+  }
+  // A zig-zag of lightning from a to b, drawn from t0 to t1 (a lightning-quick dash).
+  function zigzag(c, t0, t1, a, b, thick = 0.45, n = 4) {
+    const pts = [a], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    for (let i = 1; i < n; i++) { const k = i / n, off = (i % 2 ? 1 : -1) * c.FS * (0.12 + c.R() * 0.14); pts.push({ x: a.x + dx * k + nx * off, y: a.y + dy * k + ny * off }); }
+    pts.push(b);
+    const step = (t1 - t0) / n;
+    pts.slice(1).forEach((pt, i) => streak(c, t0 + i * step, t0 + (i + 1) * step, pts[i], pt, thick, 'blue'));
+  }
+  // A bolt from the clouds down to (x, y), lit for each [t, opacity] in `on`.
+  function skyBoltAt(c, x, y, w, on, alt = false, layer = c.fx) {
+    const b = put(layer, 'cine-lbolt' + (alt ? ' alt' : ''), x, y / 2, w, y);
+    c.tl.key(b, on[0][0] - 1, { opacity: 0 });
+    on.forEach(([t, o]) => c.tl.key(b, t, { opacity: o }));
+    return b;
+  }
+  // A forking arc along the ground from `at`: a zig-zag of short streaks.
+  function groundArcAt(c, t, at, dir, len) {
+    const { R, FS } = c, pts = [at], n = 4;
+    for (let i = 1; i <= n; i++) pts.push({ x: at.x + dir * len * i / n, y: at.y + (R() * 2 - 1) * FS * 0.22 });
+    pts.slice(1).forEach((pt, i) => streak(c, t + i * 22, t + i * 22 + 35, pts[i], pt, 0.35, 'blue'));
   }
 
   // 20 hits from every side, the gaps shrinking from 260 ms to 70 ms.
@@ -552,6 +585,8 @@
     me.go(TU + 1320, { sy: 1, sx: 1 }, 'ease-in-out');
     return { end: TU + 1800, me: me.p, mon: mon.p };
   }
+
+  const blink = t => [[t, 1], [t + 40, 0.15], [t + 70, 1], [t + 200, 1], [t + 230, 0.2], [t + 260, 1], [t + 380, 0]];
 
   // ---------- the Ultra Energy Blast ----------
   // You power up until the ground breaks apart, gather a ball of energy, the world goes still for a beat,
@@ -722,20 +757,7 @@
     const total = c.dmg || 0;
     const bolts = c.extra.bolts && c.extra.bolts.length ? c.extra.bolts : [Math.round(total * 0.16), Math.round(total * 0.16), Math.round(total * 0.16), Math.round(total * 0.16), total - 4 * Math.round(total * 0.16)];
     const gy = cy + FS * 0.95;
-    // A bolt from the clouds down to (x, y), lit for each [t, opacity] in `on`.
-    const skyBolt = (x, y, w, on, alt = false, layer = c.fx) => {
-      const b = put(layer, 'cine-lbolt' + (alt ? ' alt' : ''), x, y / 2, w, y);
-      tl.key(b, on[0][0] - 1, { opacity: 0 });
-      on.forEach(([t, o]) => tl.key(b, t, { opacity: o }));
-      return b;
-    };
-    const blink = t => [[t, 1], [t + 40, 0.15], [t + 70, 1], [t + 200, 1], [t + 230, 0.2], [t + 260, 1], [t + 380, 0]];
-    // A forking arc along the ground from `at`: a zig-zag of short streaks.
-    const groundArc = (t, at, dir, len) => {
-      const pts = [at], n = 4;
-      for (let i = 1; i <= n; i++) pts.push({ x: at.x + dir * len * i / n, y: at.y + (R() * 2 - 1) * FS * 0.22 });
-      pts.slice(1).forEach((pt, i) => streak(c, t + i * 22, t + i * 22 + 35, pts[i], pt, 0.35, 'blue'));
-    };
+    const skyBolt = (...a) => skyBoltAt(c, ...a), groundArc = (...a) => groundArcAt(c, ...a);
 
     // The storm rolls in and the rain starts (600 to the end).
     storm(c, 600, 8600, [820, 900, 1150, 1700, 1760, 2300, 2900, 2960, 3150, 3240]);
@@ -904,6 +926,457 @@
       tl.key(tag, TR + 700, { opacity: 0, transform: 'scale(.5)' }); tl.key(tag, TR + 850, { opacity: 1, transform: 'scale(1.15)' }, 'ease-out'); tl.key(tag, TR + 950, { opacity: 1, transform: 'scale(1)' });
     }
     return { end: TR + 2000, me: me.p, mon: mon.p };
+  }
+
+  // ---------- the charged Finishers ----------
+  // Using the Finisher while overcharged (5 timed questions, 7 seconds each) plays one of these instead of the
+  // Finisher. Both are the Finisher pushed past every limit, so they open the same way (a barrage from every side)
+  // and then go somewhere the Finisher can't.
+
+  // An afterimage of you: a see-through copy of your sprite left hanging in the air.
+  function ghost(c, x, y, t0, t1, flip = 1, tint = '') {
+    const w = c.FS, h = c.FS * (c.me.h / c.me.w);
+    const g = put(c.fx, 'cine-ghost' + (tint ? ' ' + tint : ''), x, y, w, h);
+    g.innerHTML = c.portrait;
+    c.tl.key(g, t0 - 1, { opacity: 0, transform: `scaleX(${flip}) scale(1.15)` });
+    c.tl.key(g, t0 + 40, { opacity: 0.85, transform: `scaleX(${flip}) scale(1)` }, 'ease-out');
+    c.tl.key(g, t1, { opacity: 0.6, transform: `scaleX(${flip}) scale(1)` });
+    return g;
+  }
+  // Hits from every side for `n` hits from t0, the gaps shrinking from `g0` to `g1` ms. Never straight from below.
+  function rushHits(n, t0, g0, g1) {
+    const out = []; let t = t0;
+    for (let i = 0; i < n; i++) {
+      const deg = Math.round(((i * 137.5 + 180) % 360) - 180);
+      out.push([Math.abs(deg - 90) < 25 ? deg + 50 : deg, Math.round(t)]);
+      t += g0 - ((g0 - g1) * i) / Math.max(1, n - 1);
+    }
+    return out;
+  }
+  // Motes of energy streaming in from all over the screen to `at`, n of them, one every `every` ms from t0.
+  function converge(c, t0, n, at, every, cls = 'cine-mote') {
+    const { tl, R, vw, vh, FS } = c;
+    for (let i = 0; i < n; i++) {
+      const a = R() * Math.PI * 2, d = Math.max(vw, vh) * (0.45 + R() * 0.3), t = t0 + i * every;
+      const sp = put(c.fx, cls + (i % 3 ? '' : ' gold'), at.x, at.y, FS * 0.12, FS * 0.12);
+      tl.key(sp, t, { opacity: 0, transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(1)` });
+      tl.key(sp, t + 60, { opacity: 1, transform: `translate(${Math.cos(a) * d * 0.88}px,${Math.sin(a) * d * 0.88}px) scale(1)` });
+      tl.key(sp, t + 470, { opacity: 0.2, transform: 'translate(0px,0px) scale(.3)' }, 'cubic-bezier(.5,0,.9,.5)');
+    }
+  }
+  // The four energy pips appear under you and shatter, pouring the whole charge into you.
+  function spendPips(c, at, t, volt) {
+    const { tl, FS, R } = c;
+    const pips = put(c.fx, 'cine-pips', at.x, at.y, FS * 1.2, FS * 0.12);
+    pips.innerHTML = Array.from({ length: 4 }, (_, i) => `<i class="${i === 3 ? 'extra' + (volt ? ' volt' : '') : ''}"></i>`).join('');
+    tl.key(pips, t, { opacity: 0, transform: 'scale(.6)' }); tl.key(pips, t + 160, { opacity: 1, transform: 'scale(1)' }, 'ease-out');
+    [...pips.children].forEach((p, i) => {
+      tl.key(p, t + 300 + i * 110, { transform: 'scale(1)', opacity: 1 });
+      tl.key(p, t + 380 + i * 110, { transform: 'scale(1.8)', opacity: 1 }, 'ease-out');
+      tl.key(p, t + 460 + i * 110, { transform: 'scale(0)', opacity: 0 }, 'ease-in');
+      const x = at.x + (i - 1.5) * FS * 0.3;
+      for (let k = 0; k < 4; k++) {
+        const m = put(c.fx, 'cine-mote' + (i === 3 && !volt ? ' gold' : ''), x, at.y, FS * 0.1, FS * 0.1), t0 = t + 440 + i * 110;
+        tl.key(m, t0, { opacity: 0, transform: 'translate(0px,0px)' });
+        tl.key(m, t0 + 30, { opacity: 1, transform: `translate(${(R() * 2 - 1) * FS * 0.2}px,${-FS * 0.1}px)` });
+        tl.key(m, t0 + 330, { opacity: 0, transform: `translate(${at.x - x}px,${-FS * 0.85}px) scale(.4)` }, 'cubic-bezier(.5,0,.9,.5)');
+      }
+    });
+  }
+
+  // The Overdrive Finisher (Second Wind's charge). The whole charge pours into you and the ground breaks under you.
+  // Then a hyper-speed barrage, so fast you leave afterimages hanging around the monster, and every one of them strikes
+  // at once. You uppercut it into the sky, rise above it and raise a giant ball of energy that drinks in the light
+  // of the whole screen, and come down on it with the ball: the ground explodes in a dome of light. The leftover
+  // energy heals you.
+  function buildOverdrive(c) {
+    const { tl, R, FS, vw, vh, cx, cy } = c;
+    const sP = FS / c.me.w, sM = (FS * 1.1) / c.mon.w;
+    const P = { x: cx - c.D, y: cy + FS * 0.05 }, M = { x: cx + c.D, y: cy };
+    const me = mover(tl, c.me.el, { x: c.me.x, y: c.me.y, gc: 'rgba(255,220,120,.95)' }), mon = mover(tl, c.mon.el, { x: c.mon.x, y: c.mon.y, gc: 'rgba(255,255,255,.8)' });
+    intro(c, P, M, sP, sM, me, mon);
+    const gy = cy + FS * 0.95;
+
+    // Overdrive (700 to 2450): the pips shatter into you, the ground cracks, rocks lift, and you ignite.
+    c.tint.style.setProperty('--tx', P.x + 'px'); c.tint.style.setProperty('--ty', P.y + 'px');
+    pulse(tl, c.tint, [[700, 0, 1], [1300, 0.5, 1], [1900, 0.8, 1], [2380, 1, 1], [2500, 0.6, 1], [4600, 0.6, 1], [5200, 0, 1]]);
+    spendPips(c, { x: P.x, y: P.y + FS * 0.85 }, 700, false);
+    const auraK = [[700, 0, 0.5], [1250, 0.7, 0.9]];
+    for (let t = 1350, k = 1; t < 2350; t += 200, k += 0.12) auraK.push([t, 1, k + (auraK.length % 2 ? 0.1 : 0)]);
+    auraK.push([2380, 1, 1.7], [2460, 1, 2.3], [2700, 0.8, 1.5], [4500, 0.8, 1.5], [4700, 0, 1]);
+    pulse(tl, c.me.aura, auraK);
+    pulse(tl, c.me.glow, [[700, 0, 0.6], [1300, 1, 1.2], [2380, 1, 1.7], [2500, 0.7, 1.2], [4600, 0.7, 1.2], [5000, 0, 1]]);
+    me.go(720, { g: 0 });
+    me.go(1250, { g: 18 }, 'ease-out');
+    me.go(1500, { sy: 0.84, sx: 1.08, y: P.y + FS * 0.08, g: 26 }, 'ease-out');
+    for (let t = 1600, i = 0; t < 2300; t += 70, i++) me.go(t, { x: P.x + (i % 2 ? 1 : -1) * FS * 0.02, b: i % 2 ? 1.5 : 1.1 });
+    me.go(2380, { x: P.x, sy: 1.15, sx: 0.94, y: P.y - FS * 0.12, b: 2.6, g: 50 }, 'cubic-bezier(.2,.9,.3,1)');
+    me.go(2600, { sy: 1, sx: 1, b: 1.2, g: 30 }, 'ease-out');
+    shake(c, 1250, 1130, p => FS * (0.01 + 0.06 * p), 40);
+    banner(c, 1300, 2300, c.name, 'ultra');
+    converge(c, 1000, 24, { x: P.x, y: P.y - FS * 0.1 }, 50);
+    for (let i = 0; i < 12; i++) { // cracks spread from under your feet and stay
+      const deg = [0, 180, 12, 168, -10, 190, 25, 155, 5, 175, -20, 200][i], len = FS * (0.7 + R() * 1.3) * (i < 2 ? 1.4 : 1);
+      const k = put(c.back, 'cine-crack', P.x, gy - FS * 0.05, len, Math.max(2, FS * 0.035), true), flat = `rotate(${deg}deg)`;
+      tl.key(k, 1300 + i * 70, { opacity: 0, transform: `${flat} scaleX(0)` });
+      tl.key(k, 1460 + i * 70, { opacity: 1, transform: `${flat} scaleX(1)` }, 'cubic-bezier(.1,.8,.3,1)');
+      tl.key(k, 4400, { opacity: 0.8, transform: `${flat} scaleX(1)` }); tl.key(k, 4800, { opacity: 0, transform: `${flat} scaleX(1)` });
+    }
+    for (let i = 0; i < 12; i++) { // rocks float up around you, then get blown away when you ignite
+      const x = P.x + (R() * 2 - 1) * FS * 2, sz = FS * (0.07 + R() * 0.12), up = FS * (0.5 + R() * 1.4), spin = (R() * 2 - 1) * 200;
+      const rock = put(c.back, 'cine-rock', x, gy + R() * FS * 0.2, sz, sz), t0 = 1300 + R() * 600;
+      tl.key(rock, t0, { opacity: 0, transform: 'translate(0px,0px) rotate(0deg)' });
+      tl.key(rock, t0 + 150, { opacity: 1, transform: `translate(0px,${-FS * 0.1}px) rotate(${spin * 0.1}deg)` });
+      tl.key(rock, 2380, { opacity: 1, transform: `translate(0px,${-up}px) rotate(${spin}deg)` }, 'ease-out');
+      tl.key(rock, 2850, { opacity: 0, transform: `translate(${(x - P.x) * 3 + (x < P.x ? -vw * 0.3 : vw * 0.3)}px,${-up - FS}px) rotate(${spin * 3}deg)` }, 'cubic-bezier(.1,.7,.3,1)');
+    }
+    for (let i = 0; i < 8; i++) { // lightning crackles in your aura
+      const a = i * 45 + R() * 20, d = FS * (0.7 + R() * 0.25);
+      const bolt = put(c.fx, 'cine-bolt', P.x + Math.cos(a * Math.PI / 180) * d, P.y + Math.sin(a * Math.PI / 180) * d, FS * 0.2, FS * 0.5);
+      bolt.style.transform = `rotate(${a + 90}deg)`;
+      tl.key(bolt, 0, { opacity: 0 });
+      for (let j = 0; j < 3; j++) { const t = 1500 + R() * 900; tl.key(bolt, t, { opacity: 0 }); tl.key(bolt, t + 10, { opacity: 1 }); tl.key(bolt, t + 70, { opacity: 0 }); }
+    }
+    // Ignition (2380): a negative frame and a golden shockwave.
+    negative(c, 2380, 70);
+    flash(c, 2380, 0.6, 30, 260);
+    [0, 90, 180].forEach((d, i) => {
+      const ring = put(c.fx, 'cine-ring' + (i === 1 ? ' blue' : ''), P.x, P.y, FS, FS);
+      tl.key(ring, 2380 + d - 1, { opacity: 0, transform: 'scale(.3)' }); tl.key(ring, 2380 + d, { opacity: 1, transform: 'scale(.4)' });
+      tl.key(ring, 2380 + d + 700, { opacity: 0, transform: `scale(${(vw * 1.4) / FS})` }, 'cubic-bezier(.1,.7,.3,1)');
+    });
+    shake(c, 2380, 420, FS * 0.16);
+    mon.go(900); for (let t = 1300, i = 0; t < 2380; t += 90, i++) mon.go(t, { x: M.x + FS * 0.12 * (t - 1300) / 1080 + (i % 2 ? 1 : -1) * FS * 0.02, r: 5 });
+    mon.go(2460, { x: M.x + FS * 0.25, r: 14, sy: 0.9 }, 'ease-out'); mon.go(2720, { x: M.x, r: 0, sy: 1 }, 'ease-in-out');
+    tl.key(c.lines, 720, { opacity: 0.55 }); tl.key(c.lines, 1250, { opacity: 0.2 }); tl.key(c.lines, 2380, { opacity: 0.85 });
+
+    // The hyper barrage (2750 to about 4550): 18 hits, faster and faster. The last eight leave afterimages behind.
+    const hits = rushHits(18, 2750, 175, 55), TX = hits[hits.length - 1][1] + 330;
+    const bump = hitCounter(c, 2650);
+    const ghosts = [];
+    finisherBarrage(c, { me, mon, M, hits, bump, color: i => (i % 2 ? 'blue' : 'gold'), each: (i, t, C, P2) => {
+      if (i >= hits.length - 8) ghosts.push({ el: ghost(c, P2.x, P2.y, t + 80, TX - 90, P2.x > M.x ? -1 : 1, 'gold'), at: P2, t });
+    } });
+    // Every afterimage strikes at once (TX): streaks from all of them, a giant cross cut, a negative frame.
+    ghosts.forEach(({ el, at }, i) => {
+      tl.key(el, TX - 60, { opacity: 1, transform: 'scale(1.1)' });
+      tl.key(el, TX, { opacity: 0, transform: 'scale(.6)' }, 'ease-in');
+      streak(c, TX - 70, TX, at, M, 1.1, i % 2 ? 'blue' : '');
+    });
+    for (let i = 0; i < ghosts.length; i++) tl.cue(TX + 10 + i * 25, bump);
+    tl.key(c.cam, TX - 300, { transform: 'translateY(0px) scale(1)' });
+    tl.key(c.cam, TX - 30, { transform: 'translateY(0px) scale(1.08)' }, 'ease-in');
+    tl.key(c.cam, TX + 200, { transform: 'translateY(0px) scale(1)' }, 'ease-out');
+    negative(c, TX, 70);
+    flash(c, TX, 0.75, 40, 240);
+    shake(c, TX, 420, FS * 0.2);
+    [-38, 38].forEach((ang, j) => {
+      const cut = put(c.fx, 'cine-cut', M.x, M.y, FS * 3.2, Math.max(5, FS * 0.08));
+      tl.key(cut, TX + j * 60 - 1, { opacity: 0, transform: `rotate(${ang}deg) scaleX(0)` });
+      tl.key(cut, TX + j * 60 + 100, { opacity: 1, transform: `rotate(${ang}deg) scaleX(1)` }, 'ease-out');
+      tl.key(cut, TX + j * 60 + 420, { opacity: 0, transform: `rotate(${ang}deg) scaleX(1.25) scaleY(.3)` });
+    });
+    impact(c, TX, M, 180, 2.1);
+    impact(c, TX + 60, M, 0, 1.6, 'blue');
+    mon.go(TX); mon.go(TX + 40, { b: 4, sat: 0, sx: 0.8, sy: 1.2, r: 0 }, 'ease-out');
+    for (let t = TX + 80, i = 0; t < TX + 420; t += 50, i++) mon.go(t, { x: M.x + (i % 2 ? 1 : -1) * FS * 0.05, b: i % 2 ? 3 : 1.6, sat: i % 2 ? 0 : 0.6 });
+
+    // The uppercut (TU): you burst up from below and launch it into the sky. The camera pulls back to see you both.
+    const TU = TX + 520, hangY = M.y - FS * 0.6;
+    const CU = { x: M.x, y: M.y + FS * 0.62 };
+    me.go(TU - 170, { x: M.x, y: M.y + FS * 2.3, o: 0, sx: 1, sy: 1, r: 0, b: 1, g: 30 }); me.go(TU - 150, { o: 1 });
+    me.go(TU, { x: CU.x, y: CU.y, sy: 1.12 }, 'cubic-bezier(.55,0,1,.6)');
+    streak(c, TU - 150, TU, { x: M.x, y: M.y + FS * 2.3 }, CU);
+    impact(c, TU, CU, 90, 1.6);
+    tl.cue(TU, bump);
+    shake(c, TU, 240, FS * 0.12); flash(c, TU, 0.4, 20, 160);
+    mon.go(TU, { x: M.x, b: 1, sat: 1, sx: 1, sy: 1 });
+    mon.go(TU + 60, { y: M.y - FS * 0.6, b: 2.6, r: -14, sx: 0.9, sy: 1.15 }, 'ease-out');
+    mon.go(TU + 460, { y: hangY, b: 1, r: 10, sx: 1, sy: 1 }, 'cubic-bezier(.2,.8,.4,1)');
+    // You keep rising and stop above it.
+    const A = { x: M.x - FS * 0.05, y: hangY - FS * 1.15 };
+    me.go(TU + 320, { x: A.x, y: A.y, sy: 1.15, r: 0 }, 'cubic-bezier(.2,.8,.3,1)');
+    streak(c, TU + 30, TU + 280, CU, A, 1.2);
+    me.go(TU + 500, { sy: 1 }, 'ease-out');
+    const cam = (t, y, s, e) => tl.key(c.cam, t, { transform: `translateY(${y}px) scale(${s})` }, e);
+    cam(TU, 0, 1); cam(TU + 600, FS * 1.15, 0.7, 'cubic-bezier(.3,0,.2,1)');
+    tl.key(c.lines, TU + 200, { opacity: 0.85 }); tl.key(c.lines, TU + 500, { opacity: 0 });
+
+    // The energy sphere (TB to TD): you raise it over your head and the whole screen pours into it.
+    const TB = TU + 520, TD = TB + 1700;
+    const B = { x: A.x, y: A.y - FS * 1.2 };
+    me.go(TB, { sy: 1.12, sx: 0.95, g: 40, gc: 'rgba(160,210,255,.95)' }, 'ease-out');
+    for (let t = TB + 200, i = 0; t < TD - 100; t += 80, i++) me.go(t, { x: A.x + (i % 2 ? 1 : -1) * FS * 0.015 });
+    pulse(tl, c.me.glow, [[TB, 0.3, 1], [TB + 300, 1, 1.4], [TD, 1, 1.6]]);
+    const ball = put(c.fx, 'cine-ball', B.x, B.y, FS * 3.2, FS * 3.2);
+    ball.innerHTML = '<i></i><i></i><i></i>';
+    const ballK = [[TB, 0, 0.02], [TB + 120, 1, 0.1], [TB + 600, 1, 0.5]];
+    for (let t = TB + 700, i = 0; t < TD; t += 90, i++) ballK.push([t, 1, 0.5 + 0.5 * (t - TB - 700) / (TD - TB - 700) + (i % 2 ? 0.04 : -0.03)]);
+    ballK.push([TD, 1, 1.05]);
+    ballK.forEach(([t, o, s]) => tl.key(ball, t, { opacity: o, transform: `translateY(0px) scale(${s})` }, 'ease-in-out'));
+    const rays = put(c.back, 'cine-rays', B.x, B.y, Math.max(vw, vh) * 1.8, Math.max(vw, vh) * 1.8);
+    rays.innerHTML = '<i></i>';
+    tl.key(rays, TB + 300, { opacity: 0, transform: 'scale(.3)' }); tl.key(rays, TB + 900, { opacity: 0.7, transform: 'scale(1)' }, 'ease-out');
+    converge(c, TB + 100, 46, B, 30);
+    crackle(c, B, 10, TB + 400, TD - TB - 400, 1.15);
+    for (let i = 0; i < 10; i++) { // light streaming up into it from the ground
+      const x = B.x + (R() * 2 - 1) * vw * 0.5, t0 = TB + 300 + i * 110;
+      streak(c, t0, t0 + 260, { x, y: vh * 1.1 }, B, 0.5, i % 2 ? 'blue' : '');
+    }
+    shake(c, TB, TD - TB, p => FS * (0.015 + 0.05 * p), 40);
+    for (let t = TB, i = 0; t < TD; t += 80, i++) mon.go(t, { y: hangY + (i % 2 ? 1 : -1) * FS * 0.03, r: (i % 2 ? 1 : -1) * 8 });
+
+    // A frozen beat (TD), then the dive: you and the sphere come down on it like a falling star.
+    negative(c, TD, 90);
+    tl.key(c.lines, TD, { opacity: 0 }); tl.key(c.lines, TD + 100, { opacity: 0.9 });
+    tl.key(c.vlines, TD, { opacity: 0 }); tl.key(c.vlines, TD + 100, { opacity: 0.8 });
+    const TC = TD + 260, TI = TC + 200, gY = M.y + FS * 0.25;
+    me.go(TD + 100, { sy: 0.9, sx: 1.05, r: 0 });
+    me.go(TC, { y: hangY - FS * 1.0, sy: 1.15 }, 'cubic-bezier(.6,0,1,.7)');
+    tl.key(c.me.comet, TD + 80, { opacity: 0 }); tl.key(c.me.comet, TD + 120, { opacity: 1 }); tl.key(c.me.comet, TI + 60, { opacity: 1 }); tl.key(c.me.comet, TI + 260, { opacity: 0 });
+    tl.key(ball, TD + 100, { opacity: 1, transform: 'translateY(0px) scale(1.05)' });
+    tl.key(ball, TC, { opacity: 1, transform: `translateY(${hangY - FS * 0.3 - B.y}px) scale(.85)` }, 'cubic-bezier(.6,0,1,.7)');
+    tl.key(ball, TI, { opacity: 1, transform: `translateY(${gY - B.y}px) scale(.8)` }, 'cubic-bezier(.7,0,1,.5)');
+    tl.key(ball, TI + 60, { opacity: 0, transform: `translateY(${gY - B.y}px) scale(1.6)` });
+    tl.key(rays, TD + 200, { opacity: 0.7, transform: `translateY(${gY - B.y}px) scale(1)` }, 'ease-in');
+    tl.key(rays, TI + 900, { opacity: 0.9, transform: `translateY(${gY - B.y}px) scale(1.2)` });
+    tl.key(rays, TI + 1300, { opacity: 0, transform: `translateY(${gY - B.y}px) scale(1.3)` });
+    impact(c, TC, { x: M.x, y: hangY - FS * 0.4 }, -90, 1.8, 'blue');
+    tl.cue(TC, bump);
+    mon.go(TC);
+    mon.go(TI, { y: gY, b: 3, r: 0, sx: 1.5, sy: 0.5 }, 'cubic-bezier(.7,0,1,.5)');
+    me.go(TI, { y: gY - FS * 0.85, sy: 0.82 }, 'cubic-bezier(.7,0,1,.5)');
+    cam(TD, FS * 1.15, 0.7); cam(TI, 0, 1.06, 'cubic-bezier(.6,0,.9,.6)');
+
+    // The ground explodes (TI): a dome of light, a pillar, shock rings, cracks and rocks, and the screen whites out.
+    groundSmash(c, TI, M, gY, TI + 1400);
+    tl.cue(TI, bump);
+    const big = Math.max(vw, vh) * 2.4;
+    const dome = put(c.fx, 'cine-dome', M.x, gY, big, big);
+    tl.key(dome, TI - 1, { opacity: 0, transform: 'scale(0)' });
+    tl.key(dome, TI + 20, { opacity: 1, transform: 'scale(.03)' });
+    tl.key(dome, TI + 350, { opacity: 1, transform: 'scale(.4)' }, 'cubic-bezier(.1,.8,.3,1)');
+    tl.key(dome, TI + 700, { opacity: 1, transform: 'scale(1)' }, 'ease-in');
+    tl.key(dome, TI + 1200, { opacity: 0, transform: 'scale(1.05)' });
+    flash(c, TI + 380, 1, 360, 650);
+    [0, 140, 280].forEach(d => {
+      const ring = put(c.fx, 'cine-ring blue', M.x, gY, FS, FS);
+      tl.key(ring, TI + d - 1, { opacity: 0, transform: 'scale(.2)' }); tl.key(ring, TI + d, { opacity: 1, transform: 'scale(.3)' });
+      tl.key(ring, TI + d + 900, { opacity: 0, transform: `scale(${(Math.max(vw, vh) * 1.6) / FS})` }, 'cubic-bezier(.1,.7,.3,1)');
+    });
+    shake(c, TI, 1300, FS * 0.3);
+    cam(TI + 400, 0, 1.06); cam(TI + 1100, 0, 1, 'ease-in-out');
+
+    // Behind the whiteout: you back on your side, glowing; the monster charred and dazed.
+    const TR = TI + 650;
+    mon.go(TR, { x: M.x, y: M.y, r: 0, b: 0.55, sat: 0.3, sx: 1, sy: 1 });
+    mon.go(TR + 450, { r: -8 }, 'ease-in-out'); mon.go(TR + 750, { r: 7 }, 'ease-in-out'); mon.go(TR + 1050, { r: -4 }, 'ease-in-out');
+    mon.go(TR + 1400, { r: 0, b: 0.8, sat: 0.7 }, 'ease-in-out');
+    me.go(TR, { x: P.x, y: P.y, r: 0, sx: 1, sy: 1, b: 1, s: sP, g: 30, gc: 'rgba(255,220,120,.95)' });
+    me.go(TR + 1300, { g: 10 });
+    pulse(tl, c.me.glow, [[TR, 1, 1.4], [TR + 1500, 0.3, 1]]);
+    for (let i = 0; i < 11; i++) {
+      const s = put(c.fx, 'cine-smoke', M.x + (R() * 2 - 1) * FS * 0.7, M.y + (R() * 2 - 1) * FS * 0.4, FS * (0.7 + R() * 0.6), FS * (0.7 + R() * 0.6));
+      const t = TR + 200 + R() * 300;
+      tl.key(s, t, { opacity: 0, transform: 'translateY(0px) scale(.4)' });
+      tl.key(s, t + 260, { opacity: 0.8, transform: `translateY(${-FS * 0.2}px) scale(1)` }, 'ease-out');
+      tl.key(s, t + 1250, { opacity: 0, transform: `translateY(${-FS * (0.8 + R() * 0.6)}px) scale(1.9)` }, 'ease-out');
+    }
+    for (let i = 0; i < 24; i++) {
+      const e = put(c.fx, 'cine-mote' + (i % 2 ? ' gold' : ''), R() * vw, -FS * 0.2, FS * 0.09, FS * 0.09);
+      const t = TR + 100 + R() * 700, fall = vh * (0.6 + R() * 0.5), drift = (R() * 2 - 1) * FS;
+      tl.key(e, t, { opacity: 0, transform: 'translate(0px,0px)' });
+      tl.key(e, t + 100, { opacity: 1, transform: `translate(${drift * 0.1}px,${fall * 0.1}px)` });
+      tl.key(e, t + 1300, { opacity: 0, transform: `translate(${drift}px,${fall}px)` });
+    }
+    const counterEl = c.counterEl;
+    tl.key(counterEl, TR + 200, { opacity: 1, transform: 'translateX(0px)' }); tl.key(counterEl, TR + 350, { opacity: 0, transform: 'translateX(30px)' }, 'ease-in');
+    damage(c, TR + 400, { x: M.x, y: M.y - FS * 1.3 }, '-' + c.dmg, 'big');
+    if (c.extra.heal) {
+      pluses(c, P, 9, TR + 650);
+      damage(c, TR + 750, { x: P.x, y: P.y - FS * 1.25 }, '+' + c.extra.heal, 'heal');
+    }
+    return { end: TR + 2100, me: me.p, mon: mon.p };
+  }
+
+  // The Storm Finisher (Chain Lightning's charge): you become lightning. A storm rolls in and three bolts strike you,
+  // the last one turning you into living lightning. You flash-step around the monster as lightning, every dash a
+  // zig-zag, then strike up from below and blast it into the air. The eye of the storm opens, you rise into it and
+  // every cloud pours its lightning into you, and then you come down as one colossal bolt that drives it into the
+  // ground. It's left charred, sparking and stunned.
+  function buildStormfin(c) {
+    const { tl, R, FS, vw, vh, cx, cy } = c;
+    const sP = FS / c.me.w, sM = (FS * 1.1) / c.mon.w;
+    const P = { x: cx - c.D, y: cy + FS * 0.05 }, M = { x: cx + c.D, y: cy };
+    const me = mover(tl, c.me.el, { x: c.me.x, y: c.me.y, gc: 'rgba(150,210,255,.95)' }), mon = mover(tl, c.mon.el, { x: c.mon.x, y: c.mon.y, gc: 'rgba(255,255,255,.9)' });
+    intro(c, P, M, sP, sM, me, mon);
+    const gy = cy + FS * 0.95;
+    const skyBolt = (...a) => skyBoltAt(c, ...a);
+
+    // The storm rolls in, the rain starts, and the charge pours into you (500 to 2600).
+    storm(c, 500, 11000, [700, 760, 1100, 1600, 1660, 2900, 3500, 4100, 4160]);
+    const clouds = put(c.back, 'cine-storm deep', vw / 2, vh * 0.14, vw * 1.6, vh * 0.6);
+    tl.key(clouds, 1500, { opacity: 0 }); tl.key(clouds, 2400, { opacity: 1 });
+    tl.key(c.vlines, 600, { opacity: 0 }); tl.key(c.vlines, 1200, { opacity: 0.55 }, 'ease-out');
+    tl.key(c.lines, 720, { opacity: 0.55 }); tl.key(c.lines, 1000, { opacity: 0 });
+    c.tint.style.setProperty('--tx', P.x + 'px'); c.tint.style.setProperty('--ty', P.y + 'px');
+    pulse(tl, c.tint, [[700, 0, 1], [1200, 0.5, 1], [1800, 0.7, 1], [2300, 1, 1], [2700, 0.6, 1], [4400, 0.6, 1], [4800, 0, 1]]);
+    spendPips(c, { x: P.x, y: P.y + FS * 0.85 }, 650, true);
+    me.go(720, { g: 0 });
+    me.go(1050, { y: P.y - FS * 0.15, r: -4, g: 14 }, 'ease-out');
+    banner(c, 1250, 2350, c.name, 'ultra volt');
+    const aura = [[700, 0, 0.5]];
+    [1200, 1750, 2300].forEach((t, i) => {
+      const k = i + 1;
+      skyBolt(P.x, P.y - FS * 0.35, FS * (1 + 0.3 * k), blink(t), i % 2 === 1);
+      negative(c, t, i === 2 ? 90 : 40);
+      flash(c, t, 0.35 + 0.15 * k, 20, 220);
+      impact(c, t, { x: P.x, y: P.y - FS * 0.3 }, -90, 0.9 + 0.3 * k, 'blue');
+      shake(c, t, 300, FS * (0.05 + 0.04 * k));
+      crackle(c, { x: P.x, y: P.y - FS * 0.15 }, 4 + 2 * k, t + 40, 520, 0.6 + 0.08 * k);
+      me.go(t, { b: 1 + 0.2 * k }); me.go(t + 40, { b: 4, sat: 0, sy: 0.92, g: 20 + 10 * k }, 'ease-out');
+      me.go(t + 380, { b: 1.2 + 0.3 * k, sat: 1 - 0.25 * k, sy: 1, y: P.y - FS * (0.15 + 0.05 * k) }, 'ease-out');
+      aura.push([t, 0.3, 0.7 + 0.15 * k], [t + 60, 0.7, 0.9 + 0.15 * k]);
+    });
+    // The third bolt makes you lightning: you flicker blue-white, a crown of bolts all around you.
+    for (let t = 2700, i = 0; t < 3100; t += 60, i++) me.go(t, { b: i % 2 ? 3.4 : 1.8, sat: i % 2 ? 0 : 0.4 });
+    me.go(3120, { b: 1.5, sat: 0.6 });
+    aura.push([2700, 0.8, 1.3], [3000, 0.45, 1.05], [4500, 0.45, 1.05], [4700, 0, 1]);
+    pulse(tl, c.me.aura, aura);
+    pulse(tl, c.me.glow, [[700, 0, 0.5], [1240, 0.6, 0.9], [2300, 1, 1.4], [4500, 1, 1.3], [4700, 0, 1]]);
+    crackle(c, { x: P.x, y: P.y - FS * 0.2 }, 10, 2350, 900, 0.95);
+    for (let i = 0; i < 8; i++) groundArcAt(c, 2320 + i * 25, { x: P.x, y: gy - FS * 0.3 }, i % 2 ? 1 : -1, FS * (0.8 + R() * 1.2));
+    for (let t = 1200, i = 0; t < 3150; t += 90, i++) mon.go(t, { x: M.x + FS * 0.12 * (t - 1200) / 1950 + (i % 2 ? 1 : -1) * FS * 0.025, r: 5 });
+
+    // Flash-step barrage (3200 to about 4700): you move as lightning, every dash a zig-zag, every hit a bolt.
+    const hits = rushHits(16, 3200, 170, 60), bump = hitCounter(c, 3100);
+    finisherBarrage(c, { me, mon, M, hits, bump, color: 'blue', zig: true, each: (i, t, C) => {
+      if (i % 3 === 2) skyBolt(M.x + (R() * 2 - 1) * FS * 0.2, M.y - FS * 0.3, FS * 0.9, [[t, 1], [t + 40, 0.2], [t + 70, 1], [t + 160, 0]], i % 2 === 1);
+      crackle(c, M, 2, t, 160, 0.55);
+    } });
+    const TL = hits[hits.length - 1][1] + 260;
+
+    // The lightning cage (TL): bolts pin it in place from every side, then you strike up from below (TU).
+    for (let i = 0; i < 6; i++) {
+      const a = (i * 60 + 30) * Math.PI / 180, from = { x: M.x + Math.cos(a) * FS * 1.6, y: M.y + Math.sin(a) * FS * 1.2 };
+      zigzag(c, TL + i * 30, TL + i * 30 + 90, from, M, 0.4, 3);
+    }
+    crackle(c, M, 10, TL, 600, 0.7);
+    for (let t = TL, i = 0; t < TL + 520; t += 45, i++) mon.go(t, { b: i % 2 ? 6 : 1.6, sat: i % 2 ? 0 : 0.5, x: M.x + (i % 2 ? 1 : -1) * FS * 0.04, r: (i % 3 - 1) * 6 });
+    flash(c, TL + 100, 0.35, 0, 160); negative(c, TL + 100, 40);
+    const TU = TL + 560, hangY = M.y - FS * 0.6;
+    const CU = { x: M.x, y: M.y + FS * 0.62 };
+    me.go(TU - 170, { x: M.x, y: M.y + FS * 2.3, o: 0, sx: 1, sy: 1, r: 0, b: 1.8, sat: 0.4, g: 30 }); me.go(TU - 150, { o: 1 });
+    me.go(TU, { x: CU.x, y: CU.y, sy: 1.12 }, 'cubic-bezier(.55,0,1,.6)');
+    zigzag(c, TU - 150, TU, { x: M.x, y: M.y + FS * 2.3 }, CU, 0.6);
+    skyBolt(M.x, M.y + FS * 0.4, FS * 1.4, blink(TU), false, c.back);
+    impact(c, TU, CU, 90, 1.7, 'blue');
+    tl.cue(TU, bump);
+    shake(c, TU, 260, FS * 0.14); flash(c, TU, 0.5, 20, 180); negative(c, TU, 50);
+    mon.go(TU, { x: M.x, b: 1, sat: 1, r: 0 });
+    mon.go(TU + 60, { y: M.y - FS * 0.6, b: 4, sat: 0, r: -14, sx: 0.9, sy: 1.15 }, 'ease-out');
+    mon.go(TU + 460, { y: hangY, b: 1.4, sat: 0.7, r: 10, sx: 1, sy: 1 }, 'cubic-bezier(.2,.8,.4,1)');
+    me.go(TU + 240, { y: -FS * 2, sy: 1.25 }, 'cubic-bezier(.3,0,.8,.6)'); me.go(TU + 241, { o: 0, sy: 1 });
+    zigzag(c, TU + 20, TU + 240, CU, { x: M.x, y: -FS * 2 }, 0.6);
+
+    // The eye of the storm (TE to TD): it opens over the monster, you appear in it, and every cloud pours its
+    // lightning into you. The monster hangs in the air, paralysed and flickering.
+    const TE = TU + 450, TD = TE + 1600;
+    const EY = hangY - FS * 1.55, E = { x: M.x, y: EY };
+    const cam = (t, x, y, s, e) => tl.key(c.cam, t, { transform: `translateX(${x}px) translateY(${y}px) scale(${s})` }, e);
+    cam(TU, 0, 0, 1); cam(TE + 500, -FS * 0.2, FS * 0.95, 0.78, 'cubic-bezier(.3,0,.2,1)');
+    const eye = put(c.back, 'cine-eye', E.x, E.y, FS * 5, FS * 2.6);
+    eye.innerHTML = '<i></i>';
+    tl.key(eye, TE - 100, { opacity: 0, transform: 'scale(.2)' }); tl.key(eye, TE + 450, { opacity: 1, transform: 'scale(1)' }, 'cubic-bezier(.2,.8,.3,1)');
+    tl.key(eye, TD, { opacity: 1, transform: 'scale(1.2)' }); tl.key(eye, TD + 300, { opacity: 0, transform: 'scale(1.6)' });
+    me.go(TE + 250, { x: E.x, y: E.y, o: 0, s: sP * 1.1, r: 0, sy: 1, sx: 1, b: 1.8, sat: 0.6, g: 50 });
+    me.go(TE + 450, { o: 1 }, 'ease-out');
+    skyBolt(E.x, E.y + FS * 0.2, FS * 1.2, blink(TE + 250));
+    flash(c, TE + 250, 0.4, 20, 200);
+    const pts = [0.06, 0.94, 0.22, 0.78, 0.38, 0.62];
+    pts.forEach((fx, i) => { // bolts from all over the sky arc into you, faster and faster
+      const t = TE + 500 + i * (190 - i * 18), from = { x: vw * fx, y: vh * (0.02 + R() * 0.08) };
+      zigzag(c, t, t + 120, from, E, 0.55, 5);
+      flash(c, t + 120, 0.2, 0, 120);
+      const cf = put(c.back, 'cine-cloudflash', from.x, from.y, FS * 3, FS * 1.4);
+      tl.key(cf, t - 1, { opacity: 0 }); tl.key(cf, t, { opacity: 1 }); tl.key(cf, t + 140, { opacity: 0 });
+    });
+    crackle(c, E, 12, TE + 500, TD - TE - 500, 0.85);
+    pulse(tl, c.me.aura, [[TE + 400, 0, 0.9], [TE + 600, 0.7, 1.1], [TD, 0.9, 1.35], [TD + 260, 0, 1]]);
+    pulse(tl, c.me.glow, [[TE + 400, 0.4, 1], [TD, 1, 1.6], [TD + 600, 0.5, 1.1], [TD + 2600, 0, 1]]);
+    for (let t = TE + 500, i = 0; t < TD; t += 70, i++) me.go(t, { b: i % 2 ? 2.4 : 1.6, y: E.y + (i % 2 ? 1 : -1) * FS * 0.015 });
+    for (let t = TU + 500, i = 0; t < TD; t += 70, i++) mon.go(t, { y: hangY + (i % 2 ? 1 : -1) * FS * 0.025, b: i % 3 === 0 ? 4 : 1.4, sat: i % 3 === 0 ? 0 : 0.7, r: (i % 2 ? 1 : -1) * 6 });
+    crackle(c, { x: M.x, y: hangY }, 8, TE, TD - TE, 0.6);
+    shake(c, TE + 400, TD - TE - 400, p => FS * (0.01 + 0.05 * p), 40);
+
+    // The colossal bolt (TD to TI): you come down as lightning and drive it into the ground.
+    negative(c, TD, 90);
+    tl.key(c.vlines, TD, { opacity: 0.55 }); tl.key(c.vlines, TD + 60, { opacity: 0.95 });
+    tl.key(c.lines, TD, { opacity: 0 }); tl.key(c.lines, TD + 80, { opacity: 0.8 }); tl.key(c.lines, TD + 900, { opacity: 0 });
+    const TI = TD + 260, gY = M.y + FS * 0.25;
+    tl.key(c.me.comet, TD, { opacity: 0 }); tl.key(c.me.comet, TD + 40, { opacity: 1 }); tl.key(c.me.comet, TI + 60, { opacity: 1 }); tl.key(c.me.comet, TI + 260, { opacity: 0 });
+    me.go(TD + 40, { sy: 1.2, sx: 0.9, b: 4, sat: 0 });
+    me.go(TI - 90, { y: hangY - FS * 0.85 }, 'cubic-bezier(.6,0,1,.7)');
+    me.go(TI, { y: gY - FS * 0.8, sy: 0.82 }, 'cubic-bezier(.7,0,1,.5)');
+    mon.go(TI - 90, { y: hangY, b: 6, sat: 0 });
+    mon.go(TI, { y: gY, b: 3, sat: 0.3, r: 0, sx: 1.5, sy: 0.5 }, 'cubic-bezier(.7,0,1,.5)');
+    impact(c, TI - 90, { x: M.x, y: hangY - FS * 0.4 }, -90, 1.8, 'blue');
+    tl.cue(TI - 90, bump);
+    cam(TD, -FS * 0.2, FS * 0.95, 0.78); cam(TI, 0, 0, 1.08, 'cubic-bezier(.6,0,.9,.6)');
+    const colH = gY + FS * 0.4;
+    const mega = put(c.back, 'cine-pillar blue', M.x, colH / 2, FS * 3.6, colH + FS);
+    tl.key(mega, TD - 1, { opacity: 0, transform: 'scaleX(.05)' }); tl.key(mega, TD + 120, { opacity: 0.6, transform: 'scaleX(.3)' }, 'ease-in');
+    tl.key(mega, TI + 40, { opacity: 1, transform: 'scaleX(1)' }, 'ease-out');
+    for (let t = TI + 100, i = 0; t < TI + 1000; t += 60, i++) tl.key(mega, t, { opacity: 1, transform: `scaleX(${i % 2 ? 0.88 : 1.12})` });
+    tl.key(mega, TI + 1400, { opacity: 0, transform: 'scaleX(.05)' }, 'ease-in');
+    skyBolt(M.x, colH, FS * 3.4, [[TD + 60, 1], [TD + 100, 0.3], [TI, 1], [TI + 40, 0.3], [TI + 80, 1], [TI + 520, 1], [TI + 560, 0.3], [TI + 600, 1], [TI + 1000, 0]]);
+    skyBolt(M.x - FS * 0.6, colH, FS * 2.4, [[TI + 30, 1], [TI + 70, 0], [TI + 260, 1], [TI + 300, 0], [TI + 640, 1], [TI + 680, 0]], true);
+    skyBolt(M.x + FS * 0.7, colH, FS * 2.1, [[TI + 120, 1], [TI + 160, 0], [TI + 420, 1], [TI + 460, 0], [TI + 760, 1], [TI + 800, 0]]);
+
+    // Ground impact (TI): a whiteout, rings racing out, lightning running along the ground, rocks flying.
+    groundSlam(c, TI, { x: M.x, y: gY + FS * 0.45 }, 'blue');
+    tl.cue(TI, bump);
+    negative(c, TI, 80);
+    flash(c, TI + 120, 1, 380, 650);
+    impact(c, TI, { x: M.x, y: gY - FS * 0.2 }, -90, 2.6, 'blue');
+    [0, 110, 220, 330, 440].forEach(d => {
+      const ring = put(c.fx, 'cine-ring blue flat', M.x, gy - FS * 0.2, FS, FS * 0.34);
+      tl.key(ring, TI + d - 1, { opacity: 0, transform: 'scale(.2)' }); tl.key(ring, TI + d, { opacity: 1, transform: 'scale(.4)' });
+      tl.key(ring, TI + d + 900, { opacity: 0, transform: `scale(${(vw * 1.6) / FS})` }, 'cubic-bezier(.1,.7,.3,1)');
+    });
+    for (let i = 0; i < 10; i++) groundArcAt(c, TI + 40 + i * 45, { x: M.x, y: gy - FS * 0.3 }, i % 2 ? 1 : -1, FS * (1.8 + R() * 1.8));
+    shake(c, TI, 1400, FS * 0.32);
+    cam(TI + 140, 0, 0, 1.1, 'ease-out'); cam(TI + 1300, 0, 0, 1, 'ease-in-out');
+
+    // Behind the whiteout: you landing calmly, still crackling; the monster charred, sparking and seeing stars.
+    const TR = TI + 620;
+    mon.go(TR, { x: M.x, y: M.y, r: 0, b: 0.5, sat: 0.25, sx: 1, sy: 1 });
+    mon.go(TR + 500, { r: -8 }, 'ease-in-out'); mon.go(TR + 800, { r: 7 }, 'ease-in-out'); mon.go(TR + 1100, { r: -5 }, 'ease-in-out');
+    mon.go(TR + 1500, { r: 0, b: 0.75, sat: 0.6 }, 'ease-in-out');
+    me.go(TR, { x: P.x, y: P.y, r: 0, sx: 1, sy: 1, s: sP, b: 1.1, sat: 1, g: 26 });
+    me.go(TR + 1300, { g: 8, b: 1 });
+    crackle(c, M, 8, TR + 250, 1400, 0.62);
+    crackle(c, { x: P.x, y: P.y - FS * 0.1 }, 5, TR + 250, 1000, 0.6);
+    for (let i = 0; i < 10; i++) {
+      const s = put(c.fx, 'cine-smoke', M.x + (R() * 2 - 1) * FS * 0.6, M.y + (R() * 2 - 1) * FS * 0.35, FS * (0.6 + R() * 0.5), FS * (0.6 + R() * 0.5));
+      const t = TR + 200 + R() * 300;
+      tl.key(s, t, { opacity: 0, transform: 'translateY(0px) scale(.4)' });
+      tl.key(s, t + 260, { opacity: 0.75, transform: `translateY(${-FS * 0.2}px) scale(1)` }, 'ease-out');
+      tl.key(s, t + 1200, { opacity: 0, transform: `translateY(${-FS * (0.8 + R() * 0.6)}px) scale(1.8)` }, 'ease-out');
+    }
+    const counterEl = c.counterEl;
+    tl.key(counterEl, TR + 200, { opacity: 1, transform: 'translateX(0px)' }); tl.key(counterEl, TR + 350, { opacity: 0, transform: 'translateX(30px)' }, 'ease-in');
+    damage(c, TR + 400, { x: M.x, y: M.y - FS * 1.35 }, '-' + c.dmg, 'big');
+    if (c.extra.stunned) {
+      const dz = put(c.fx, 'cine-dizzy', M.x, M.y - FS * 0.75, FS * 0.9, FS * 0.3);
+      dz.innerHTML = '<i><b></b><b></b><b></b></i>';
+      tl.key(dz, TR + 450, { opacity: 0 }); tl.key(dz, TR + 600, { opacity: 1 });
+      const tag = put(c.fx, 'cine-tag', M.x, M.y + FS * 0.95, FS * 2.4, FS * 0.4);
+      tag.textContent = 'Stunned!';
+      tag.style.fontSize = Math.max(14, FS * 0.2) + 'px';
+      tl.key(tag, TR + 650, { opacity: 0, transform: 'scale(.5)' }); tl.key(tag, TR + 800, { opacity: 1, transform: 'scale(1.15)' }, 'ease-out'); tl.key(tag, TR + 900, { opacity: 1, transform: 'scale(1)' });
+    }
+    return { end: TR + 2100, me: me.p, mon: mon.p };
   }
 
   // ---------- combos (2 to 4 seconds each) ----------
@@ -2287,7 +2760,7 @@
     return { end: TS + 800, me: me.p, mon: mon.p };
   }
   const ULT_BUILD = [buildGulp, buildSwarm, buildGaze, buildSiphon, buildNova, buildBloom, buildRiptide, buildLandslide, buildToll, buildMaelstrom];
-  const BUILD = { ult: c => ULT_BUILD[(c.extra.mi || 0) % ULT_BUILD.length](c), finisher: buildFinisher, ultra: buildUltra, volt: buildVolt, triple: buildTriple, counter: buildCounter, thunder: buildThunder, overload: buildOverload, ricochet: buildRicochet, wind: buildWind,
+  const BUILD = { ult: c => ULT_BUILD[(c.extra.mi || 0) % ULT_BUILD.length](c), finisher: buildFinisher, ultra: buildUltra, volt: buildVolt, overdrive: buildOverdrive, stormfin: buildStormfin, triple: buildTriple, counter: buildCounter, thunder: buildThunder, overload: buildOverload, ricochet: buildRicochet, wind: buildWind,
     meteor: buildMeteor, nova: buildSupernova, guardian: buildGuardian,
     riposte: buildRiposte, prism: buildPrism, fortress: buildFortress, breaker: buildBreaker, rapid: buildRapid, arc: buildArc, gale: buildGale };
 
@@ -2339,8 +2812,8 @@
     const vw = window.innerWidth, vh = window.innerHeight;
     const FS = Math.max(72, Math.min(170, Math.min(vw, vh) * 0.2));
     const c = {
-      o, stage, R: rng(kind === 'ultra' ? 97 : kind === 'volt' ? 131 : 7), vw, vh, cx: vw / 2, cy: vh * 0.5, FS, D: Math.min(vw * 0.27, FS * 1.6),
-      root: o.root, dmg: o.dmg, name: o.name, extra: o.extra || {}, reduced: reduced(), combo: kind !== 'finisher' && kind !== 'ultra' && kind !== 'volt',
+      o, stage, R: rng({ ultra: 97, volt: 131, overdrive: 151, stormfin: 173 }[kind] || 7), vw, vh, cx: vw / 2, cy: vh * 0.5, FS, D: Math.min(vw * 0.27, FS * 1.6),
+      root: o.root, dmg: o.dmg, name: o.name, extra: o.extra || {}, reduced: reduced(), combo: !['finisher', 'ultra', 'volt', 'overdrive', 'stormfin'].includes(kind),
       bg: q('.cine-bg'), tint: q('.cine-tint'), cam: q('.cine-cam'), shakeEl: q('.cine-shake'), lines: q('.cine-lines'), vlines: q('.cine-vlines'),
       back: q('.cine-back'), fx: q('.cine-fx'), hud: q('.cine-hud'), flashEl: q('.cine-flash'), skipEl: q('.cine-skip'), barT, barB,
       onHidden: () => { try { o.onHidden && o.onHidden(); } catch (e) { /* ignore */ } },

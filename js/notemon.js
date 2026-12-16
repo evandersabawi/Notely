@@ -20,12 +20,26 @@
     // the same 3 timed questions, then VOLT_BOLTS bolts come down (the last one the biggest) and leave the monster stunned.
     volt:     { name: 'Ultra Lightning Blast', icon: 'zap', lo: 14, hi: 18, lastLo: 30, lastHi: 40, desc: 'Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.' },
   };
+  // The charged Finishers: while you're overcharged, the Finisher button turns into one of these. Overpowered on purpose
+  // (easter eggs, like the Ultras, and exempt from the balance targets), so they're the hardest thing in the game to land:
+  // CHARGED_QUESTIONS right in a row, CHARGED_SECONDS each. Fires instantly and can't be dodged or blocked; a miss fizzles
+  // it and spends all your energy. Second Wind's charge gives the Overdrive Finisher, Chain Lightning's the Storm Finisher.
+  Object.assign(MOVES, {
+    overdrive: { name: 'Overdrive Finisher', icon: 'star', lo: 170, hi: 210, heal: 25, desc: 'Answer 5 in a row, 7 seconds each. Fires instantly for colossal damage, and the leftover energy heals you 25 HP.' },
+    stormfin:  { name: 'Storm Finisher',     icon: 'zap',  lo: 150, hi: 185, stun: true, desc: 'Answer 5 in a row, 7 seconds each. You become lightning: fires instantly for colossal damage and leaves it stunned.' },
+  });
   const VOLT_BOLTS = 5;
   // The two hidden moves. Whichever overcharged you last (Second Wind or Chain Lightning) decides which one you get.
   const ULTRAS = ['ultra', 'volt'];
-  const isUltra = move => ULTRAS.includes(move);
+  const CHARGED = ['overdrive', 'stormfin'];
+  // Every move answered against the clock (both Ultras and both charged Finishers) is played the same way.
+  const isUltra = move => ULTRAS.includes(move) || CHARGED.includes(move);
+  const isCharged = move => CHARGED.includes(move);
   const MAX_ENERGY = 3, OVERCHARGE = 4;
   const ULTRA_QUESTIONS = 3, ULTRA_SECONDS = 10;
+  const CHARGED_QUESTIONS = 5, CHARGED_SECONDS = 7;
+  const questionsFor = move => isCharged(move) ? CHARGED_QUESTIONS : ULTRA_QUESTIONS;
+  const secondsFor = move => isCharged(move) ? CHARGED_SECONDS : ULTRA_SECONDS;
 
   // Checked longest first. `seq` is the end of your chain of landed moves.
   // Secret combos end in the Finisher. They're easter eggs: left out of "How combos work" and never hinted at
@@ -201,7 +215,7 @@
       if (combo && combo.id === 'meteor') why = 'meteor';
       else if (combo && combo.noDamage) why = 'combo';
       else if (combo && combo.guard) { why = 'guard'; mult = k ? GUARD_MULT : ULT_GUARD_MULT; }
-      else if (isUltra(move)) why = 'ultra';
+      else if (isUltra(move)) why = isCharged(move) ? 'charged' : 'ultra';
       else if (combo && combo.id === 'counter') why = 'counter';
       else if (combo && combo.id === 'thunder') why = 'thunder';
       else if (move === 'guard') { why = 'guard'; mult = k ? GUARD_MULT : ULT_GUARD_MULT; }
@@ -257,8 +271,10 @@
   // +1 energy up to `cap`, never taking away overcharge you already have.
   const gain = (e, cap) => Math.max(e, Math.min(cap, e + 1));
   // `you.over` remembers what overcharged you: 'volt' (Chain Lightning) or 'ultra' (Second Wind).
+  // The charged Finisher you'd get right now, if any: it takes the Finisher's place while you're overcharged.
+  const chargedFinisher = S => S.you.energy >= OVERCHARGE ? (S.you.over === 'volt' ? 'stormfin' : 'overdrive') : null;
   const canUse = (S, move) => move === 'finisher' ? S.you.energy >= MAX_ENERGY
-    : isUltra(move) ? S.you.energy >= OVERCHARGE && (S.you.over === 'volt') === (move === 'volt') : true;
+    : isUltra(move) ? S.you.energy >= OVERCHARGE && (S.you.over === 'volt') === (move === 'volt' || move === 'stormfin') : true;
   // Push energy past full. Says so when you become overcharged, or when the charge changes kind.
   function overcharge(S, kind, add) {
     const you = S.you, was = you.energy, wasKind = you.over;
@@ -286,13 +302,29 @@
     const hpBefore = m.hp;
 
     if (isUltra(move)) {
-      const volt = move === 'volt';
-      S.ultraTries = (S.ultraTries || 0) + 1; S.lastCombo = null;
-      S.answered += Math.min(ULTRA_QUESTIONS, right + (correct ? 0 : 1)); S.correct += right;
+      const volt = move === 'volt' || move === 'stormfin', fin = isCharged(move);
+      if (fin) S.chargedTries = (S.chargedTries || 0) + 1; else S.ultraTries = (S.ultraTries || 0) + 1;
+      S.lastCombo = null;
+      S.answered += Math.min(questionsFor(move), right + (correct ? 0 : 1)); S.correct += right;
       you.energy = 0; you.over = null;
       if (!correct) {
         S.streak = 0; S.chain = [];
-        add({ who: 'you', fx: 'fizzle', volt, log: volt ? 'The lightning fizzled! Your energy is spent.' : 'The blast fizzled! Your energy is spent.' });
+        add({ who: 'you', fx: 'fizzle', volt, kind: move, log: fin ? 'The Finisher fizzled! Your energy is spent.' : volt ? 'The lightning fizzled! Your energy is spent.' : 'The blast fizzled! Your energy is spent.' });
+      } else if (fin) {
+        S.streak += right; S.chain = []; S.chargedLanded = (S.chargedLanded || 0) + 1; instant = true;
+        const M = MOVES[move], doubled = you.double;
+        const dmg = Math.round(r.int(M.lo, M.hi) * (doubled ? 2 : 1));
+        you.double = false; you.weak = false; you.lucky = false;
+        m.shield = 0; m.vanish = false;
+        m.hp = Math.max(0, m.hp - dmg);
+        S.bestHit = Math.max(S.bestHit, dmg);
+        const heal = M.heal ? Math.min(you.max - you.hp, M.heal) : 0;
+        you.hp += heal;
+        const stunned = !!M.stun && m.hp > 0;
+        if (stunned) m.stun = true; // it skips its next turn too (and an ultimate it's charging breaks)
+        add({ who: 'you', dmg, heal: heal || undefined, stunned, ultra: true, volt, kind: move, doubled, fx: 'ultra', n: dmg,
+          log: move === 'stormfin' ? (stunned ? 'Storm Finisher! {name} takes {n} and is stunned!' : 'Storm Finisher! {name} takes {n}!')
+            : heal ? 'Overdrive Finisher! {name} takes {n}, and you recover {b} HP!' : 'Overdrive Finisher! {name} takes {n}!', b: heal });
       } else {
         S.streak += right; S.chain = []; S.ultras = (S.ultras || 0) + 1; instant = true;
         const M = MOVES[move];
@@ -305,8 +337,8 @@
         m.hp = Math.max(0, m.hp - dmg);
         S.bestHit = Math.max(S.bestHit, dmg);
         if (volt && m.hp > 0) m.stun = true; // it skips its next turn too (and an ultimate it's charging breaks)
-        if (volt) add({ who: 'you', dmg, bolts, stunned: m.hp > 0, ultra: true, volt: true, doubled, fx: 'ultra', log: m.hp > 0 ? 'Ultra Lightning Blast! {name} takes {n} and is stunned!' : 'Ultra Lightning Blast! {name} takes {n}!', n: dmg });
-        else add({ who: 'you', dmg, ultra: true, doubled, fx: 'ultra', log: 'Ultra Energy Blast! {name} takes {n}!', n: dmg });
+        if (volt) add({ who: 'you', dmg, bolts, stunned: m.hp > 0, ultra: true, volt: true, kind: move, doubled, fx: 'ultra', log: m.hp > 0 ? 'Ultra Lightning Blast! {name} takes {n} and is stunned!' : 'Ultra Lightning Blast! {name} takes {n}!', n: dmg });
+        else add({ who: 'you', dmg, ultra: true, kind: move, doubled, fx: 'ultra', log: 'Ultra Energy Blast! {name} takes {n}!', n: dmg });
       }
     } else if (!correct) {
       S.answered++;
@@ -523,7 +555,7 @@
       secretsPerGame: +(secrets / runs).toFixed(2), ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { SPECIES, SPECIES_COUNT, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  const Engine = { SPECIES, SPECIES_COUNT, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -563,6 +595,7 @@
       combo: 'This combo blocks all of it if you answer right.',
       stunned: 'It’s stunned and will skip this turn.',
       ultra: 'Land all 3 and it doesn’t get a turn.',
+      charged: 'Land all 5 and it doesn’t get a turn.',
     };
     // Notes under the intents that need one, so the danger and the ways out are always spelled out.
     const INTENT_NOTE = {
@@ -717,6 +750,12 @@
         ${chainHTML()}
         ${ultra}
         <div class="moves">${moves.map(mv => {
+          // While you're overcharged the Finisher turns into its charged version (it spends the whole charge).
+          const cf = mv === 'finisher' && Engine.chargedFinisher(S);
+          if (cf) return `<button class="move finisher charged ${cf === 'stormfin' ? 'volt' : ''}" data-mv="${cf}">
+            <span class="move-name">${I(MOVES[cf].icon)}<b>${MOVES[cf].name}</b><span class="ultra-tag">${cf === 'stormfin' ? 'Supercharged' : 'Overcharged'}</span></span>
+            <small>${MOVES[cf].desc}</small>
+          </button>`;
           const M = MOVES[mv], ok = canUse(S, mv), combo = ok ? shown(nextCombo(S, mv)) : null;
           return `<button class="move ${mv} ${combo ? 'has-combo' : ''}" data-mv="${mv}" ${ok ? '' : 'disabled'}>
             <span class="move-name">${I(M.icon)}<b>${M.name}</b></span>
@@ -787,13 +826,13 @@
 
     // The Ultra Energy Blast: ULTRA_QUESTIONS questions in a row, each against the clock. One miss or one timeout and it fizzles.
     async function askUltra(move = 'ultra') {
-      const M = MOVES[move], secs = Engine.ULTRA_SECONDS, n = Engine.ULTRA_QUESTIONS;
+      const M = MOVES[move], secs = Engine.secondsFor(move), n = Engine.questionsFor(move);
       let right = 0;
       for (let i = 0; i < n; i++) {
         const item = nextQ();
         const pips = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'on' : k === i ? 'now' : ''}"></i>`).join('');
         $('#m-intent').innerHTML = intentHTML(move);
-        $('#panel').innerHTML = `<div class="qpanel ultra-q ${move === 'volt' ? 'volt' : ''}">
+        $('#panel').innerHTML = `<div class="qpanel ultra-q ${move === 'volt' || move === 'stormfin' ? 'volt' : ''} ${Engine.isCharged(move) ? 'charged' : ''}">
           <div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b><span class="ultra-pips" aria-label="Question ${i + 1} of ${n}">${pips}</span></div>
           <div class="ultra-clock">${I('timer')}<div class="ultra-bar"><i style="animation-duration:${secs}s"></i></div><span id="u-secs" aria-label="Seconds left">${secs}</span></div>
           <p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
@@ -834,7 +873,7 @@
       'riposte', 'prism', 'fortress', 'breaker', 'rapid', 'arc', 'gale'];
     const sceneOf = st => {
       if (st.cined) return null;
-      if (st.fx === 'ultra') return st.volt ? 'volt' : 'ultra';
+      if (st.fx === 'ultra') return st.kind || (st.volt ? 'volt' : 'ultra');
       if (st.fx === 'attack' && st.ultimate && st.dmgYou > 0) return 'ult';
       if (st.combo && COMBO_SCENES.includes(st.combo.id) && (st.fx === 'hit' || st.fx === 'heal' || (st.fx === 'shield' && st.animated))) return st.combo.id;
       if (st.fx === 'hit' && st.move === 'finisher') return 'finisher';
@@ -858,13 +897,13 @@
     async function cinema(kind, st) {
       const clear = () => {
         const p = $('#panel'); if (p) p.innerHTML = '';
-        if (kind === 'ultra' || kind === 'volt') { $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); } // the overcharge is spent
+        if (Engine.isUltra(kind)) { $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); } // the overcharge is spent
       };
       if (!window.NotemonCinema || !$('#p-sprite') || !$('#m-sprite')) return clear();
       const ult = kind === 'ult', mi = (st.mi || 0) % Engine.ULTS.length;
       const name = ult ? Engine.ULTS[mi] : MOVES[kind] ? MOVES[kind].name : st.combo.name;
       // Your cut-scenes play a powered-up version when the hit is a crit or double damage (see boost in cinematic.js).
-      const base = kind === 'volt' ? { bolts: st.bolts, stunned: st.stunned } : st.extra;
+      const base = kind === 'volt' ? { bolts: st.bolts, stunned: st.stunned } : Engine.isCharged(kind) ? { stunned: st.stunned, heal: st.heal } : st.extra;
       const extra = ult ? { mi, guarded: st.guarded, blocked: st.b } : Object.assign({}, base, { crit: !!st.crit, sure: !!st.sure, doubled: !!st.doubled });
       scene = NotemonCinema.play(kind, { root, me: $('#p-sprite'), mon: $('#m-sprite'), dmg: ult ? st.dmgYou : st.dmg, name, extra, onHidden: clear });
       await scene.done;
@@ -899,7 +938,7 @@
     async function attackFX(st) {
       if (st.cined) return 0; // already shown in a cut-scene
       const sc = sceneOf(st);
-      if (sc && sc !== 'ultra' && sc !== 'volt') { const t0 = Date.now(); await cinema(sc, st); st.cined = true; return Date.now() - t0; }
+      if (sc && !Engine.isUltra(sc)) { const t0 = Date.now(); await cinema(sc, st); st.cined = true; return Date.now() - t0; }
       if (reduceMotion()) return 0;
       const me = centre('#p-sprite'), mon = centre('#m-sprite');
       if (!me || !mon) return 0;

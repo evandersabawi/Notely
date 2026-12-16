@@ -418,3 +418,62 @@ test('bonus steps say which hits were doubled or crits, so the animations can po
   assert.ok(ub.doubled, 'Ultra Energy Blast step is marked doubled');
   assert.ok(ub.dmg >= E.MOVES.ultra.lo * 2);
 });
+
+// ---- charged Finishers (Finisher while overcharged): 5 timed questions, 7 seconds each ----
+test('overcharged, the Finisher becomes the Overdrive Finisher; supercharged, the Storm Finisher', () => {
+  const S = battle();
+  S.you.energy = 3;
+  assert.strictEqual(E.chargedFinisher(S), null, 'a full 3 is just the Finisher');
+  S.you.energy = 4; S.you.over = 'ultra';
+  assert.strictEqual(E.chargedFinisher(S), 'overdrive');
+  assert.ok(E.canUse(S, 'overdrive')); assert.ok(!E.canUse(S, 'stormfin'));
+  S.you.over = 'volt';
+  assert.strictEqual(E.chargedFinisher(S), 'stormfin');
+  assert.ok(E.canUse(S, 'stormfin')); assert.ok(!E.canUse(S, 'overdrive'));
+  assert.strictEqual(E.questionsFor('stormfin'), 5); assert.strictEqual(E.secondsFor('overdrive'), 7);
+  assert.strictEqual(E.questionsFor('ultra'), 3); assert.strictEqual(E.secondsFor('volt'), 10);
+});
+
+test('a landed Overdrive Finisher is colossal, instant, ignores shields and heals you', () => {
+  const S = battle();
+  S.mi = 4; S.mon.max = S.mon.hp = 900; S.mon.shield = 30; S.mon.vanish = true; S.you.energy = 4; S.you.over = 'ultra'; S.you.hp = 50;
+  const steps = E.playTurn(S, 'overdrive', true, 5);
+  const hit = steps.find(s => s.fx === 'ultra');
+  assert.strictEqual(hit.kind, 'overdrive');
+  assert.ok(hit.dmg >= E.MOVES.overdrive.lo && hit.dmg <= E.MOVES.overdrive.hi);
+  assert.ok(hit.dmg > E.MOVES.ultra.hi, 'stronger than the Ultra Energy Blast');
+  assert.strictEqual(S.mon.hp, 900 - hit.dmg);
+  assert.strictEqual(S.mon.shield, 0);
+  assert.strictEqual(S.you.hp, 75, 'healed 25 and the monster got no turn');
+  assert.strictEqual(hit.heal, 25);
+  assert.strictEqual(S.you.energy, 0); assert.strictEqual(S.you.over, null);
+  assert.strictEqual(S.answered, 5); assert.strictEqual(S.correct, 5);
+});
+
+test('a landed Storm Finisher stuns, so the monster misses its next turn too', () => {
+  const S = battle();
+  S.mon.max = S.mon.hp = 900; S.you.energy = 4; S.you.over = 'volt';
+  const hit = E.playTurn(S, 'stormfin', true, 5).find(s => s.fx === 'ultra');
+  assert.strictEqual(hit.kind, 'stormfin'); assert.ok(hit.stunned);
+  assert.ok(hit.dmg >= E.MOVES.stormfin.lo && hit.dmg <= E.MOVES.stormfin.hi);
+  const hp = S.you.hp;
+  const next = E.playTurn(S, 'strike', true);
+  assert.ok(next.some(s => s.fx === 'stunned' || s.fx === 'ultBreak'));
+  assert.strictEqual(S.you.hp, hp);
+});
+
+test('a failed charged Finisher fizzles, spends everything and the monster acts', () => {
+  const S = battle(); S.you.energy = 4; S.you.over = 'ultra';
+  const hp = S.you.hp;
+  const steps = E.playTurn(S, 'overdrive', false, 3);
+  assert.ok(steps.some(s => s.fx === 'fizzle' && s.kind === 'overdrive'));
+  assert.strictEqual(S.you.energy, 0);
+  assert.strictEqual(S.answered, 4); assert.strictEqual(S.correct, 3);
+  assert.ok(S.you.hp < hp);
+});
+
+test('double damage doubles a charged Finisher', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 999; S.you.energy = 4; S.you.over = 'volt'; S.you.double = true;
+  const hit = E.playTurn(S, 'stormfin', true, 5).find(s => s.fx === 'ultra');
+  assert.ok(hit.doubled && hit.dmg >= E.MOVES.stormfin.lo * 2);
+});

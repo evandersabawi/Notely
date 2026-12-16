@@ -792,6 +792,17 @@ img.avatar.xl { width: 80px; height: 80px; }
 .ultra-q.volt .ultra-pips i.now { box-shadow: 0 0 0 3px var(--accent-soft); }
 .ultra-q.volt .ultra-clock:not(.low) .ultra-bar i { background: var(--accent); }
 .ultra-q .using .ico { color: var(--gold); }
+/* The charged Finishers: while you're overcharged the Finisher button itself turns into one (gold for Overdrive,
+   electric blue for Storm), glowing and shining so it's clear it's no ordinary Finisher. */
+.move.charged { --cg: var(--gold); --cg-soft: var(--gold-soft); border: 1.5px solid var(--cg); background: linear-gradient(120deg, var(--gold-soft), var(--accent-soft)); overflow: hidden; animation: pop .35s var(--ease), charged-glow 1.6s ease-in-out .35s infinite; }
+.move.charged.volt { --cg: var(--accent); --cg-soft: var(--accent-soft); background: linear-gradient(120deg, var(--accent-soft), var(--gold-soft)); }
+.move.charged::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%); transform: translateX(-130%); animation: shine 2.2s ease-in-out infinite; pointer-events: none; }
+.move.charged:hover:not(:disabled) { border-color: var(--cg); }
+.move.charged .move-name { flex-wrap: wrap; }
+.move.charged .move-name .ico { color: var(--cg); }
+.move.charged small { color: var(--text); }
+.move.charged.volt .ultra-tag { background: var(--accent); color: var(--on-accent); }
+@keyframes charged-glow { 0%, 100% { box-shadow: 0 0 0 0 var(--cg-soft); } 50% { box-shadow: 0 0 0 4px var(--cg-soft), 0 0 18px var(--cg-soft); } }
 .ultra-pips { display: inline-flex; gap: 4px; margin-inline-start: auto; }
 .ultra-pips i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--gold); }
 .ultra-pips i.on { background: var(--gold-fill); }
@@ -962,7 +973,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 @media (prefers-reduced-motion: reduce) {
   .afx { display: none; }
   .arena.jolt, .sprite.lunge-r, .sprite.lunge-l, .sprite.recoil, .sprite.recoil-l, .sprite.vanish-fx { animation: none; }
-  .arena.quake, .sprite.ultra-hit, .move.ultra::after, .energy i.extra { animation: none; }
+  .arena.quake, .sprite.ultra-hit, .move.ultra::after, .move.charged, .move.charged::after, .energy i.extra { animation: none; }
 }
 .explain { margin-top: var(--s3); display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
 .explain .qtext { font-family: var(--font-body); font-weight: 400; font-size: var(--fs-sm); color: var(--muted); margin: 0; }
@@ -1281,13 +1292,13 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine { position: fixed; inset: 0; z-index: 1000; overflow: hidden; cursor: pointer; color: #fff; -webkit-tap-highlight-color: transparent; user-select: none; }
 .cine > div, .cine-cam > div, .cine-shake > div { position: absolute; inset: 0; }
 .cine-bg { background: radial-gradient(ellipse at 50% 55%, #1d2a5e 0%, #0b1130 55%, #03050f 100%); opacity: 0; }
-.cine-ultra .cine-bg { background: radial-gradient(ellipse at 50% 55%, #241a5e 0%, #0a0b2c 50%, #020208 100%); }
+.cine-ultra .cine-bg, .cine-overdrive .cine-bg { background: radial-gradient(ellipse at 50% 55%, #241a5e 0%, #0a0b2c 50%, #020208 100%); }
 .cine-tint { opacity: 0; background: radial-gradient(circle at var(--tx, 30%) var(--ty, 50%), rgba(77,163,255,.42), rgba(255,211,77,.12) 30%, transparent 58%); }
 .cine-cam { transform-origin: 50% 50%; }
 .cine-lines { opacity: 0; }
 .cine-lines i { position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.16) 0 .9deg, transparent .9deg 5.5deg, rgba(255,255,255,.08) 5.5deg 6.2deg, transparent 6.2deg 11deg);
   -webkit-mask: radial-gradient(circle, transparent 14%, #000 48%); mask: radial-gradient(circle, transparent 14%, #000 48%); animation: cine-flicker .18s steps(3) infinite; }
-.cine-ultra .cine-lines i { background: repeating-conic-gradient(from 0deg, rgba(150,200,255,.2) 0 1deg, transparent 1deg 5deg, rgba(255,211,77,.12) 5deg 5.8deg, transparent 5.8deg 10deg); animation-duration: .12s; }
+.cine-ultra .cine-lines i, .cine-overdrive .cine-lines i { background: repeating-conic-gradient(from 0deg, rgba(150,200,255,.2) 0 1deg, transparent 1deg 5deg, rgba(255,211,77,.12) 5deg 5.8deg, transparent 5.8deg 10deg); animation-duration: .12s; }
 .cine-vlines { opacity: 0; background: repeating-linear-gradient(90deg, transparent 0 37px, rgba(255,255,255,.22) 37px 39px, transparent 39px 83px, rgba(255,211,77,.18) 83px 84px, transparent 84px 120px);
   -webkit-mask: repeating-linear-gradient(180deg, #000 0 70px, transparent 70px 130px); mask: repeating-linear-gradient(180deg, #000 0 70px, transparent 70px 130px); animation: cine-fall .16s linear infinite; }
 .cine-flash { background: #fff; opacity: 0; pointer-events: none; }
@@ -1302,7 +1313,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-body { position: relative; width: 100%; height: 100%; }
 .cine-body > img, .cine-body > svg { width: 100% !important; height: 100% !important; display: block; }
 .cine-glow { position: absolute; inset: -55%; border-radius: 50%; opacity: 0; background: radial-gradient(circle, rgba(255,226,130,.7), rgba(255,190,60,.25) 40%, transparent 66%); }
-.cine-ultra .cine-glow { background: radial-gradient(circle, rgba(200,230,255,.8), rgba(77,163,255,.35) 40%, transparent 66%); }
+.cine-ultra .cine-glow, .cine-overdrive .cine-glow { background: radial-gradient(circle, rgba(200,230,255,.8), rgba(77,163,255,.35) 40%, transparent 66%); }
 .cine-f.mon .cine-glow { display: none; }
 .cine-aura { position: absolute; inset: -75%; opacity: 0; }
 .cine-aura i { position: absolute; inset: 0; border-radius: 50%; filter: blur(5px);
@@ -1411,7 +1422,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-count.bump b { animation: cine-bump .18s ease-out; }
 .cine-card { left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; display: grid; gap: 8px; }
 .cine-card b { font-size: clamp(26px, 7vw, 52px); font-weight: 900; text-transform: uppercase; color: #ffd34d; }
-.cine-card.ultra b, .cine-card.volt b { color: #cfe6ff; }
+.cine-card.ultra b, .cine-card.volt b, .cine-card.stormfin b { color: #cfe6ff; }
 .cine-card span { font-size: clamp(30px, 9vw, 64px); font-weight: 900; color: #fff; }
 @keyframes cine-spin { to { transform: rotate(360deg); } }
 @keyframes cine-flicker { 0% { transform: rotate(0deg); } 100% { transform: rotate(4deg); } }
@@ -1419,13 +1430,13 @@ img.avatar.xl { width: 80px; height: 80px; }
 @keyframes cine-flow { from { background-position: 0 0; } to { background-position: 140px 0; } }
 @keyframes cine-bump { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
 /* The Ultra Lightning Blast's scene (cinematic.js buildVolt): a storm, rain and an eye in the clouds. */
-.cine-volt .cine-bg { background: radial-gradient(ellipse at 50% 70%, #1a2752 0%, #0a1026 50%, #020309 100%); }
-.cine-volt .cine-glow { background: radial-gradient(circle, rgba(220,240,255,.6), rgba(120,200,255,.3) 40%, transparent 66%); }
-.cine-volt .cine-aura i { background: conic-gradient(from 0deg, transparent, rgba(160,220,255,.95) 6%, transparent 14%, rgba(255,240,150,.9) 22%, transparent 32%, rgba(120,190,255,.9) 50%, transparent 58%, rgba(220,240,255,.8) 70%, transparent 78%, rgba(160,220,255,.9) 88%, transparent 96%); animation-duration: .25s; }
-.cine-volt .cine-aura i { filter: blur(1.5px); }
-.cine-volt .cine-vlines { background: repeating-linear-gradient(100deg, transparent 0 23px, rgba(170,210,255,.35) 23px 24px, transparent 24px 61px, rgba(220,235,255,.22) 61px 62px, transparent 62px 90px);
+.cine-volt .cine-bg, .cine-stormfin .cine-bg { background: radial-gradient(ellipse at 50% 70%, #1a2752 0%, #0a1026 50%, #020309 100%); }
+.cine-volt .cine-glow, .cine-stormfin .cine-glow { background: radial-gradient(circle, rgba(220,240,255,.6), rgba(120,200,255,.3) 40%, transparent 66%); }
+.cine-volt .cine-aura i, .cine-stormfin .cine-aura i { background: conic-gradient(from 0deg, transparent, rgba(160,220,255,.95) 6%, transparent 14%, rgba(255,240,150,.9) 22%, transparent 32%, rgba(120,190,255,.9) 50%, transparent 58%, rgba(220,240,255,.8) 70%, transparent 78%, rgba(160,220,255,.9) 88%, transparent 96%); animation-duration: .25s; }
+.cine-volt .cine-aura i, .cine-stormfin .cine-aura i { filter: blur(1.5px); }
+.cine-volt .cine-vlines, .cine-stormfin .cine-vlines { background: repeating-linear-gradient(100deg, transparent 0 23px, rgba(170,210,255,.35) 23px 24px, transparent 24px 61px, rgba(220,235,255,.22) 61px 62px, transparent 62px 90px);
   -webkit-mask: repeating-linear-gradient(180deg, #000 0 46px, transparent 46px 90px); mask: repeating-linear-gradient(180deg, #000 0 46px, transparent 46px 90px); animation-duration: .11s; }
-.cine-volt .cine-lines i { background: repeating-conic-gradient(from 0deg, rgba(160,215,255,.22) 0 .8deg, transparent .8deg 6deg, rgba(255,240,150,.12) 6deg 6.6deg, transparent 6.6deg 12deg); }
+.cine-volt .cine-lines i, .cine-stormfin .cine-lines i { background: repeating-conic-gradient(from 0deg, rgba(160,215,255,.22) 0 .8deg, transparent .8deg 6deg, rgba(255,240,150,.12) 6deg 6.6deg, transparent 6.6deg 12deg); }
 .cine-storm.deep { background: radial-gradient(ellipse at 30% 55%, rgba(8,10,22,.97), transparent 50%), radial-gradient(ellipse at 70% 50%, rgba(12,14,30,.97), transparent 52%), linear-gradient(180deg, rgba(2,3,8,.95), transparent 85%); }
 .cine-eye { border-radius: 50%; }
 .cine-eye i { position: absolute; inset: 0; border-radius: 50%; animation: cine-spin 1.1s linear infinite;
@@ -1438,6 +1449,11 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-pips i.extra.volt { background: #e8f6ff; box-shadow: 0 0 6px #fff, 0 0 16px rgba(77,163,255,1); }
 .cine-banner.volt .cb-strip { background: linear-gradient(90deg, #06123d, #1c4fd6 35%, #67c1ff 50%, #1c4fd6 65%, #06123d); border-top: 3px solid #fff3a0; border-bottom: 3px solid #fff3a0; box-shadow: 0 0 44px rgba(120,200,255,.95); }
 .cine-banner.volt .cb-text { color: #fff; -webkit-text-stroke: 1.5px #06123d; text-shadow: 0 3px 0 #06123d, 0 0 22px rgba(255,240,150,1), 0 0 40px rgba(120,200,255,.9); }
+/* The charged Finishers (cinematic.js buildOverdrive, buildStormfin): afterimages, and a lightning comet for Storm. */
+.cine-ghost { opacity: 0; }
+.cine-ghost > img, .cine-ghost > svg { width: 100% !important; height: 100% !important; display: block; }
+.cine-ghost.gold { filter: brightness(1.6) sepia(1) saturate(3) hue-rotate(5deg) drop-shadow(0 0 10px rgba(255,200,60,.95)); mix-blend-mode: screen; }
+.cine-stormfin .cine-comet { background: linear-gradient(to top, #fff 0%, rgba(200,230,255,.95) 12%, rgba(77,163,255,.7) 40%, rgba(60,120,255,.2) 75%, transparent); }
 @media (prefers-reduced-motion: reduce) { .cine-eye i, .cine-lines i, .cine-vlines, .cine-aura i, .cine-ball i, .cine-beam i, .cine-rays i, .cine-count.bump b { animation: none; } }
 /* Monster ultimates (cinematic.js buildGulp … buildNova) */
 .cine-ult .cine-bg { background: radial-gradient(ellipse at 60% 50%, #4a1020 0%, #1c0a1f 55%, #060208 100%); }
