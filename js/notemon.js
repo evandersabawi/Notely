@@ -592,6 +592,15 @@
       const f = Math.round((Engine.fury(streak) - 1) * 100);
       return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(m.tide > 0, 'bad', 'Rising tide', ` <b>+${Math.round(m.tide * 20)}%</b>`) + badge(f > 0, 'bad', 'Fired up', ` <b>+${f}%</b>`) + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned');
     };
+    // Active bonuses stay on show until used: an aura on your character (twinkling stars for Lucky, a pulsing
+    // double ring with ×2 for Double damage) and a strip above the moves and the question saying what they do.
+    const AURA = `<span class="buff-aura" aria-hidden="true"><i class="ba-star"></i><i class="ba-star"></i><i class="ba-star"></i><i class="ba-ring"></i><i class="ba-ring"></i><b class="ba-x2">×2</b></span>`;
+    const bonusHTML = (y = S.you) => {
+      const out = [];
+      if (y.lucky) out.push(`<span class="bonus lucky">${I('star')}<b>Lucky</b><span>Your next hit is a sure crit.</span></span>`);
+      if (y.double) out.push(`<span class="bonus double">${I('layers')}<b>Double damage</b><span>Your next hit deals double damage.</span></span>`);
+      return out.length ? `<div class="bonuses">${out.join('')}</div>` : '';
+    };
     const youBadges = (y = S.you, m = S.mon) => {
       return badge(y.energy >= OVERCHARGE, 'ultra' + (y.over === 'volt' ? ' volt' : ''), y.over === 'volt' ? 'Supercharged' : 'Overcharged') + badge(y.burn > 0, 'bad', 'Burned') + badge(y.poison > 0, 'bad', 'Poisoned') + badge(!!m.inkedNow, 'bad', 'Inked') + badge(y.weak, 'bad', 'Weakened') + badge(y.lucky, 'gold', 'Lucky') + badge(y.double, 'gold', 'Double damage');
     };
@@ -622,7 +631,7 @@
         <div class="arena nm">
           <div class="fighter player">
             <div class="badges" id="y-badges">${youBadges()}</div>
-            <div class="sprite" id="p-sprite">${ctx.player()}</div>
+            <div class="sprite" id="p-sprite">${ctx.player()}${AURA}</div>
             <div class="hpbar"><i id="p-hp" style="width:${pct(S.you.hp, S.you.max)}%"></i></div>
             <div class="hpnum" id="p-num">You ${S.you.hp}/${S.you.max}</div>
             <div class="foot" id="y-energy">${energyHTML()}</div>
@@ -651,7 +660,8 @@
       set('#m-num', esc(`${sn.name} ${sn.mon.hp}/${sn.mon.max}`));
       set('#y-energy', energyHTML(sn.you.energy, sn.you.over));
       set('#y-badges', youBadges(sn.you, sn.mon));
-      const ps = $('#p-sprite'); if (ps) ps.classList.toggle('inked', !!sn.mon.inkedNow);
+      const ps = $('#p-sprite');
+      if (ps) { ps.classList.toggle('inked', !!sn.mon.inkedNow); ps.classList.toggle('buff-lucky', !!sn.you.lucky); ps.classList.toggle('buff-double', !!sn.you.double); }
       set('#m-badges', monBadges(sn.mon, sn.streak));
       set('#t-streak', `streak ${sn.streak}`);
       set('#t-caught', `${sn.caught} caught`);
@@ -703,6 +713,7 @@
           <small>${MOVES[ub].desc}</small>
         </button>` : '';
       $('#panel').innerHTML = `
+        ${bonusHTML()}
         ${chainHTML()}
         ${ultra}
         <div class="moves">${moves.map(mv => {
@@ -744,7 +755,7 @@
         </div>
         <p class="hc-note">${!plain ? combo.desc : combo.from ? 'No combo this time, so your last combo won’t grow.' : 'No combo this time. The move still joins your chain.'}</p>`;
       $('#m-intent').innerHTML = intentHTML(move);
-      $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b></div><div id="hit-choice">${choiceHTML()}</div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
+      $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b>${S.you.lucky ? `<span class="using-bonus lucky">${I('star')}Lucky</span>` : ''}${S.you.double ? `<span class="using-bonus double">×2</span>` : ''}</div><div id="hit-choice">${choiceHTML()}</div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
       const wire = () => root.querySelectorAll('.hc').forEach(b => b.onclick = () => {
         if (plain === (b.dataset.plain === '1')) return;
         plain = b.dataset.plain === '1';
@@ -899,6 +910,8 @@
       // and double damage plays it twice: the move lands, then a mirrored second copy hits again.
       // Crits, double damage, shields and dodges also add their own touch at impact.
       if ((st.fx === 'hit' || st.fx === 'dodge' || (st.fx === 'shield' && st.animated)) && st.move) {
+        const ps = $('#p-sprite'); // the bonus is spent: its aura goes as the move starts
+        if (ps && st.fx === 'hit') { if (st.sure) ps.classList.remove('buff-lucky'); if (st.doubled) ps.classList.remove('buff-double'); }
         if (st.sure) { await lockOn(mon); }
         const crit = st.fx === 'hit' && !!st.crit;
         if (st.fx === 'hit' && st.doubled) {
@@ -911,6 +924,24 @@
         return done();
       }
       return otherFX(st, me, mon, t0, done, pop);
+    }
+    // Lucky and Double damage arrive with a short effect on you, then their aura stays until you use them.
+    async function eventFX(ev) {
+      if (reduceMotion() || (ev.id !== 'lucky' && ev.id !== 'double')) return 0;
+      const me = centre('#p-sprite'); if (!me) return 0;
+      const t0 = Date.now();
+      if (ev.id === 'lucky') {
+        fxEl('afx-fallstar', me, null, {}, 900); await wait(520);
+        fxEl('afx-rays', me, null, { c: 'var(--gold-fill)' }, 800);
+        for (let i = 0; i < 8; i++) fxEl('afx-spark', me, null, { r: i * 45 + 'deg', c: 'var(--gold-fill)' }, 600);
+      } else {
+        [-1, 1].forEach(side => fxEl('afx-twin', { x: me.x + side * 80, y: me.y }, me, {}, 600)); await wait(380);
+        const x = fxEl('afx-x2', { x: me.x, y: me.y - 34 }, null, {}, 1000); if (x) x.textContent = '×2';
+        fxEl('afx-pop', me, null, { c: 'var(--gold-fill)', k: 1.8 }, 600);
+        flash('.arena', 'jolt');
+      }
+      flash('#p-sprite', 'pulse');
+      return Date.now() - t0;
     }
     // A sure crit: a gold sight closes in on the monster before you strike.
     async function lockOn(mon) {
@@ -1193,8 +1224,8 @@
       }
       if (!alive) return;
       const ev = rollEvent(S);
-      if (ev) { refresh(); say(ev.text); flash('#log', 'event'); await wait(1400); }
-      chooseMove();
+      if (ev) { say(ev.text); flash('#log', 'event'); const t = await eventFX(ev); refresh(); await wait(Math.max(500, 1400 - t)); }
+      chooseMove(ev ? ev.text : undefined);
     }
 
     const caughtHTML = () => `<div class="caught">${S.caught.map(m => `<span title="${esc(m.name)}">${Icons.monster(m.index)}</span>`).join('')}</div>`;
