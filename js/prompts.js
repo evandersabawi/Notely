@@ -64,13 +64,14 @@
       },
       monsters: {
         type: 'array',
-        description: 'Exactly 5 playful monster names themed on the subject, for the battle game mode. Order them from weakest to strongest.',
+        description: 'Exactly 10 playful monster names for the battle game mode, one for each species, in the order of the species list. Each name is themed on the subject AND suits its creature.',
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['name'],
+          required: ['species', 'name'],
           properties: {
-            name: { type: 'string', description: 'A punny monster name related to the notes, e.g. "Mitochondrix".' },
+            species: { type: 'string', enum: ['slime', 'bat', 'cyclops', 'ghost', 'dragon', 'mushroom', 'crab', 'golem', 'owl', 'kraken'], description: 'Which creature this name is for.' },
+            name: { type: 'string', description: 'A punny name that blends the subject with this creature, e.g. "Mitochondrowl" for the owl or "Ribosomeclops" for the cyclops.' },
           },
         },
       },
@@ -87,7 +88,7 @@
     card: `- card (on each multiple-choice and written question): when the question tests the same fact as one of your flash cards, copy that card's front here exactly, character for character; otherwise leave it empty. The student can drop a card they don't need, and the questions on its fact go with it.`,
     truth: `- The notes are the source of truth. The student is tested on what their class teaches, so nothing you write may contradict the notes: not a question, an answer, an explanation, a key fact, a flash card, an "accepted" answer, or the premise of a question. Where the notes and your own knowledge or a textbook differ (a definition, a name, a classification, a number, which things belong to a group, an exception), follow the notes, even if you think they are wrong. If the notes say something is NOT in a group or does NOT do something, never write a question, answer, or explanation that says or assumes otherwise. Only put things together in one question ("X and Y are both examples of...", "Which of these are...") when the notes put them together; otherwise ask about each one on its own. Explanations say only what the notes support, and never a general claim that is untrue for one of the things the question names. Wrong choices must be wrong according to the notes, not only according to you.`,
     studied: `- Never quiz the student on something the set does not teach. The student studies the flash cards first and is then quizzed, so every multiple-choice and written question must test a fact that one of your flash cards teaches. If a question needs a fact no card has, add a card for it (when it is worth learning) or drop the question.`,
-    monsters: `- monsters: exactly 5 punny names tied to the subject, ordered weakest to strongest (the last one is the boss).`,
+    monsters: `- monsters: one punny name for each of the 10 Notemon species, so exactly 10, each species once: slime (a green goo blob), bat, cyclops (a one-eyed giant), ghost, dragon, mushroom (a sleepy puffcap toadstool that puffs spores), crab (a spiny crab), golem (a stone golem), owl (a clockwork owl that turns back time), kraken (a giant squid that squirts ink). Every name mixes a term from the subject with something that clearly fits its creature, so a player can tell which monster it is: the owl's name sounds owlish ("Hootstotle", "Professor Pathowl"), never like a dinosaur or another creature; the kraken's sounds like a squid or the sea. Keep each name short (one to three words).`,
   };
 
   const SYSTEM = `You turn photos of a student's handwritten or typed notes into study material.

@@ -1197,6 +1197,13 @@ I18N.register('ko', {
   "Inks you, and the tide keeps rising.": "먹물을 뿌리고, 물결은 계속 차올라요.",
   "Pick a different move.": "다른 기술을 고르세요.",
   "Back to moves": "기술 선택으로 돌아가기",
+  "{name} found a lucky star! Its next attack is a sure crit.": "{name}이(가) 행운의 별을 찾았다! 다음 공격은 반드시 치명타다.",
+  "{name} is pumped up! Its next attack deals double damage.": "{name}이(가) 잔뜩 흥분했다! 다음 공격은 두 배 피해를 준다.",
+  "Lucky crit!": "행운의 치명타!",
+  "Double damage!": "두 배 피해!",
+  "{name}’s next attack is a sure crit.": "{name}의 다음 공격은 반드시 치명타다.",
+  "{name}’s next attack deals double damage.": "{name}의 다음 공격은 두 배 피해를 준다.",
+  "Crit": "치명타",
   // Notemon charged moves (Overcharged / Supercharged Strike, Blast, Guard)
   "Energy Slash": "에너지 슬래시",
   "Energy Cannon": "에너지 캐논",

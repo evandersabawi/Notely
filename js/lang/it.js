@@ -1197,6 +1197,13 @@ I18N.register('it', {
   "Inks you, and the tide keeps rising.": "Ti ricopre d'inchiostro, e la marea continua a salire.",
   "Pick a different move.": "Scegli un'altra mossa.",
   "Back to moves": "Torna alle mosse",
+  "{name} found a lucky star! Its next attack is a sure crit.": "{name} ha trovato una stella fortunata! Il suo prossimo attacco sarà critico.",
+  "{name} is pumped up! Its next attack deals double damage.": "{name} è carichissimo! Il suo prossimo attacco fa danno doppio.",
+  "Lucky crit!": "Critico fortunato!",
+  "Double damage!": "Danno doppio!",
+  "{name}’s next attack is a sure crit.": "Il prossimo attacco di {name} sarà critico.",
+  "{name}’s next attack deals double damage.": "Il prossimo attacco di {name} fa danno doppio.",
+  "Crit": "Critico",
   // Notemon charged moves (Overcharged / Supercharged Strike, Blast, Guard)
   "Energy Slash": "Lama di Energia",
   "Energy Cannon": "Cannone di Energia",

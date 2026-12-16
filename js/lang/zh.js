@@ -1197,6 +1197,13 @@ I18N.register('zh', {
   "Inks you, and the tide keeps rising.": "向你喷墨，潮水还会不断上涨。",
   "Pick a different move.": "换一个招式吧。",
   "Back to moves": "返回招式",
+  "{name} found a lucky star! Its next attack is a sure crit.": "{name}找到了幸运星！它的下一次攻击必定暴击。",
+  "{name} is pumped up! Its next attack deals double damage.": "{name}斗志高昂！它的下一次攻击造成双倍伤害。",
+  "Lucky crit!": "幸运暴击！",
+  "Double damage!": "双倍伤害！",
+  "{name}’s next attack is a sure crit.": "{name}的下一次攻击必定暴击。",
+  "{name}’s next attack deals double damage.": "{name}的下一次攻击造成双倍伤害。",
+  "Crit": "暴击",
   // Notemon charged moves (Overcharged / Supercharged Strike, Blast, Guard)
   "Energy Slash": "能量斩",
   "Energy Cannon": "能量炮",
