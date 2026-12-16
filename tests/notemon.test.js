@@ -537,3 +537,163 @@ test('secret chains stay secret until found', () => {
   C.known = ['checkmate'];
   assert.strictEqual(E.incoming(C, 'finisher').why, 'combo');
 });
+
+// The monster's own Lucky / Double damage events.
+const monHit = (S, move = 'strike', right = false) => E.playTurn(S, move, right).find(s => s.fx === 'attack');
+test('a lucky monster crits its next attack for 1.5x, and the preview says so', () => {
+  const plain = battle(), lucky = battle(); lucky.mon.lucky = true;
+  const p = E.incoming(plain), l = E.incoming(lucky);
+  assert.strictEqual(l.hi, Math.round(p.hi * E.MON_CRIT));
+  const a = monHit(plain), b = monHit(lucky);
+  assert.strictEqual(b.dmgYou, Math.round(a.dmgYou * E.MON_CRIT));
+  assert.strictEqual(b.monBoost, 'lucky');
+  assert.ok(b.log.startsWith('Lucky crit! · '));
+  assert.ok(!lucky.mon.lucky, 'the bonus is spent');
+});
+
+test('a monster with double damage hits twice as hard, and Guard still softens it', () => {
+  const S = battle(); S.mon.double = true;
+  const seen = E.incoming(S, 'guard');
+  const plain = battle(), a = monHit(plain);
+  const st = monHit(S, 'guard', true);
+  assert.strictEqual(st.monBoost, 'double');
+  assert.ok(st.guarded);
+  assert.ok(st.dmgYou >= seen.lo && st.dmgYou <= seen.hi, 'the guarded preview matches what you take');
+  assert.ok(st.dmgYou < a.dmgYou * 2);
+  assert.ok(!S.mon.double);
+});
+
+test('the monster saves its bonus for an ordinary attack: not a heal, a mega attack or its ultimate', () => {
+  const S = battle(); S.mon.lucky = true;
+  for (const it of ['heal', 'mega', 'charge', 'ultimate']) {
+    S.mon.intent = it; S.mon.hp = S.mon.max - 20; S.you.hp = 100;
+    if (it === 'ultimate') S.mon.ultCharging = true;
+    const st = E.playTurn(S, 'strike', false).find(s => s.who === 'mon');
+    assert.ok(!st.monBoost, it);
+    assert.ok(S.mon.lucky, 'still waiting after ' + it);
+  }
+  S.mon.intent = 'jab'; S.mon.charged = false;
+  assert.strictEqual(monHit(S).monBoost, 'lucky');
+});
+
+test('a stunned monster keeps its bonus, and a new monster starts without one', () => {
+  const S = battle(); S.mon.double = true; S.mon.stun = true;
+  E.playTurn(S, 'strike', false);
+  assert.ok(S.mon.double);
+  S.mon.hp = 1; S.mon.intent = 'jab';
+  E.playTurn(S, 'strike', true);
+  assert.strictEqual(S.mi, 1);
+  assert.ok(!S.mon.double && !S.mon.lucky);
+});
+
+test('monster events set its bonus, one at a time', () => {
+  let seen = 0;
+  for (let i = 0; i < 3000; i++) {
+    const S = E.newBattle(names); S.turn = 5;
+    const ev = E.rollEvent(S); if (!ev || !ev.mon) continue;
+    seen++;
+    assert.strictEqual(ev.id === 'monLucky', S.mon.lucky);
+    assert.strictEqual(ev.id === 'monDouble', S.mon.double);
+    for (let j = 0; j < 40; j++) { const e2 = E.rollEvent(S); assert.ok(!e2 || !e2.mon, 'never two bonuses at once'); }
+  }
+  assert.ok(seen > 50);
+});
+
+// ---- charged moves: Strike, Blast and Guard while overcharged ----
+const avg = mv => { const M = E.MOVES[mv]; return (M.lo + M.hi) / 2 * (M.bolts || 1); };
+
+test('overcharged you get Energy Slash, Energy Cannon and Barrier Burst; supercharged the lightning ones', () => {
+  const S = battle();
+  S.you.energy = 3;
+  assert.deepStrictEqual(E.variantsFor(S), [], 'nothing until you are overcharged');
+  S.you.energy = 4; S.you.over = 'ultra';
+  assert.deepStrictEqual(E.variantsFor(S), ['eslash', 'ecannon', 'barrier']);
+  S.you.over = 'volt';
+  assert.deepStrictEqual(E.variantsFor(S), ['tstrike', 'lblast', 'sguard']);
+  assert.ok(!E.canUse(S, 'eslash'));
+  for (const mv of E.VARIANTS) { assert.strictEqual(E.questionsFor(mv), 3); assert.strictEqual(E.secondsFor(mv), 20); assert.ok(E.isTimed(mv) && !E.isUltra(mv)); }
+});
+
+test('charged moves hit harder than a combo but not as hard as the Finisher', () => {
+  const fin = (E.MOVES.finisher.lo + E.MOVES.finisher.hi) / 2;
+  const triple = (E.MOVES.strike.lo + E.MOVES.strike.hi); // Triple Strike: double a Strike
+  for (const mv of E.VARIANTS) {
+    const M = E.MOVES[mv], max = M.hi * (M.bolts || 1);
+    assert.ok(max <= E.MOVES.finisher.hi, mv + ' never beats the Finisher’s best');
+    if (!M.block && !M.stun) assert.ok(avg(mv) > triple, mv + ' beats Triple Strike on average');
+    assert.ok(avg(mv) < fin, mv + ' is below the Finisher on average');
+  }
+});
+
+test('a landed charged move spends only the extra energy, and the monster still acts', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 900; S.mon.shield = 20; S.mon.vanish = true; S.you.energy = 4; S.you.over = 'ultra';
+  const hp = S.you.hp;
+  const steps = E.playTurn(S, 'eslash', true, 3);
+  const hit = steps.find(s => s.variant === 'eslash');
+  assert.ok(hit && hit.fx === 'hit');
+  assert.ok(hit.dmg >= E.MOVES.eslash.lo && hit.dmg <= E.MOVES.eslash.hi);
+  assert.strictEqual(S.mon.shield, 0, 'Energy Slash cuts through the shield');
+  assert.strictEqual(S.mon.hp, 900 - hit.dmg, 'no dodge, nothing absorbed');
+  assert.strictEqual(S.you.energy, 3); assert.strictEqual(S.you.over, null);
+  assert.ok(E.canUse(S, 'finisher'), 'the Finisher is still ready');
+  assert.ok(S.you.hp < hp, 'not instant: the monster gets its turn');
+  assert.strictEqual(S.answered, 3); assert.strictEqual(S.correct, 3);
+});
+
+test('a missed charged move fizzles and spends the extra energy', () => {
+  const S = battle(); S.you.energy = 4; S.you.over = 'volt'; S.streak = 4; S.chain = ['strike'];
+  const steps = E.playTurn(S, 'lblast', false, 2);
+  assert.ok(steps.some(s => s.fx === 'fizzle' && s.kind === 'lblast'));
+  assert.strictEqual(S.you.energy, 3); assert.strictEqual(S.streak, 0); assert.deepStrictEqual(S.chain, []);
+  assert.strictEqual(S.answered, 3); assert.strictEqual(S.correct, 2);
+});
+
+test('Barrier Burst and Static Guard block the whole hit; Barrier Burst heals', () => {
+  for (const mv of ['barrier', 'sguard']) {
+    const S = battle(); S.mon.max = S.mon.hp = 900; S.you.energy = 4; S.you.over = mv === 'sguard' ? 'volt' : 'ultra'; S.you.hp = 50;
+    assert.strictEqual(E.incoming(S, mv).hi, 0);
+    const steps = E.playTurn(S, mv, true, 3);
+    const hit = steps.find(s => s.variant === mv);
+    assert.ok(hit.dmg >= E.MOVES[mv].lo);
+    assert.strictEqual(S.you.hp, 50 + (mv === 'barrier' ? 18 : 0));
+    assert.ok(steps.some(s => s.fx === 'attack' && s.dmgYou === 0));
+  }
+});
+
+test('Thunder Strike stuns; Lightning Blast is three bolts; Lucky and Double damage still count', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 900; S.you.energy = 4; S.you.over = 'volt';
+  const hp = S.you.hp;
+  const hit = E.playTurn(S, 'tstrike', true, 3).find(s => s.variant === 'tstrike');
+  assert.ok(hit.stunned); assert.strictEqual(S.you.hp, hp, 'stunned, so it skipped its turn');
+  S.you.energy = 4; S.you.over = 'volt'; S.you.double = true;
+  const b = E.playTurn(S, 'lblast', true, 3).find(s => s.variant === 'lblast');
+  assert.strictEqual(b.bolts.length, 3);
+  assert.strictEqual(b.dmg, b.bolts.reduce((a, x) => a + x, 0));
+  assert.ok(b.doubled && b.dmg >= E.MOVES.lblast.lo * 3 * 2);
+  S.you.energy = 4; S.you.over = 'ultra'; S.you.lucky = true;
+  const c = E.playTurn(S, 'ecannon', true, 3).find(s => s.variant === 'ecannon');
+  assert.ok(c.crit && c.sure && c.dmg >= Math.round(E.MOVES.ecannon.lo * 1.5));
+});
+
+// Timed moves (Ultras, charged Finishers) skip questions that need working out: nobody solves an equation in 7 s.
+test('needsWorking spots equations and calculations, but not quick recall', () => {
+  const work = ['Solve 2x + 3 = 11', 'If 2x + 3 = 11, what is x?', 'Simplify (3x^2)(2x)', 'What is 347 × 29?',
+    'What is 3(4 - 1)^2?', 'x² - 5x + 6 = 0. What are the roots?', 'Resuelve 3x - 4 = 5', 'What is 12 + 7 - 3?',
+    'What is 2.5 × 4?', 'What is the integral of 2x dx?', '次の方程式を解け: 2x+1=5', 'What is 15% of 80?',
+    'Find x when 4x = 20', 'What is 1/2 + 1/3?', 'Calculate the area of a 3 m by 4 m room', 'Löse die Gleichung 5y = 15'];
+  const quick = ['What is 7 × 8?', 'What does c stand for in E = mc²?', 'What is the formula for the area of a circle?',
+    'In what year did WW2 end?', 'What is the derivative of sin x?', 'Who wrote Animal Farm?',
+    'What is the pH of pure water at 25 °C?', 'What is a self-esteem boost?', 'WWI lasted 1914–1918. Who won?',
+    'Which pages, 120-135?', 'What is a quadratic equation?'];
+  for (const q of work) assert.ok(E.needsWorking({ q, choices: ['a', 'b'], answer: 0 }), q);
+  for (const q of quick) assert.ok(!E.needsWorking({ q, choices: ['a', 'b'], answer: 0 }), q);
+  assert.ok(E.needsWorking({ q: 'What is y if 3y - 1 = 8?', choices: ['y = 3', 'y = 2'], answer: 0 }));
+  assert.ok(E.WORKING_SECONDS > E.CHARGED_SECONDS && E.WORKING_SECONDS > E.ULTRA_SECONDS);
+});
+
+test('every timed move draws its questions through the quick-recall picker', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/notemon.js'), 'utf8');
+  const ultra = src.slice(src.indexOf('async function askUltra'), src.indexOf('let scene = null'));
+  assert.ok(/nextQuick\(\)/.test(ultra) && !/nextQ\(\)/.test(ultra));
+  assert.ok(/needsWorking\(item\)/.test(ultra), 'a worked-out fallback question gets the longer clock');
+});
