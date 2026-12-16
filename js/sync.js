@@ -10,10 +10,16 @@
 // has the later progressAt keeps its progress fields; everything else (name, binder, lecture, …) comes from the
 // copy saved last, as before. Opening a roadmap or creating its first empty step is not progress, so an old
 // copy that was only looked at can never undo work done elsewhere.
+//
+// Where a set lives (its binder and folder) has its own clock too: placedAt, stamped whenever the set is moved.
+// A copy that was held in memory for a while (the background lecture and audio job holds one for minutes)
+// used to put the set back where it was when the job started, out of the binder it had been moved into since.
+// beforeSave() runs on every save on this device and keeps whatever the stored copy has that is newer.
 const Sync = (() => {
   // Everything mastery depends on travels together: topic ids, the roadmap, and the items that carry a topic
   // id, "Not needed" marks and the questions review steps added.
   const PROGRESS = ['topics', 'roadmap', 'cards', 'questions', 'written', 'checked', 'roadmapResetAt'];
+  const PLACE = ['binder', 'folder', 'placedAt'];
   const num = x => (typeof x === 'number' && isFinite(x)) ? x : 0;
 
   function progressAt(c) {
@@ -50,11 +56,33 @@ const Sync = (() => {
     const pl = progressAt(local), pr = progressAt(remote);
     const ahead = pr > pl ? remote : pl > pr ? local : newer;
     const stats = mergeStats(local.stats, remote.stats);
-    if (ahead === newer && same(stats, newer.stats)) return newer;
+    const placed = num(remote.placedAt) > num(local.placedAt) ? remote : num(local.placedAt) > num(remote.placedAt) ? local : newer;
+    if (ahead === newer && placed === newer && same(stats, newer.stats)) return newer;
     const out = Object.assign({}, newer);
-    if (ahead !== newer) for (const k of PROGRESS) { if (k in ahead) out[k] = ahead[k]; else delete out[k]; }
+    if (ahead !== newer) copy(out, ahead, PROGRESS);
+    if (placed !== newer) copy(out, placed, PLACE);
     if (stats !== undefined) out.stats = stats;
     return out;
+  }
+  function copy(out, from, keys) { for (const k of keys) { if (k in from) out[k] = from[k]; else delete out[k]; } }
+
+  // Moving a set: record where it went and when.
+  function place(c, binderId, folderId, at = Date.now()) {
+    if (binderId) c.binder = binderId; else delete c.binder;
+    if (binderId && folderId) c.folder = folderId; else delete c.folder;
+    c.placedAt = at;
+    return c;
+  }
+
+  // next is about to replace stored (the copy already saved on this device). Changes next in place so a stale
+  // copy can't move the set back out of its binder or folder, or undo progress and stats made since it was read.
+  function beforeSave(next, stored) {
+    if (!next || !stored || stored === next) return next;
+    if (num(stored.placedAt) > num(next.placedAt)) copy(next, stored, PLACE);
+    if (progressAt(stored) > progressAt(next)) copy(next, stored, PROGRESS);
+    const stats = mergeStats(next.stats, stored.stats);
+    if (stats !== undefined) next.stats = stats;
+    return next;
   }
 
   // Same content? Key order, audio clips and the save time don't count.
@@ -69,6 +97,6 @@ const Sync = (() => {
   }
   const same = (a, b) => stable(a, true) === stable(b, true);
 
-  return { merge, progressAt, same };
+  return { merge, progressAt, same, place, beforeSave };
 })();
 if (typeof module !== 'undefined') module.exports = Sync;
