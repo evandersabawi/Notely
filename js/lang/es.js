@@ -1195,4 +1195,6 @@ I18N.register('es', {
   "Slow and heavy. Its stomps break your chain.": "Lento y pesado. Sus pisotones rompen tu cadena.",
   "Turns back time to undo your damage.": "Hace retroceder el tiempo para deshacer tu daño.",
   "Inks you, and the tide keeps rising.": "Te mancha de tinta, y la marea no deja de subir.",
+  "Pick a different move.": "Elige otro movimiento.",
+  "Back to moves": "Volver a los movimientos",
 });

@@ -1195,4 +1195,6 @@ I18N.register('zh', {
   "Slow and heavy. Its stomps break your chain.": "又慢又重，它的践踏会打断你的连击。",
   "Turns back time to undo your damage.": "让时间倒流，抵消你造成的伤害。",
   "Inks you, and the tide keeps rising.": "向你喷墨，潮水还会不断上涨。",
+  "Pick a different move.": "换一个招式吧。",
+  "Back to moves": "返回招式",
 });
