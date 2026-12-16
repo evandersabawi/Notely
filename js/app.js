@@ -68,7 +68,11 @@
     const day = localDay(); u.activeDays = u.activeDays || []; if (!u.activeDays.includes(day)) u.activeDays.push(day);
     switch (r.type) {
       case 'flash': c.stats.flashRuns = (c.stats.flashRuns || 0) + 1; s.flashRuns++; s.cardsStudied += r.cards; s.xp += r.cards * 2; break;
-      case 'notemon': c.stats.notemonBest = Math.max(c.stats.notemonBest || 0, r.caught); s.monstersCaught += r.caught; if (r.won) s.notemonWins++; s.xp += r.caught * 15 + (r.won ? 50 : 0); break;
+      case 'notemon': c.stats.notemonBest = Math.max(c.stats.notemonBest || 0, r.caught); s.monstersCaught += r.caught; if (r.won) s.notemonWins++; s.xp += r.caught * 15 + (r.won ? 50 : 0);
+        // The Notemon page's collection: which species you've caught, and how often. Best hit across all battles.
+        if (r.species) { s.dex = s.dex || {}; r.species.forEach(k => { s.dex[k] = (s.dex[k] || 0) + 1; }); }
+        if (r.bestHit) s.notemonBestHit = Math.max(s.notemonBestHit || 0, r.bestHit);
+        break;
       case 'quiz': c.stats.quizBest = Math.max(c.stats.quizBest || 0, r.pct); s.quizzes++; s.quizPctTotal += r.pct; s.quizBest = Math.max(s.quizBest, r.pct); s.xp += r.score * 10; break;
       case 'mastery': s.topicsMastered = (s.topicsMastered || 0) + r.topics; s.xp += r.topics * 30 + (r.complete ? 100 : 0); if (r.complete) c.stats.mastered = true; break;
       case 'lecture': c.stats.lectures = (c.stats.lectures || 0) + 1; s.lectures = (s.lectures || 0) + 1; s.xp += 20; break;
@@ -187,6 +191,7 @@
 
   // ---------- router ----------
   let cleanup = null;
+  let battleFrom = 'creations'; // where a Notemon battle's Back button leads: the Notemon page, Home or Your creations
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
     const [path, id, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -208,16 +213,16 @@
     switch (path) {
       case 'login': return renderAuth('login');
       case 'signup': return renderAuth('signup');
-      case 'creations': setNav('creations'); return renderCreations(id, sub);
+      case 'creations': setNav('creations'); battleFrom = 'creations'; return renderCreations(id, sub);
       case 'create': setNav('create'); return renderCreate();
       case 'settings': setNav('settings'); renderSettings(); if (id === 'key') focusKey(); return;
       case 'roadmap': setNav(''); return renderPlay(id, 'roadmap', sub);
-      case 'notemon': setNav(''); return renderPlay(id, 'notemon');
+      case 'notemon': setNav('notemon'); if (!id) { battleFrom = 'notemon'; return renderNotemonHub(); } return renderPlay(id, 'notemon');
       case 'lecture': setNav(''); return renderPlay(id, 'lecture');
       // Links from before the roadmap: Study opened the set's game mode, Quiz the quiz. Both lead to the roadmap now.
       case 'study': return studyLink(id);
       case 'quiz': location.replace(`#roadmap/${id}`); return;
-      default: setNav('home'); return renderHome(id === 'start');
+      default: setNav('home'); battleFrom = 'home'; return renderHome(id === 'start');
     }
   }
   window.addEventListener('hashchange', route);
@@ -1010,6 +1015,118 @@
     u.avatar = a; markStep(u, 'avatar'); saveUser(u); renderChrome(); renderHome();
   }
 
+  // ---------- Notemon hub ----------
+  // Notemon has its own page (#notemon, in the sidebar) and a banner on Home, so it isn't just a small button on
+  // each set. The page shows a monster parade, your Notemon stats, a collection of the 10 species you've caught
+  // (u.stats.dex = { speciesIndex: timesCaught }, filled in from each battle's result) and the sets to battle with.
+  const NM_SPECIES = [
+    ['Slime', 'Tough and squishy. Patches itself up.'],
+    ['Bat', 'Bites twice and screeches.'],
+    ['Cyclops', 'Winds up huge eye beams.'],
+    ['Ghost', 'Vanishes to dodge your hits and drains your energy.'],
+    ['Dragon', 'Breathes fire and roars.'],
+    ['Puffcap', 'A sleepy mushroom that puffs poison spores.'],
+    ['Crab', 'Pinches twice. Its spiky shell pricks back.'],
+    ['Golem', 'Slow and heavy. Its stomps break your chain.'],
+    ['Clockwork Owl', 'Turns back time to undo your damage.'],
+    ['Kraken', 'Inks you, and the tide keeps rising.'],
+  ];
+  const NM_PARADE = [1, 3, 4, 6, 9]; // the dragon (4) stands in the middle, as the boss
+  const dexOf = u => (u.stats && u.stats.dex) || {};
+  const dexCount = u => Object.keys(dexOf(u)).filter(k => dexOf(u)[k] > 0).length;
+  // A monster with its own idle animation (the battle's .mon-N rules), optionally hidden as a silhouette.
+  const nmSprite = (k, cls = '') => `<span class="mon mon-${k} nm-mon ${cls}">${Icons.monster(k)}</span>`;
+  // Quick battle uses the set you used most recently; with no sets yet, the sample set.
+  const recentSet = list => list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))[0];
+  async function quickBattle(u, list, btn) {
+    let c = recentSet(list);
+    if (!c) { if (btn) btn.disabled = true; c = await sampleCreation(u); await putC(c); toast('Sample added'); }
+    battleFrom = location.hash.startsWith('#notemon') ? 'notemon' : 'home';
+    location.hash = `#notemon/${c.id}`;
+  }
+  function nmBannerHTML(u, list) {
+    const found = dexCount(u), s = u.stats;
+    const dots = NM_SPECIES.map((_, k) => `<i class="${dexOf(u)[k] ? 'on' : ''}"></i>`).join('');
+    return `<section class="nm-banner" aria-labelledby="nm-banner-title">
+      <div class="nm-banner-stage" aria-hidden="true">${NM_PARADE.map((k, i) => nmSprite(k, i === 2 ? 'boss' : '')).join('')}<span class="nm-ground"></span></div>
+      <div class="nm-banner-text">
+        <span class="nm-eyebrow">${I('notemon')} Notemon</span>
+        <h2 id="nm-banner-title">Battle monsters with what you know</h2>
+        <p>Every right answer lands a hit. Chain combos, fire Finishers and catch all five.</p>
+        <div class="nm-dex-dots" title="${found} of 10 monsters found"><span class="nm-dots">${dots}</span><small>${found} of 10 monsters found</small>${s.notemonWins ? `<small class="nm-sep">${s.notemonWins} battles won</small>` : ''}</div>
+      </div>
+      <div class="nm-banner-actions">
+        <button type="button" class="btn battle big" id="nmQuick">${I('swords')} ${list.length ? 'Quick battle' : 'Try a battle'}</button>
+        <a class="btn nm-link" href="#notemon">Open Notemon ${I('arrowRight')}</a>
+      </div>
+    </section>`;
+  }
+  async function renderNotemonHub() {
+    const u = currentUser();
+    const list = mine(await Store.all(), u);
+    const s = u.stats, dex = dexOf(u), found = dexCount(u);
+    const sets = list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    const q = recentSet(list);
+    const stats = [
+      ['swords', s.monstersCaught || 0, 'monsters caught'],
+      ['trophy', s.notemonWins || 0, 'battles won'],
+      ['notemon', `${found}/10`, 'species found'],
+      ['zap', s.notemonBestHit || '–', 'best hit'],
+    ];
+    const ults = window.NotemonEngine ? NotemonEngine.ULTS : [];
+    const setRow = c => {
+      const st = c.stats || {};
+      const caught = st.notemonBest ? `<span class="nm-set-best">${I('swords')} Best: ${st.notemonBest}/5 caught</span>` : '<span class="nm-set-best muted">Not battled yet</span>';
+      return `<li class="nm-set">
+        <span class="nm-set-cover">${c.cover ? `<img src="${c.cover}" alt="">` : `<span>${esc(Cover.emoji(c))}</span>`}</span>
+        <span class="nm-set-text"><b class="nm-set-name">${esc(c.name)}</b>${caught}</span>
+        <a class="btn battle" href="#notemon/${c.id}" data-nmset>${I('swords')} Battle</a>
+      </li>`;
+    };
+    app.innerHTML = `<section class="nm-hub">
+      <div class="nm-hero">
+        <div class="nm-hero-text">
+          <span class="nm-eyebrow">${I('notemon')} Notemon</span>
+          <h1>Battle your notes</h1>
+          <p>Turn any set into a monster battle. Every right answer lands a hit, moves chain into combos, and each monster you beat is yours to keep.</p>
+          <div class="row nm-hero-actions">
+            <button type="button" class="btn battle big" id="nmQuick">${I('swords')} ${q ? 'Quick battle' : 'Try a battle'}</button>
+            ${sets.length > 1 ? `<a class="btn nm-link" href="#nm-sets" id="nmPick">Pick a set ${I('arrowRight')}</a>` : ''}
+          </div>
+          ${q ? `<small class="nm-quick-note"><span>Quick battle uses</span> <b class="nm-set-name">${esc(q.name)}</b></small>` : '<small class="nm-quick-note">No sets yet, so you\'ll battle with the sample set.</small>'}
+        </div>
+        <div class="nm-hero-stage" aria-hidden="true">${NM_PARADE.map((k, i) => nmSprite(k, i === 2 ? 'boss' : '')).join('')}<span class="nm-ground"></span></div>
+      </div>
+
+      <dl class="stat-list nm-stats">${stats.map(([i, v, l]) => `<div><dt>${I(i)} ${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+
+      <div class="section-head"><h2>Monster collection</h2><span class="nm-found">${found} of 10 monsters found</span></div>
+      <p class="muted nm-dex-hint">${found ? 'Catch every species to complete your collection.' : 'Beat monsters in a battle to catch them. Each new species you catch shows up here.'}</p>
+      <ul class="nm-dex">${NM_SPECIES.map(([name, blurb], k) => {
+        const n = dex[k] || 0;
+        return n ? `<li class="nm-card got">
+            <div class="nm-card-art">${nmSprite(k)}</div>
+            <b>${esc(name)}</b>
+            <p>${esc(blurb)}</p>
+            ${ults[k] ? `<span class="nm-ult" title="Ultimate">${I('burst')} <span>${esc(ults[k])}</span></span>` : ''}
+            <span class="nm-count">×${n}</span>
+          </li>` : `<li class="nm-card">
+            <div class="nm-card-art">${nmSprite(k, 'shadow')}</div>
+            <b>???</b>
+            <p>Not caught yet</p>
+          </li>`;
+      }).join('')}</ul>
+
+      <div class="section-head" id="nm-sets"><h2>Choose a set to battle</h2>${sets.length ? `<a href="#create">${I('plus')} New set</a>` : ''}</div>
+      ${sets.length ? `<ul class="nm-sets">${sets.map(setRow).join('')}</ul>`
+        : `<div class="empty small"><p>Make a set from your notes, then battle monsters with its questions.</p><div class="row center"><a class="btn primary" href="#create">${I('plus')} Create your first set</a></div></div>`}
+    </section>`;
+    app.querySelector('#nmQuick').onclick = e => quickBattle(u, list, e.currentTarget);
+    const pick = app.querySelector('#nmPick');
+    if (pick) pick.onclick = e => { e.preventDefault(); app.querySelector('#nm-sets').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    app.querySelectorAll('[data-nmset]').forEach(a => a.onclick = () => { battleFrom = 'notemon'; });
+  }
+
   // ---------- Home ----------
   async function renderHome(scrollToStart) {
     const u = currentUser();
@@ -1044,6 +1161,8 @@
 
       ${getStartedHTML(u)}
 
+      ${nmBannerHTML(u, list)}
+
       <h2 class="section-label">Your stats</h2>
       <dl class="stat-list">${stats.map(([i, v, l]) => `<div><dt>${I(i, i === 'flame' && v > 0 ? 'gold' : '')} ${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 
@@ -1052,6 +1171,7 @@
         : `<div class="empty small"><p>No notes yet. Snap photos of your notes and Claude will turn them into a game.</p><div class="row center"><a class="btn primary" href="#create">${I('plus')} Create your first set</a><button class="btn ghost" id="sample">Load a sample</button></div></div>`}
     </section>`;
     app.querySelector('#avatarBtn').onclick = () => chooseAvatar(u);
+    app.querySelector('#nmQuick').onclick = e => quickBattle(u, list, e.currentTarget);
     wireGetStarted(u, list, scrollToStart);
     app.querySelector('#editName').onclick = () => renameFlow(u, renderHome);
     const smp = app.querySelector('#sample'); if (smp) smp.onclick = async () => { await putC(await sampleCreation(u)); toast('Sample added'); renderHome(); };
@@ -1512,7 +1632,7 @@
         ${lectureNote}
         <div class="row tile-actions">
           ${roadmapButton(c)}
-          <a class="btn secondary" href="#notemon/${c.id}">${I('swords')} Notemon</a>
+          <a class="btn battle" href="#notemon/${c.id}">${I('notemon')} Notemon</a>
           <a class="btn secondary" href="#lecture/${c.id}">${I('lecture')} Lecture</a>
         </div>
       </div>
@@ -2040,7 +2160,7 @@
   // ---------- Roadmap / Notemon / Lecture ----------
   const PLAY = {
     roadmap: { name: 'Roadmap', icon: 'route' },
-    notemon: { name: 'Notemon', icon: 'swords' },
+    notemon: { name: 'Notemon', icon: 'notemon' },
     lecture: { name: 'Lecture', icon: 'lecture' },
   };
   async function renderPlay(id, kind, sub) {
@@ -2048,8 +2168,10 @@
     if (!c) { app.innerHTML = `<section class="empty"><p>That set no longer exists.</p><a class="btn primary" href="#creations">Back</a></section>`; return; }
     const m = PLAY[kind];
     // Inside a roadmap step, Back leads to the roadmap; elsewhere to the set list.
-    const back = kind === 'roadmap' && sub ? `<a class="btn ghost" href="#roadmap/${c.id}">${I('arrowLeft')} Roadmap</a>` : `<a class="btn ghost" href="#creations">${I('arrowLeft')} Back</a>`;
-    const other = kind === 'roadmap' ? `<a class="btn ghost" href="#notemon/${c.id}">${I('swords')} Notemon</a>` : `<a class="btn ghost" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
+    // A battle started from the Notemon page or Home goes back there.
+    const backTo = kind === 'notemon' ? battleFrom : 'creations';
+    const back = kind === 'roadmap' && sub ? `<a class="btn ghost" href="#roadmap/${c.id}">${I('arrowLeft')} Roadmap</a>` : `<a class="btn ghost" href="#${backTo}">${I('arrowLeft')} Back</a>`;
+    const other = kind === 'roadmap' ? `<a class="btn battle small" href="#notemon/${c.id}">${I('swords')} Notemon battle</a>` : `<a class="btn ghost" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
     app.innerHTML = `<section class="play ${kind === 'roadmap' && !sub ? 'wide' : ''}">
       <div class="play-head">
         ${back}
