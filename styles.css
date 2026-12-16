@@ -1279,6 +1279,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .cine-gust { transform-origin: 0 50%; border-radius: 999px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent); }
 .cine-dmg { display: flex !important; align-items: center; justify-content: center; font-weight: 900; font-style: italic; letter-spacing: -.02em; color: #ffe27a;
   -webkit-text-stroke: 2px #6b3d00; text-shadow: 0 4px 0 #6b3d00, 0 0 24px rgba(255,190,60,.9); white-space: nowrap; }
+.cine-dmg.tag { letter-spacing: .08em; font-style: normal; }
 .cine-dmg.big { color: #e8f4ff; -webkit-text-stroke: 2px #0b2a6b; text-shadow: 0 5px 0 #0b2a6b, 0 0 30px rgba(77,163,255,1); }
 .cine-mote { border-radius: 50%; background: #d6ecff; box-shadow: 0 0 10px 2px rgba(77,163,255,.95); }
 .cine-mote.gold { background: #fff3c4; box-shadow: 0 0 10px 2px rgba(255,200,60,.95); }

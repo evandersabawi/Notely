@@ -212,8 +212,6 @@
   // A big number popping up at `at`. kind: '' (gold damage), 'big' (blue), 'heal' (green), 'hurt' (red), 'small'.
   // With `fade` (ms), the number drifts up and fades after that long (for bursts of many small hits).
   function damage(c, t, at, text, kind = '', fade = 0) {
-    const bo = c.boost || {};
-    if (c.dmg && text === '-' + c.dmg && (bo.crit || bo.doubled)) text = (bo.crit ? '★ ' : '') + text + (bo.doubled ? ' ×2' : '');
     const { tl, FS } = c, big = kind === 'big', k = big ? 0.78 : kind === 'small' || kind === 'hurt' ? 0.42 : 0.6;
     const e = put(c.fx, 'cine-dmg ' + kind, at.x, at.y, FS * 3, FS * (big ? 1 : 0.8));
     e.style.fontSize = FS * k + 'px';
@@ -222,6 +220,18 @@
     tl.key(e, t + 150, { opacity: 1, transform: 'scale(1.35)' }, 'cubic-bezier(.2,.9,.3,1.3)');
     tl.key(e, t + 280, { opacity: 1, transform: 'scale(1)' }, 'ease-out');
     if (fade) tl.key(e, t + 280 + fade, { opacity: 0, transform: `translateY(${-FS * 0.35}px) scale(.9)` }, 'ease-in');
+    // A crit or double damage gets a small tag under the main number (kept separate so the number doesn't widen).
+    const bo = c.boost || {};
+    if (c.dmg && text === '-' + c.dmg && (bo.crit || bo.doubled) && !c.tagged) {
+      c.tagged = true;
+      const g = put(c.fx, 'cine-dmg tag', at.x, at.y + FS * 0.62, FS * 3, FS * 0.4);
+      g.style.fontSize = FS * 0.26 + 'px';
+      g.textContent = bo.crit && bo.doubled ? '★ CRITICAL ×2' : bo.crit ? '★ CRITICAL' : 'DOUBLE ×2';
+      tl.key(g, t + 199, { opacity: 0, transform: 'scale(.3)' });
+      tl.key(g, t + 330, { opacity: 1, transform: 'scale(1.2)' }, 'cubic-bezier(.2,.9,.3,1.3)');
+      tl.key(g, t + 450, { opacity: 1, transform: 'scale(1)' }, 'ease-out');
+      if (fade) tl.key(g, t + 450 + fade, { opacity: 0 }, 'ease-in');
+    }
   }
   // Fade in the stage and fly both fighters from their spots in the battle to the middle. Ends at 680 ms.
   // q < 1 plays it faster (the combos use 0.6).
