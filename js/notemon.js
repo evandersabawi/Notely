@@ -116,6 +116,59 @@
     { jab: 3, double: 2, ink: 2, tide: 2 },               // 9 kraken: inks you so you can't see it coming, the tide keeps rising
   ];
   const SPECIES_COUNT = SPECIES.length, LINEUP = 5;
+  // ---------------- names ----------------
+  // Each set's monsters are named after its subject, and each name has to suit the creature it's on: a clockwork
+  // owl is never "Pathosaurus Rex". New sets get one name per species from Claude (monsters: [{species, name}]).
+  // Older sets only have 5 names written before species were drawn at random, so they get a name built here from
+  // the set's subject instead, in that species' style. The same set and species always get the same name.
+  const SPECIES_KEYS = ['slime', 'bat', 'cyclops', 'ghost', 'dragon', 'mushroom', 'crab', 'golem', 'owl', 'kraken'];
+  // {W}: a word from the subject ("Rhetoric"); {s}: its first syllable or two, for blends ("Rhet").
+  const NAME_STYLES = [
+    ['{W} Slime', '{s}oozle', 'Gloopy {W}', '{s}goo'],                         // 0 slime
+    ['Count {W}', '{s}bat', '{W} Nightwing', 'Fangs of {W}'],                  // 1 bat
+    ['One-Eyed {W}', '{s}oclops', '{W} Eye', 'Big-Eye {W}'],                   // 2 cyclops
+    ['{W} Phantom', '{s}oghoul', 'Boo-{W}', 'Ghost of {W}'],                    // 3 ghost
+    ['{W} Wyrm', '{s}odrake', '{W} Dragon', 'Flamejaw {W}'],                   // 4 dragon
+    ['{W} Puffcap', '{s}oshroom', 'Spore of {W}', 'Toadstool {W}'],            // 5 mushroom
+    ['Sir {W} Pincer', '{s}ocrab', '{W} Snapper', 'Clawdius {W}'],             // 6 crab
+    ['{W} Golem', '{s}olith', 'Boulder {W}', 'Stone {W}'],                     // 7 golem
+    ['Professor {W} Hoot', '{s}owl', 'Tick-Tock {W}', 'Hoot of {W}'],          // 8 clockwork owl
+    ['{W} Kraken', '{s}otopus', '{W} Tentacle', 'Inky {W}'],                    // 9 kraken
+  ];
+  const DULL = new Set(['and', 'the', 'for', 'with', 'from', 'into', 'about', 'notes', 'note', 'class', 'lesson', 'unit', 'chapter', 'intro', 'introduction', 'review', 'quiz', 'test', 'exam', 'study', 'part', 'week', 'basics', 'reading', 'comprehension', 'untitled', 'des', 'les', 'del', 'los', 'las', 'der', 'die', 'das', 'und', 'una', 'con', 'per', 'della']);
+  const hashStr = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  // Words from the subject and title worth naming a monster after: Latin letters only (so blends stay readable),
+  // 4+ letters, not filler like "notes" or "unit".
+  function nameWords(set) {
+    const words = [];
+    for (const src of [set && set.subject, set && set.name, ...((set && set.topics) || []).map(t => t && t.name)]) {
+      for (const w of String(src || '').split(/[^A-Za-zÀ-ÿ'-]+/)) {
+        const clean = w.replace(/^['-]+|['-]+$/g, '');
+        if (clean.length >= 4 && !DULL.has(clean.toLowerCase()) && !words.some(x => x.toLowerCase() === clean.toLowerCase())) words.push(clean[0].toUpperCase() + clean.slice(1));
+      }
+    }
+    return words;
+  }
+  // "Rhetoric" -> "Rhet", "Photosynthesis" -> "Phot", "Biology" -> "Bi": up to the first consonant after a vowel run,
+  // never ending in a vowel (the blend endings start with "o" or a consonant of their own).
+  function stem(word) {
+    const m = /^[^aeiouyà-ÿ]*[aeiouyàáâãäåèéêëìíîïòóôõöùúûü]+[^aeiouyàáâãäåèéêëìíîïòóôõöùúûü]?/i.exec(word);
+    return (m ? m[0] : word.slice(0, 4)).replace(/[aeiouyàáâãäåèéêëìíîïòóôõöùúûü]+$/i, '') || word.slice(0, 3);
+  }
+  function monsterName(set, sp) {
+    sp = ((sp % SPECIES_COUNT) + SPECIES_COUNT) % SPECIES_COUNT;
+    const own = ((set && set.monsters) || []).find(m => m && m.name && m.species === SPECIES_KEYS[sp]);
+    if (own) return String(own.name);
+    const words = nameWords(set), seed = hashStr(((set && set.id) || '') + ':' + sp);
+    const styles = NAME_STYLES[sp];
+    if (!words.length) return ['Wild Slime', 'Wild Bat', 'Wild Cyclops', 'Wild Ghost', 'Wild Dragon', 'Wild Puffcap', 'Wild Crab', 'Wild Golem', 'Clockwork Owl', 'Wild Kraken'][sp];
+    const W = words[seed % words.length], s = stem(W);
+    const style = styles[(seed >>> 8) % styles.length];
+    // A blend only works when the stem is a real syllable; otherwise use a whole-word style.
+    const pick = style.includes('{s}') && s.length < 3 ? styles.find(x => !x.includes('{s}')) : style;
+    return pick.replace('{W}', W).replace('{s}', s);
+  }
+
   // Every monster has one ultimate per fight. It takes half your current HP (so on its own it can never knock you
   // out) and ignores fury and rage. It is always telegraphed: the monster spends a whole turn charging it (doing
   // nothing else), then fires on the next turn. A landed Guard cuts it to a fifth of your HP, Counter dodges it,
@@ -577,7 +630,7 @@
       secretsPerGame: +(secrets / runs).toFixed(2), ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  const Engine = { MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -587,13 +640,14 @@
   const fillName = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 
   function notemon(root, c, ctx) {
-    const names = (c.monsters && c.monsters.length ? c.monsters : []).slice(0, 5).map(m => m.name);
-    while (names.length < 5) names.push('Wild Notemon ' + (names.length + 1));
+    // Five slots; each gets its name once its species is drawn, so the name always fits the creature.
+    const names = ['', '', '', '', ''];
     // Questions marked "Not needed" are left out, unless that would leave the battle with none at all.
     const fresh = () => { const p = buildMC(c); return p.length ? p : buildMC(c, { all: true }); };
     let pool = fresh(), qi = 0, alive = true;
     const nextQ = () => { if (qi >= pool.length) { pool = fresh(); qi = 0; } return pool[qi++]; };
     const S = newBattle(names);
+    S.lineup.forEach((sp, i) => { if (i < names.length) names[i] = monsterName(c, sp); });
     // Secret combos you've found stay found, across battles, on this device.
     const SECRET_KEY = 'notely.notemon.secrets';
     const loadKnown = () => { try { const v = JSON.parse(localStorage.getItem(SECRET_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
