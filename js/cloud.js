@@ -274,14 +274,32 @@ const Cloud = (() => {
   }
 
   // ---------- study sets ----------
+  // Every save reads the cloud copy first and merges it in (js/sync.js), so a device with an old copy of a set
+  // can't wipe out roadmap progress or mastery that another device saved since.
+  let onMerged = null;
+  async function pushMerged(c) {
+    if (!user || c.owner !== user.uid) return;
+    const ref = D('users', user.uid, 'creations', c.id);
+    let data = strip(c);
+    try {
+      const snap = await F.getDoc(ref);
+      const remote = snap.exists() ? snap.data() : null;
+      if (remote && !remote.deleted) {
+        const m = Sync.merge(data, remote);
+        if (!Sync.same(m, data)) { data = strip(m); if (onMerged) onMerged(JSON.parse(JSON.stringify(data))); }
+      }
+    } catch (e) { console.warn('Could not read the cloud copy before saving', e); }
+    data.updatedAt = Date.now();
+    await F.setDoc(ref, data);
+  }
   function pushCreation(c) {
     if (!user || !c || c.owner !== user.uid) return;
     clearTimeout(saveTimers.get(c.id));
-    saveTimers.set(c.id, setTimeout(() => { if (!user || c.owner !== user.uid) return; const data = strip(c); data.updatedAt = Date.now(); F.setDoc(D('users', user.uid, 'creations', c.id), data).catch(e => console.warn('Cloud save failed', e)); }, 1200));
+    saveTimers.set(c.id, setTimeout(() => { saveTimers.delete(c.id); pushMerged(c).catch(e => console.warn('Cloud save failed', e)); }, 1200));
   }
   async function pushNow(c) { if (!user) return; const data = strip(c); data.updatedAt = Date.now(); await F.setDoc(D('users', user.uid, 'creations', c.id), data); }
   async function deleteCreation(id) { if (!user) return; clearTimeout(saveTimers.get(id)); saveTimers.delete(id); try { await F.setDoc(D('users', user.uid, 'creations', id), { id, deleted: true, updatedAt: Date.now() }); } catch (e) { console.warn(e); } }
   async function pullCreations() { if (!user) return []; const snaps = await F.getDocs(F.collection(db, 'users', user.uid, 'creations')); return snaps.docs.map(d => d.data()); }
 
-  return { enabled, init, profile, user: () => user, signUp, signIn, signOut, recoveryInfo, resetByEmail, resetByAnswer, changePassword, setSecurityQuestion, changeUsername, changeEmail, deleteAccount, saveProfile, pushCreation, pushNow, deleteCreation, pullCreations, verifySelf, searchUsers, questionFor, openOther, friendly, isEmail };
+  return { enabled, init, profile, user: () => user, signUp, signIn, signOut, recoveryInfo, resetByEmail, resetByAnswer, changePassword, setSecurityQuestion, changeUsername, changeEmail, deleteAccount, saveProfile, pushCreation, pushNow, deleteCreation, onMerged: fn => { onMerged = fn; }, pullCreations, verifySelf, searchUsers, questionFor, openOther, friendly, isEmail };
 })();
