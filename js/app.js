@@ -192,6 +192,7 @@
     if (path !== 'create') clearDoneJobs();
     window.scrollTo(0, 0);
     openDrawer(false);
+    delete document.body.dataset.auth;
     renderChrome();
     const u = currentUser();
     // The landing page: the site's root for signed-out visitors, and #welcome for anyone.
@@ -326,6 +327,7 @@
   // ---------- auth screens ----------
   function renderAuth(kind) {
     setNav('');
+    document.body.dataset.auth = kind === 'signup' ? 'signup' : 'login'; // phones hide the top-bar button for this page
     if (Cloud.enabled()) return kind === 'signup' ? renderCloudSignup() : kind === 'reset' ? renderCloudReset() : renderCloudLogin();
     const list = users();
     if (kind === 'signup') return renderSignup(list);
