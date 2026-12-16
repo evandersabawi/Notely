@@ -1069,6 +1069,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .rm-node:last-child::before { display: none; }
 .rm-node.done::before, .rm-node.skipped::before { background: var(--accent); }
 .rm-node.ahead::before { background: none; border-left: 2px dashed var(--line); width: 0; }
+.rm-node:has(+ .rm-node.goal.reached)::before { background: var(--gold); } /* the line into the trophy once the set is mastered */
 .rm-dot { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line); background: var(--bg); display: inline-flex; align-items: center; justify-content: center; color: var(--muted); position: relative; z-index: 1; }
 .rm-dot .ico { width: 16px; height: 16px; }
 .rm-node.done .rm-dot { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
