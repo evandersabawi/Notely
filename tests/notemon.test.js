@@ -477,3 +477,15 @@ test('double damage doubles a charged Finisher', () => {
   const hit = E.playTurn(S, 'stormfin', true, 5).find(s => s.fx === 'ultra');
   assert.ok(hit.doubled && hit.dmg >= E.MOVES.stormfin.lo * 2);
 });
+
+test('basic moves draw a different look each time, never the same twice in a row', () => {
+  for (const move of ['strike', 'blast', 'guard']) {
+    const all = E.LOOKS[move];
+    assert.ok(all.length >= 3, move + ' has at least 3 looks');
+    const seen = new Set(); let last = null;
+    for (let i = 0; i < 400; i++) { const l = E.pickLook(move, last); assert.ok(all.includes(l)); assert.notStrictEqual(l, last); seen.add(l); last = l; }
+    assert.strictEqual(seen.size, all.length, 'every look of ' + move + ' shows up');
+    assert.ok(all.includes(E.pickLook(move, null, () => 0.9999)));
+  }
+  assert.strictEqual(E.pickLook('finisher'), null, 'the Finisher keeps its cut-scene');
+});
