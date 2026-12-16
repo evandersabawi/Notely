@@ -465,12 +465,6 @@ select.input { cursor: pointer; }
 .xpbar { flex: 1; max-width: 200px; height: 6px; background: var(--line); border-radius: var(--r-pill); overflow: hidden; }
 .xpbar i { display: block; height: 100%; background: var(--gold); }
 .ico.gold { color: var(--gold); }
-.stat-list { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--line); }
-.stat-list > div { padding: var(--s4) var(--s4) var(--s4) 0; border-bottom: 1px solid var(--line); }
-.stat-list dt { font-size: var(--fs-xs); color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.stat-list dt .ico { width: 14px; height: 14px; }
-@media (max-width: 900px) { .stat-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.stat-list dd { margin: 2px 0 0; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ---------- settings ---------- */
 /* Grouped lists: each row is a label (with a short muted line) on the left and its control on the right. */
@@ -1937,8 +1931,6 @@ button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px)
 .nm-hero-stage .nm-mon svg.monster { width: 76px; height: 76px; }
 .nm-hero-stage .nm-mon.boss svg.monster { width: 128px; height: 128px; }
 .nm-hero-stage .nm-mon:nth-child(2), .nm-hero-stage .nm-mon:nth-child(4) { margin-bottom: 12px; }
-.nm-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--s5); }
-.nm-stats dt .ico { color: var(--battle); }
 @media (max-width: 760px) {
   .nm-hero { grid-template-columns: 1fr; }
   .nm-hero-stage { order: -1; min-height: 170px; padding: var(--s5) var(--s2) 20px; }
@@ -1946,7 +1938,6 @@ button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px)
   .nm-hero-stage .nm-mon.boss svg.monster { width: 92px; height: 92px; }
   .nm-hero-text { padding: var(--s5); }
   .nm-hero h1 { font-size: var(--fs-2xl); }
-  .nm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .nm-hub .section-head { flex-wrap: wrap; row-gap: var(--s1); }
 .nm-found { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
