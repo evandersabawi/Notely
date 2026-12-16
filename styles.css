@@ -146,6 +146,21 @@ body.logged-out #app { max-width: none; }
   .lang-pick select { padding-right: 22px; max-width: 120px; }
 }
 
+/* Logged-out top bar on phones (log in, sign up): the logo plus Install, Log in and Sign up used to be
+   wider than the screen, so the whole page scrolled sideways. Tighten it, drop the button for the page you're on,
+   and below 375px keep only the logo mark. */
+.top-left, .top-right { min-width: 0; }
+@media (max-width: 520px) {
+  body.logged-out .topbar { padding: 0 var(--s3); gap: var(--s2); }
+  body.logged-out .top-right { gap: var(--s1); }
+  body.logged-out .top-right .btn:not(.top-install) { min-height: 36px; padding: 0 var(--s3); }
+  /* On the log-in and sign-up pages, drop the top-bar button for the page you are already on. */
+  body.logged-out[data-auth="login"] #top-login, body.logged-out[data-auth="signup"] .top-right a[href="#signup"] { display: none; }
+}
+@media (max-width: 374px) {
+  body.logged-out .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
 /* Install app button (js/install.js). Icon only on narrow screens. */
 .install-btn .ico { width: 17px; height: 17px; }
 @media (max-width: 760px) {
