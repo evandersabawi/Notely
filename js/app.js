@@ -50,12 +50,6 @@
     return { id: uid(), name, avatar, createdAt: Date.now(), activeDays: [], getStarted: { done: {}, seen: [] },
       stats: { quizzes: 0, quizPctTotal: 0, quizBest: 0, cardsStudied: 0, flashRuns: 0, monstersCaught: 0, notemonWins: 0, topicsMastered: 0, xp: 0 } };
   }
-  function streak(u) {
-    const set = new Set(u.activeDays || []); let n = 0; const d = new Date();
-    if (!set.has(localDay(d))) d.setDate(d.getDate() - 1);
-    while (set.has(localDay(d))) { n++; d.setDate(d.getDate() - 1); }
-    return n;
-  }
   const level = xp => Math.floor(Math.sqrt(xp / 50)) + 1;
   const xpForLevel = l => (l - 1) * (l - 1) * 50;
   const avatarHTML = (u, cls = '') => Icons.avatar(u.avatar || {}, cls);
@@ -1064,15 +1058,9 @@
   async function renderNotemonHub() {
     const u = currentUser();
     const list = mine(await Store.all(), u);
-    const s = u.stats, dex = dexOf(u), found = dexCount(u);
+    const dex = dexOf(u), found = dexCount(u);
     const sets = list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
     const q = recentSet(list);
-    const stats = [
-      ['swords', s.monstersCaught || 0, 'monsters caught'],
-      ['trophy', s.notemonWins || 0, 'battles won'],
-      ['notemon', `${found}/10`, 'species found'],
-      ['zap', s.notemonBestHit || '–', 'best hit'],
-    ];
     const ults = window.NotemonEngine ? NotemonEngine.ULTS : [];
     const setRow = c => {
       const st = c.stats || {};
@@ -1097,8 +1085,6 @@
         </div>
         <div class="nm-hero-stage" aria-hidden="true">${NM_PARADE.map((k, i) => nmSprite(k, i === 2 ? 'boss' : '')).join('')}<span class="nm-ground"></span></div>
       </div>
-
-      <dl class="stat-list nm-stats">${stats.map(([i, v, l]) => `<div><dt>${I(i)} ${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 
       <div class="section-head"><h2>Monster collection</h2><span class="nm-found">${found} of 10 monsters found</span></div>
       <p class="muted nm-dex-hint">${found ? 'Catch every species to complete your collection.' : 'Beat monsters in a battle to catch them. Each new species you catch shows up here.'}</p>
@@ -1135,20 +1121,10 @@
     // From the sidebar's "Get started": open the checklist if it was folded away.
     if (scrollToStart && u.getStarted && u.getStarted.collapsed) { u.getStarted.collapsed = false; saveUser(u); }
     const s = u.stats, xp = s.xp, lv = level(xp), lo = xpForLevel(lv), hi = xpForLevel(lv + 1);
-    const avg = s.quizzes ? Math.round(s.quizPctTotal / s.quizzes) : null;
-    const st = streak(u);
     // Home shows only the few sets used most recently (studied, edited or created); the rest live in Your creations.
     // Sets still being made come first, in the same three spots.
     const pending = myJobs().filter(j => j.state !== 'done');
     const recent = list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, Math.max(0, 3 - pending.length));
-    const stats = [
-      ['quiz', s.quizzes, 'quizzes taken'],
-      ['target', avg == null ? '–' : avg + '%', 'avg quiz score'],
-      ['cards', s.cardsStudied, 'cards studied'],
-      ['award', s.topicsMastered || 0, 'topics mastered'],
-      ['swords', s.monstersCaught, 'monsters caught'],
-      ['flame', st, 'day streak'],
-    ];
     app.innerHTML = `<section class="home">
       <div class="profile-head">
         <button type="button" class="avatar-btn" id="avatarBtn" title="Change avatar">${avatarHTML(u, 'xl')}</button>
@@ -1162,9 +1138,6 @@
       ${getStartedHTML(u)}
 
       ${nmBannerHTML(u, list)}
-
-      <h2 class="section-label">Your stats</h2>
-      <dl class="stat-list">${stats.map(([i, v, l]) => `<div><dt>${I(i, i === 'flame' && v > 0 ? 'gold' : '')} ${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 
       <div class="section-head"><h2>Recent notes</h2>${list.length ? `<a href="#creations">See all ${I('arrowRight')}</a>` : ''}</div>
       ${list.length || pending.length ? `<div class="grid recent-grid">${pending.slice(0, 3).map(jobTileHTML).join('')}${recent.map(tileHTML).join('')}</div>`
