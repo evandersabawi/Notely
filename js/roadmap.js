@@ -615,7 +615,7 @@ const Roadmap = (() => {
       if (re) re.onclick = () => { const rm2 = state(c); const s = { id: nextId(rm2), kind: 'quiz', topics: [], final: true, retake: true, state: 'todo', createdAt: Date.now() }; rm2.steps.push(s); ctx.save(c); location.hash = `#roadmap/${c.id}/${s.id}`; };
       root.querySelector('#rm-reset').onclick = async () => {
         if (!(await ctx.confirm('Start the roadmap over?', 'Your steps and topic scores for this set are cleared. Your cards, questions and XP stay.', 'Start over'))) return;
-        c.roadmap = null; ctx.save(c); draw();
+        c.roadmap = null; c.roadmapResetAt = Date.now(); ctx.save(c); draw();
       };
       wireDropped();
       const nowEl = root.querySelector('#rm-now, .rm-node.goal.reached');
