@@ -625,7 +625,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .mon-1 .m-wl { transform-origin: 100% 30%; animation: m-flap-l calc(.3s * var(--spd)) ease-in-out infinite alternate; }
 .mon-1 .m-wr { transform-origin: 0% 30%; animation: m-flap-r calc(.3s * var(--spd)) ease-in-out infinite alternate; }
 .mon-2 svg.monster { transform-origin: 50% 85%; animation: m-sway calc(3.2s * var(--spd)) ease-in-out infinite; }
-.mon-2 .m-spikes { transform-box: view-box; transform-origin: 32px 30px; animation: spin calc(16s * var(--spd)) linear infinite; }
+.mon-2 svg.monster .m-spikes { transform-box: view-box; transform-origin: 32px 30px; animation: spin calc(16s * var(--spd)) linear infinite; }
 .mon-2 .m-pupil { animation: m-look calc(5s * var(--spd)) ease-in-out infinite; }
 .mon-3 svg.monster { animation: m-float calc(3.2s * var(--spd)) ease-in-out infinite; }
 .mon-3 .m-mouth { animation: m-oo calc(2.4s * var(--spd)) ease-in-out infinite; }
@@ -1466,9 +1466,11 @@ img.avatar.xl { width: 80px; height: 80px; }
 /* 8 clockwork owl: ticks its head from side to side; the hands in its eyes keep time and its gear turns. */
 .mon-8 svg.monster { transform-origin: 50% 90%; animation: m-tilt calc(4s * var(--spd)) steps(1) infinite; }
 .mon-8 .m-eyes { animation: none; }
-.mon-8 .m-hand { transform-box: view-box; transform-origin: 24.5px 31px; animation: spin calc(6s * var(--spd)) linear infinite; }
-.mon-8 .m-hand.b { transform-origin: 39.5px 31px; }
-.mon-8 .m-hand.s { animation-duration: calc(36s * var(--spd)); }
+/* The hands turn on the middle of each eye. svg.monster is in these selectors so they beat the fill-box rule above;
+   without it every hand spun round its own middle and drifted out of the clock face. */
+.mon-8 svg.monster .m-hand { transform-box: view-box; transform-origin: 24.5px 31px; animation: spin calc(6s * var(--spd)) linear infinite; }
+.mon-8 svg.monster .m-hand.b { transform-origin: 39.5px 31px; }
+.mon-8 svg.monster .m-hand.s { animation-duration: calc(36s * var(--spd)); }
 .mon-8 .m-gear { animation: spin calc(5s * var(--spd)) steps(12) infinite; }
 .mon-8 .m-wl { transform-origin: 80% 10%; animation: m-ruffle-l calc(4s * var(--spd)) ease-in-out infinite; }
 .mon-8 .m-wr { transform-origin: 20% 10%; animation: m-ruffle-r calc(4s * var(--spd)) ease-in-out infinite; }
