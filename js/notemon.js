@@ -779,6 +779,14 @@
       root.querySelectorAll('.move').forEach(b => b.onclick = () => ask(b.dataset.mv));
     }
 
+    // Changed your mind? Back (before you answer) returns to the moves. The same question comes back next,
+    // so backing out can't be used to skip a hard one. Nothing is spent: the turn hasn't happened yet.
+    const backHTML = `<button type="button" class="move-back" aria-label="Back to moves">${I('arrowLeft')}<span>Back</span></button>`;
+    function wireBack(onBack) {
+      const b = root.querySelector('.move-back'); if (!b) return;
+      b.onclick = () => { if (onBack) onBack(); qi = Math.max(0, qi - 1); chooseMove('Pick a different move.'); };
+    }
+
     // Step 2: answer to land it.
     function ask(move) {
       if (Engine.isUltra(move)) return askUltra(move);
@@ -794,7 +802,7 @@
         </div>
         <p class="hc-note">${!plain ? combo.desc : combo.from ? 'No combo this time, so your last combo won’t grow.' : 'No combo this time. The move still joins your chain.'}</p>`;
       $('#m-intent').innerHTML = intentHTML(move);
-      $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b>${S.you.lucky ? `<span class="using-bonus lucky">${I('star')}Lucky</span>` : ''}${S.you.double ? `<span class="using-bonus double">×2</span>` : ''}</div><div id="hit-choice">${choiceHTML()}</div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
+      $('#panel').innerHTML = `<div class="qpanel"><div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b>${S.you.lucky ? `<span class="using-bonus lucky">${I('star')}Lucky</span>` : ''}${S.you.double ? `<span class="using-bonus double">×2</span>` : ''}${backHTML}</div><div id="hit-choice">${choiceHTML()}</div><p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
       const wire = () => root.querySelectorAll('.hc').forEach(b => b.onclick = () => {
         if (plain === (b.dataset.plain === '1')) return;
         plain = b.dataset.plain === '1';
@@ -802,9 +810,11 @@
         $('#m-intent').innerHTML = intentHTML(move, plain);
       });
       wire();
+      wireBack();
       say(combo ? 'Pick combo or normal hit, then answer to land it.' : 'Answer correctly to land your move.');
       askChoices(root, item).then(async ({ correct }) => {
         if (!alive) return;
+        root.querySelector('.move-back')?.remove();
         root.querySelectorAll('.hc').forEach(b => { b.disabled = true; });
         if (!correct) await showMiss(item, 'Wrong! The answer was "{answer}".');
         else await wait(350);
@@ -833,7 +843,7 @@
         const pips = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'on' : k === i ? 'now' : ''}"></i>`).join('');
         $('#m-intent').innerHTML = intentHTML(move);
         $('#panel').innerHTML = `<div class="qpanel ultra-q ${move === 'volt' || move === 'stormfin' ? 'volt' : ''} ${Engine.isCharged(move) ? 'charged' : ''}">
-          <div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b><span class="ultra-pips" aria-label="Question ${i + 1} of ${n}">${pips}</span></div>
+          <div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b><span class="ultra-pips" aria-label="Question ${i + 1} of ${n}">${pips}</span>${i === 0 ? backHTML : ''}</div>
           <div class="ultra-clock">${I('timer')}<div class="ultra-bar"><i style="animation-duration:${secs}s"></i></div><span id="u-secs" aria-label="Seconds left">${secs}</span></div>
           <p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
         say(i === 0 ? 'Charging! Answer {n} in a row before time runs out.' : 'Keep going! {n} to go.', { n: i === 0 ? n : n - i });
@@ -846,8 +856,14 @@
             if (left <= 0) res({ correct: false, timeout: true });
           }, 1000);
         });
-        const res = await Promise.race([askChoices(root, item), timeUp]);
+        // Only the first question can be backed out of: once one is answered, the move has started.
+        let backed = false, unback;
+        const backOut = new Promise(res => { unback = res; });
+        if (i === 0) wireBack(() => { backed = true; clearInterval(tick); unback({ back: true }); });
+        const res = await Promise.race([askChoices(root, item), timeUp, backOut]);
         clearInterval(tick);
+        if (backed || res.back) return;
+        root.querySelector('.move-back')?.remove();
         if (!alive) return;
         root.querySelector('.ultra-clock')?.classList.add('stop');
         if (res.timeout) { btns.forEach(b => b.disabled = true); btns[item.answer]?.classList.add('correct'); }

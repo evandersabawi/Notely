@@ -1195,4 +1195,6 @@ I18N.register('ja', {
   "Slow and heavy. Its stomps break your chain.": "遅くて重い。足踏みでチェーンを断ち切る。",
   "Turns back time to undo your damage.": "時間を巻き戻してダメージを消す。",
   "Inks you, and the tide keeps rising.": "墨をかけてくるうえ、潮がどんどん満ちてくる。",
+  "Pick a different move.": "別の技を選ぼう。",
+  "Back to moves": "技の選択に戻る",
 });
