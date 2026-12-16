@@ -1130,4 +1130,6 @@ I18N.register('zh', {
   "Double-checking the questions": "正在核对题目",
   "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude 正在确认每道题都与你的笔记一致，并且只考你学过的内容。",
   "Go back to the card before": "返回上一张卡片",
+  "Symbols": "符号",
+  "Tap a symbol to add it. Typing -> also makes →.": "点按符号即可插入。输入 -> 也会变成 →。",
 });

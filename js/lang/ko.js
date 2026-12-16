@@ -1130,4 +1130,6 @@ I18N.register('ko', {
   "Double-checking the questions": "문제를 확인하는 중",
   "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude가 모든 문제가 노트와 일치하고 공부한 내용만 묻는지 확인하고 있어요.",
   "Go back to the card before": "이전 카드로 돌아가기",
+  "Symbols": "기호",
+  "Tap a symbol to add it. Typing -> also makes →.": "기호를 탭하면 입력됩니다. ->를 입력해도 →가 됩니다.",
 });

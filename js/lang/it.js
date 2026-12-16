@@ -1130,4 +1130,6 @@ I18N.register('it', {
   "Double-checking the questions": "Controllo delle domande",
   "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude si assicura che ogni domanda sia in linea con i tuoi appunti e chieda solo ciò che hai studiato.",
   "Go back to the card before": "Torna alla scheda precedente",
+  "Symbols": "Simboli",
+  "Tap a symbol to add it. Typing -> also makes →.": "Tocca un simbolo per aggiungerlo. Anche scrivere -> dà →.",
 });

@@ -1130,4 +1130,6 @@ I18N.register('ja', {
   "Double-checking the questions": "問題を確認しています",
   "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude が、どの問題もノートと食い違わず、勉強した内容だけを問うものになっているか確認しています。",
   "Go back to the card before": "前のカードに戻る",
+  "Symbols": "記号",
+  "Tap a symbol to add it. Typing -> also makes →.": "記号をタップすると入力できます。-> と入力しても → になります。",
 });
