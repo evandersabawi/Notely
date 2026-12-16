@@ -1268,7 +1268,7 @@
     }
 
     const caughtHTML = () => `<div class="caught">${S.caught.map(m => `<span title="${esc(m.name)}">${Icons.monster(m.index)}</span>`).join('')}</div>`;
-    const result = won => ({ type: 'notemon', caught: S.caught.length, won, accuracy: pct(S.correct, S.answered), combos: S.combos, bestHit: S.bestHit });
+    const result = won => ({ type: 'notemon', caught: S.caught.length, species: S.caught.map(m => m.index), won, accuracy: pct(S.correct, S.answered), combos: S.combos, bestHit: S.bestHit });
     function win() {
       ctx.done(result(true));
       endScreen(root, {

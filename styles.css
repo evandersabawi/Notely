@@ -27,6 +27,7 @@
 /* One Notely colour scheme, matching the logo: sky blue is the accent, gold is a small second note.
    Blue (--accent) is spent on: the primary action, the active nav item, focus rings, progress fills, links.
    Gold (--gold) is only for reward moments: the XP bar, the end-of-game icon, the flash card answer edge.
+   Violet (--battle) is Notemon's own colour: its buttons, its sidebar link, its Home banner and its page.
    Green (--go) is the Roadmap's own colour: the set's "Roadmap" button and the main buttons inside the roadmap.
    The one place for shine (a moving highlight) is a set's roadmap milestones: the blue "Check" and gold "Mastered".
    Light/Dark is chosen in Settings > Appearance and set as data-mode on <html> (see the script in index.html). */
@@ -36,6 +37,7 @@
   --text: #e7ecf3; --muted: #94a1b3; --accent: #6cb6f5; --on-accent: #06192c; --accent-soft: rgba(108, 182, 245, .14);
   --gold: #f2c14e; --gold-soft: rgba(242, 193, 78, .14); --gold-fill: #f2c14e; --on-gold: #2b1d00;
   --go: #4fcb85; --on-go: #03210f; --go-soft: rgba(79, 203, 133, .14);
+  --battle: #b197fc; --on-battle: #170a3a; --battle-soft: rgba(177, 151, 252, .16);
   --ok: #7fc79a; --bad: #e58a7f;
 }
 :root[data-mode="light"] {
@@ -44,6 +46,7 @@
   --text: #15202f; --muted: #5c697c; --accent: #1f6fc2; --on-accent: #ffffff; --accent-soft: rgba(31, 111, 194, .09);
   --gold: #c99510; --gold-soft: rgba(201, 149, 16, .12); --gold-fill: #e8b53a; --on-gold: #2b1d00;
   --go: #17803f; --on-go: #ffffff; --go-soft: rgba(23, 128, 63, .09);
+  --battle: #6a3fd1; --on-battle: #ffffff; --battle-soft: rgba(106, 63, 209, .1);
   --ok: #2f7d4f; --bad: #b3372c;
   --elev: 0 1px 2px rgba(15, 30, 50, .06), 0 8px 24px rgba(15, 30, 50, .1);
 }
@@ -177,6 +180,10 @@ body.logged-out #app { max-width: none; }
 .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .btn.primary:hover { filter: brightness(1.06); }
 .btn.primary.go { background: var(--go); color: var(--on-go); border-color: var(--go); }
+.btn.battle { background: var(--battle); color: var(--on-battle); border-color: var(--battle); font-weight: 600; }
+.btn.battle:hover { filter: brightness(1.08); border-color: var(--battle); background: var(--battle); }
+.btn.battle .ico { transition: transform .2s var(--ease); }
+.btn.battle:hover .ico { transform: rotate(-10deg) scale(1.12); }
 .btn.secondary { background: var(--surface); }
 .btn.ghost { border-color: transparent; }
 .btn.ghost:hover { background: var(--surface); border-color: transparent; }
@@ -336,6 +343,7 @@ select.input { cursor: pointer; }
 .tile-actions { margin-top: auto; padding-top: var(--s3); flex-wrap: wrap; }
 .tile-actions .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--s2); white-space: nowrap; }
 .tile-actions .btn.primary, .tile-actions .btn.gold { flex-basis: 100%; }
+.tile-actions .btn.battle { flex-grow: 1.6; }
 .tile-prep { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); }
 .tile-prep .spinner { width: 12px; height: 12px; }
 .tile-prep .ico { width: 14px; height: 14px; }
@@ -1851,3 +1859,119 @@ button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px)
 
 /* Flash card Back button: steps back to the card before and takes back what was pressed on it. */
 .fc-nav { margin: var(--s3) 0 var(--s2); }
+
+
+/* ---------- Notemon: sidebar link, Home banner and the Notemon page (#notemon) ----------
+   Monsters here reuse the battle's idle animations (.mon.mon-N); .shadow draws an uncaught one as a silhouette. */
+.sidebar nav a.nav-notemon .ico { color: var(--battle); }
+.sidebar nav a.nav-notemon.active { background: var(--battle-soft); color: var(--battle); }
+.nm-mon { display: inline-flex; }
+.nm-mon svg.monster { width: 64px; height: 64px; }
+.nm-mon.shadow { filter: brightness(0) invert(1); opacity: .13; }
+:root[data-mode="light"] .nm-mon.shadow { filter: brightness(0); opacity: .16; }
+.nm-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--battle); }
+.nm-eyebrow .ico { width: 16px; height: 16px; }
+.btn.nm-link { border-color: transparent; background: transparent; color: var(--battle); font-weight: 600; }
+.btn.nm-link:hover { background: var(--battle-soft); border-color: transparent; }
+
+/* The stage behind the monsters: a night arena with a glow and a floor. Its own colours in each mode. */
+.nm-banner, .nm-hero { --st1: #160c36; --st2: #2c1868; --st-glow: rgba(177, 151, 252, .45); --st-floor: rgba(177, 151, 252, .22);
+  position: relative; overflow: hidden; border-radius: var(--r-lg); border: 1px solid color-mix(in srgb, var(--battle) 40%, var(--line)); }
+:root[data-mode="light"] .nm-banner, :root[data-mode="light"] .nm-hero { --st1: #f4f0ff; --st2: #e2d8ff; --st-glow: rgba(255, 255, 255, .9); --st-floor: rgba(106, 63, 209, .14); }
+.nm-banner-stage, .nm-hero-stage { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px;
+  background: radial-gradient(70% 80% at 50% 30%, var(--st-glow), transparent 70%), radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .14) 1px, transparent 1.5px) 0 0 / 18px 18px, linear-gradient(160deg, var(--st1), var(--st2)); }
+:root[data-mode="light"] .nm-banner-stage, :root[data-mode="light"] .nm-hero-stage { background: radial-gradient(70% 80% at 50% 30%, var(--st-glow), transparent 70%), radial-gradient(circle at 1px 1px, rgba(106, 63, 209, .12) 1px, transparent 1.5px) 0 0 / 18px 18px, linear-gradient(160deg, var(--st1), var(--st2)); }
+.nm-ground { position: absolute; left: 8%; right: 8%; bottom: 14px; height: 18px; border-radius: 50%; background: var(--st-floor); filter: blur(2px); z-index: 0; }
+.nm-banner-stage .nm-mon, .nm-hero-stage .nm-mon { position: relative; z-index: 1; animation: nm-in .5s var(--ease) both; }
+.nm-banner-stage .nm-mon:nth-child(2), .nm-hero-stage .nm-mon:nth-child(2) { animation-delay: .06s; }
+.nm-banner-stage .nm-mon:nth-child(3), .nm-hero-stage .nm-mon:nth-child(3) { animation-delay: .12s; }
+.nm-banner-stage .nm-mon:nth-child(4), .nm-hero-stage .nm-mon:nth-child(4) { animation-delay: .18s; }
+.nm-banner-stage .nm-mon:nth-child(5), .nm-hero-stage .nm-mon:nth-child(5) { animation-delay: .24s; }
+@keyframes nm-in { from { opacity: 0; transform: translateY(14px) scale(.9); } to { opacity: 1; transform: none; } }
+
+/* Home banner: stage on the left, words in the middle, buttons on the right. */
+.nm-banner { display: grid; grid-template-columns: minmax(300px, 340px) 1fr auto; align-items: stretch; margin-top: var(--s6); background: var(--surface); }
+.nm-banner-stage { padding: var(--s4) var(--s3) 16px; min-height: 132px; }
+.nm-banner-stage .nm-mon svg.monster { width: 54px; height: 54px; }
+.nm-banner-stage .nm-mon.boss svg.monster { width: 80px; height: 80px; }
+.nm-banner-text { padding: var(--s4) var(--s5); display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
+.nm-banner-text h2 { font-size: var(--fs-xl); line-height: 1.25; }
+.nm-banner-text p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.nm-banner-actions { padding: var(--s4) var(--s5) var(--s4) 0; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: var(--s1); }
+.nm-dex-dots { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--s2); margin-top: 6px; }
+.nm-dex-dots small { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.nm-dex-dots small.nm-sep::before { content: '·'; margin-inline-end: var(--s2); }
+.nm-dots { display: inline-flex; gap: 3px; }
+.nm-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.nm-dots i.on { background: var(--battle); box-shadow: 0 0 0 2px var(--battle-soft); }
+@media (max-width: 900px) {
+  .nm-banner { grid-template-columns: 1fr; }
+  .nm-banner-actions { padding: 0 var(--s5) var(--s5); flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .nm-banner-text { padding-bottom: var(--s3); }
+}
+@media (max-width: 560px) { .nm-banner-actions .btn.battle { flex: 1 1 100%; } .nm-banner-actions .btn.nm-link { flex: 1 1 100%; } }
+
+/* The Notemon page */
+.nm-hub { max-width: var(--content-w); }
+.nm-hero { --dots: rgba(255, 255, 255, .1); display: grid; grid-template-columns: 1.1fr 1fr; background: radial-gradient(circle at 1px 1px, var(--dots) 1px, transparent 1.5px) 0 0 / 18px 18px, linear-gradient(160deg, var(--st1), var(--st2)); }
+:root[data-mode="light"] .nm-hero { --dots: rgba(106, 63, 209, .1); }
+.nm-hero-text { padding: var(--s6); display: flex; flex-direction: column; justify-content: center; gap: var(--s2); position: relative; z-index: 1; }
+.nm-hero h1 { font-size: var(--fs-3xl); line-height: 1.1; color: #fff; }
+.nm-hero p { margin: 0; color: rgba(236, 230, 255, .82); max-width: 46ch; }
+.nm-hero .nm-eyebrow { color: #cdbcff; }
+:root[data-mode="light"] .nm-hero h1 { color: #1e0f4f; }
+:root[data-mode="light"] .nm-hero p { color: #4a3d73; }
+:root[data-mode="light"] .nm-hero .nm-eyebrow { color: var(--battle); }
+.nm-hero-actions { margin-top: var(--s3); gap: var(--s2); flex-wrap: wrap; }
+.nm-hero .btn.nm-link { color: #d9ccff; }
+.nm-hero .btn.nm-link:hover { background: rgba(255, 255, 255, .08); }
+:root[data-mode="light"] .nm-hero .btn.nm-link { color: var(--battle); }
+:root[data-mode="light"] .nm-hero .btn.nm-link:hover { background: rgba(106, 63, 209, .08); }
+.nm-quick-note { font-size: var(--fs-xs); color: rgba(236, 230, 255, .66); display: flex; gap: 4px; flex-wrap: wrap; }
+.nm-quick-note b { color: rgba(255, 255, 255, .9); font-weight: 600; }
+:root[data-mode="light"] .nm-quick-note { color: #5e5482; }
+:root[data-mode="light"] .nm-quick-note b { color: #1e0f4f; }
+.nm-hero-stage { background: radial-gradient(70% 75% at 55% 45%, var(--st-glow), transparent 70%); padding: var(--s6) var(--s4) 26px; min-height: 260px; gap: 4px; }
+:root[data-mode="light"] .nm-hero-stage { background: radial-gradient(70% 75% at 55% 45%, var(--st-glow), transparent 70%); }
+.nm-hero-stage .nm-ground { bottom: 22px; height: 26px; }
+.nm-hero-stage .nm-mon svg.monster { width: 76px; height: 76px; }
+.nm-hero-stage .nm-mon.boss svg.monster { width: 128px; height: 128px; }
+.nm-hero-stage .nm-mon:nth-child(2), .nm-hero-stage .nm-mon:nth-child(4) { margin-bottom: 12px; }
+.nm-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--s5); }
+.nm-stats dt .ico { color: var(--battle); }
+@media (max-width: 760px) {
+  .nm-hero { grid-template-columns: 1fr; }
+  .nm-hero-stage { order: -1; min-height: 170px; padding: var(--s5) var(--s2) 20px; }
+  .nm-hero-stage .nm-mon svg.monster { width: 54px; height: 54px; }
+  .nm-hero-stage .nm-mon.boss svg.monster { width: 92px; height: 92px; }
+  .nm-hero-text { padding: var(--s5); }
+  .nm-hero h1 { font-size: var(--fs-2xl); }
+  .nm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.nm-hub .section-head { flex-wrap: wrap; row-gap: var(--s1); }
+.nm-found { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.nm-dex-hint { margin: calc(-1 * var(--s3)) 0 var(--s4); font-size: var(--fs-sm); }
+.nm-dex { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); }
+.nm-card { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: var(--s3) var(--s3) var(--s4); border-radius: var(--r-lg); border: 1px dashed var(--line); color: var(--muted); }
+.nm-card.got { border: 1px solid color-mix(in srgb, var(--battle) 35%, var(--line)); background: var(--surface); color: var(--text); }
+.nm-card-art { width: 100%; height: 84px; display: flex; align-items: center; justify-content: center; border-radius: var(--r); margin-bottom: 4px; }
+.nm-card.got .nm-card-art { background: radial-gradient(60% 70% at 50% 55%, var(--battle-soft), transparent 75%); }
+.nm-card .nm-mon svg.monster { width: 64px; height: 64px; }
+.nm-card b { font-size: var(--fs-sm); }
+.nm-card p { margin: 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
+.nm-ult { margin-top: auto; padding-top: 6px; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--battle); font-weight: 600; }
+.nm-ult .ico { width: 13px; height: 13px; }
+.nm-count { position: absolute; top: 8px; right: 10px; font-size: var(--fs-xs); font-weight: 700; color: var(--battle); font-variant-numeric: tabular-nums; }
+[dir="rtl"] .nm-count { right: auto; left: 10px; }
+@media (max-width: 900px) { .nm-dex { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .nm-dex { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.nm-sets { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.nm-set { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.nm-set-cover { flex: 0 0 auto; width: 44px; height: 44px; border-radius: var(--r); overflow: hidden; background: var(--raised); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.nm-set-cover img { width: 100%; height: 100%; object-fit: cover; }
+.nm-set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nm-set-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-set-best { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); }
+.nm-set-best .ico { width: 13px; height: 13px; color: var(--battle); }
+.nm-set-best.muted .ico { display: none; }
+@media (prefers-reduced-motion: reduce) { .nm-banner-stage .nm-mon, .nm-hero-stage .nm-mon { animation: none; } .btn.battle:hover .ico { transform: none; } }
