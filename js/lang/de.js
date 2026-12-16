@@ -1130,6 +1130,8 @@ I18N.register('de', {
   "Double-checking the questions": "Die Fragen werden überprüft",
   "Claude is making sure every question agrees with your notes and only asks about what you studied.": "Claude stellt sicher, dass jede Frage zu deinen Notizen passt und nur abfragt, was du gelernt hast.",
   "Go back to the card before": "Zur vorherigen Karte zurück",
+  "Symbols": "Symbole",
+  "Tap a symbol to add it. Typing -> also makes →.": "Tippe auf ein Symbol, um es einzufügen. -> wird auch zu →.",
   "Ultra Lightning Blast": "Ultra-Blitzstoß",
   "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "Beantworte 3 Fragen hintereinander gegen die Uhr. Fünf Blitze schlagen auf einmal ein, können nicht ausgewichen oder geblockt werden und betäuben es.",
   "Supercharged": "Superladung",
