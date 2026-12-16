@@ -137,8 +137,18 @@
     { id: 'surge',  w: 3, text: 'Energy surge! +1 energy.' },
     { id: 'trip',   w: 2, text: '{name} tripped! It loses its next turn.' },
     { id: 'double', w: 2, text: 'Double trouble! Your next hit deals double damage.' },
+    // The monster can get lucky too. Its bonus waits for its next ordinary attack (never a mega attack or its ultimate),
+    // and the intent shows the boosted damage, so you can see it coming and Guard.
+    { id: 'monLucky',  w: 1.5, mon: true, text: '{name} found a lucky star! Its next attack is a sure crit.' },
+    { id: 'monDouble', w: 1,   mon: true, text: '{name} is pumped up! Its next attack deals double damage.' },
   ];
-  const EVENT_CHANCE = 0.18;
+  // Raised from 0.18 when the monster's two events were added, so your own events come a bit more often and win rates stay where they were.
+  const EVENT_CHANCE = 0.27;
+  const MON_CRIT = 1.5, MON_DOUBLE = 2;
+  // Intents a monster's Lucky / Double damage can boost: its ordinary attacks.
+  const boostable = it => !!HITS[it] && it !== 'mega';
+  // The multiplier the monster's bonus puts on its current intent (1 when it has none, or the intent can't use it).
+  const monBonus = m => !boostable(m.intent) ? 1 : m.double ? MON_DOUBLE : m.lucky ? MON_CRIT : 1;
 
   function mkRng(rand = Math.random) {
     return {
@@ -168,7 +178,7 @@
   function startMonster(S) {
     const max = 62 + S.mi * 25; // a touch lower than PR #49 (63+26n), to make up for the new species' tricks
     S.sp = S.lineup[S.mi] % SPECIES_COUNT; // the species in this slot
-    S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false, tide: 0, inked: 0 };
+    S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false, tide: 0, inked: 0, lucky: false, double: false };
     rollIntent(S);
   }
   const monLo = S => Math.round(4 + 1 * S.mi), monHi = S => Math.round(8 + 2 * S.mi);
@@ -194,7 +204,8 @@
     if (k) {
       const enr = monMult(m, S.streak);
       const roll = base => k.reduce((t, x) => t + Math.round(base * x * enr), 0);
-      raw = { lo: roll(monLo(S)), hi: roll(monHi(S)) };
+      const b = monBonus(m);
+      raw = { lo: Math.round(roll(monLo(S)) * b), hi: Math.round(roll(monHi(S)) * b) };
     } else {
       // The ultimate takes half the HP you'll have when it lands: after your Guard's heal or Overload's recoil.
       let hp = S.you.hp;
@@ -249,12 +260,15 @@
     const w = {}; EVENTS.forEach(e => { w[e.id] = e.w; });
     if (S.you.hp >= S.you.max) w.berry = 0;
     if (S.you.energy >= MAX_ENERGY) w.surge = 0;
+    if (S.mon.lucky || S.mon.double) { w.monLucky = 0; w.monDouble = 0; } // one bonus at a time
     const id = S.rng.pick(w), ev = EVENTS.find(e => e.id === id);
     if (ev.id === 'lucky') S.you.lucky = true;
     if (ev.id === 'berry') S.you.hp = Math.min(S.you.max, S.you.hp + 10);
     if (ev.id === 'surge') S.you.energy = gain(S.you.energy, MAX_ENERGY);
     if (ev.id === 'trip') S.mon.stun = true;
     if (ev.id === 'double') S.you.double = true;
+    if (ev.id === 'monLucky') S.mon.lucky = true;
+    if (ev.id === 'monDouble') S.mon.double = true;
     return ev;
   }
 
@@ -264,7 +278,7 @@
     return {
       name: S.names[Math.min(S.mi, S.names.length - 1)], mi: S.mi, sp: S.sp, streak: S.streak, caught: S.caught.length,
       you: { hp: y.hp, max: y.max, energy: y.energy, over: y.over, burn: y.burn, poison: y.poison, weak: y.weak, lucky: y.lucky, double: y.double },
-      mon: { hp: m.hp, max: m.max, shield: m.shield, enraged: m.enraged, vanish: m.vanish, stun: m.stun, ultCharging: m.ultCharging, tide: m.tide, inkedNow: !!m.inkedNow },
+      mon: { hp: m.hp, max: m.max, shield: m.shield, enraged: m.enraged, vanish: m.vanish, stun: m.stun, ultCharging: m.ultCharging, tide: m.tide, inkedNow: !!m.inkedNow, lucky: !!m.lucky, double: !!m.double },
     };
   }
 
@@ -454,7 +468,15 @@
     // Monster's action.
     const tideMult = (m.enraged ? 1.25 : 1) * (1 + TIDE_STEP * m.tide);
     const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * tideMult * fierce);
+    // The monster's Lucky / Double damage goes on its next ordinary attack, landed, guarded or dodged.
+    const bonusMult = monBonus(m), boost = bonusMult > 1 && !m.stun ? (m.double ? 'double' : 'lucky') : null;
+    if (boost) { if (boost === 'double') m.double = false; else m.lucky = false; }
     const hurtYou = (raw, log, extra = {}) => {
+      if (boost) {
+        raw = Math.round(raw * bonusMult);
+        log = (boost === 'double' ? 'Double damage!' : 'Lucky crit!') + ' · ' + log;
+        extra = Object.assign({ monBoost: boost }, extra);
+      }
       let dmg = noDamage ? 0 : Math.round(raw * guardMult);
       const blocked = raw - dmg;
       you.hp = Math.max(0, you.hp - dmg);
@@ -555,7 +577,7 @@
       secretsPerGame: +(secrets / runs).toFixed(2), ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { SPECIES, SPECIES_COUNT, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  const Engine = { MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -618,12 +640,14 @@
       const ult = m.intent === 'ultCharge' || m.intent === 'ultimate';
       const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : INTENT_NOTE[m.intent] ? `<p class="intent-note">${INTENT_NOTE[m.intent]}</p>` : '';
       const label = m.intent === 'ultimate' ? Engine.ULTS[S.sp] : it.label;
-      return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' ? 'danger' : ult ? 'danger ult' : ''}" title="What it will do next">${I(it.icon)}<span>${label}</span>${range}</div>${note}`;
+      // Its Lucky / Double damage is already in the numbers; the tag says why they're so big.
+      const boosted = Engine.monBonus(m) > 1, tag = !boosted ? '' : m.double ? `<span class="intent-boost">×2</span>` : `<span class="intent-boost">${I('star')}Crit</span>`;
+      return `<div class="intent ${m.intent === 'mega' || m.intent === 'charge' || boosted ? 'danger' : ult ? 'danger ult' : ''}" title="What it will do next">${I(it.icon)}<span>${label}</span>${tag}${range}</div>${note}`;
     };
     const badge = (on, cls, label, extra = '') => on ? `<span class="badge ${cls}"><span>${label}</span>${extra}</span>` : '';
     const monBadges = (m = S.mon, streak = S.streak) => {
       const f = Math.round((Engine.fury(streak) - 1) * 100);
-      return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(m.tide > 0, 'bad', 'Rising tide', ` <b>+${Math.round(m.tide * 20)}%</b>`) + badge(f > 0, 'bad', 'Fired up', ` <b>+${f}%</b>`) + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned');
+      return badge(m.shield > 0, 'shield', 'Shield', ` <b>${m.shield}</b>`) + badge(m.enraged, 'bad', 'Enraged') + badge(m.tide > 0, 'bad', 'Rising tide', ` <b>+${Math.round(m.tide * 20)}%</b>`) + badge(f > 0, 'bad', 'Fired up', ` <b>+${f}%</b>`) + badge(m.vanish, '', 'Vanished') + badge(m.stun, 'ok', 'Stunned') + badge(m.lucky, 'bad boost', 'Lucky') + badge(m.double, 'bad boost', 'Double damage');
     };
     // Active bonuses stay on show until used: an aura on your character (twinkling stars for Lucky, a pulsing
     // double ring with ×2 for Double damage) and a strip above the moves and the question saying what they do.
@@ -632,6 +656,10 @@
       const out = [];
       if (y.lucky) out.push(`<span class="bonus lucky">${I('star')}<b>Lucky</b><span>Your next hit is a sure crit.</span></span>`);
       if (y.double) out.push(`<span class="bonus double">${I('layers')}<b>Double damage</b><span>Your next hit deals double damage.</span></span>`);
+      // The monster's bonuses, in red: they're a warning, not a gift.
+      const nm = { name: monName() };
+      if (S.mon.lucky) out.push(`<span class="bonus foe lucky">${I('star')}<b>Lucky</b><span>${esc(fillName('{name}’s next attack is a sure crit.', nm))}</span></span>`);
+      if (S.mon.double) out.push(`<span class="bonus foe double">${I('layers')}<b>Double damage</b><span>${esc(fillName('{name}’s next attack deals double damage.', nm))}</span></span>`);
       return out.length ? `<div class="bonuses">${out.join('')}</div>` : '';
     };
     const youBadges = (y = S.you, m = S.mon) => {
@@ -672,7 +700,7 @@
           <div class="vs">VS</div>
           <div class="fighter monster">
             <div class="badges" id="m-badges">${monBadges()}</div>
-            <div class="sprite mon mon-${S.sp} ${S.mi === names.length - 1 ? 'boss' : ''}" id="m-sprite">${Icons.monster(S.sp)}</div>
+            <div class="sprite mon mon-${S.sp} ${S.mi === names.length - 1 ? 'boss' : ''}" id="m-sprite">${Icons.monster(S.sp)}${AURA}</div>
             <div class="hpbar mon"><i id="m-hp" style="width:${pct(S.mon.hp, S.mon.max)}%"></i></div>
             <div class="hpnum" id="m-num">${esc(monName())} ${S.mon.hp}/${S.mon.max}</div>
             <div class="foot" id="m-intent">${intentHTML()}</div>
@@ -701,6 +729,7 @@
       // The monster's mood shows in how it moves: charging its ultimate, enraged (faster), or worn out (slower).
       const ms = $('#m-sprite');
       if (ms) {
+        ms.classList.toggle('buff-lucky', !!sn.mon.lucky); ms.classList.toggle('buff-double', !!sn.mon.double); // its Lucky / Double damage aura
         ms.classList.toggle('ult-charging', !!sn.mon.ultCharging);
         ms.classList.toggle('angry', !!sn.mon.enraged);
         ms.classList.toggle('weary', sn.mon.hp > 0 && sn.mon.hp <= sn.mon.max * 0.3 && !sn.mon.enraged);
@@ -981,8 +1010,10 @@
       return otherFX(st, me, mon, t0, done, pop);
     }
     // Lucky and Double damage arrive with a short effect on you, then their aura stays until you use them.
+    // The monster's arrive the same way on the monster, in red.
     async function eventFX(ev) {
-      if (reduceMotion() || (ev.id !== 'lucky' && ev.id !== 'double')) return 0;
+      if (reduceMotion() || !['lucky', 'double', 'monLucky', 'monDouble'].includes(ev.id)) return 0;
+      if (ev.mon) return monEventFX(ev);
       const me = centre('#p-sprite'); if (!me) return 0;
       const t0 = Date.now();
       if (ev.id === 'lucky') {
@@ -996,6 +1027,22 @@
         flash('.arena', 'jolt');
       }
       flash('#p-sprite', 'pulse');
+      return Date.now() - t0;
+    }
+    async function monEventFX(ev) {
+      const mon = centre('#m-sprite'); if (!mon) return 0;
+      const t0 = Date.now();
+      if (ev.id === 'monLucky') {
+        fxEl('afx-fallstar foe', mon, null, {}, 900); await wait(520);
+        fxEl('afx-rays', mon, null, { c: 'var(--bad)' }, 800);
+        for (let i = 0; i < 8; i++) fxEl('afx-spark', mon, null, { r: i * 45 + 'deg', c: 'var(--bad)' }, 600);
+      } else {
+        [-1, 1].forEach(side => fxEl('afx-twin foe', { x: mon.x + side * 80, y: mon.y }, mon, {}, 600)); await wait(380);
+        const x = fxEl('afx-x2 foe', { x: mon.x, y: mon.y - 34 }, null, {}, 1000); if (x) x.textContent = '×2';
+        fxEl('afx-pop', mon, null, { c: 'var(--bad)', k: 1.8 }, 600);
+        flash('.arena', 'jolt');
+      }
+      flash('#m-sprite', 'pulse');
       return Date.now() - t0;
     }
     // A sure crit: a gold sight closes in on the monster before you strike.
@@ -1082,7 +1129,33 @@
       }
       if (st.fx === 'tide') { fxEl('afx-tide', { x: 0, y: 0 }, null, {}, 1300); [0, 160].forEach(t => setTimeout(() => fxEl('afx-wave', mon, null, { c: '#38bdf8' }, 900), t)); return 0; }
       // The monster's turn.
-      if (st.fx === 'attack') return monsterAttack(st, me, mon, done, pop);
+      if (st.fx === 'attack') {
+        if (!st.monBoost) return monsterAttack(st, me, mon, done, pop);
+        // Its Lucky / Double damage: the aura goes as it starts. Lucky locks a red sight on you, then the hit lands
+        // with a burst; Double damage plays its attack twice, the second time with a red echo.
+        const ms = $('#m-sprite'); if (ms) ms.classList.remove('buff-' + st.monBoost);
+        if (st.monBoost === 'lucky') {
+          fxEl('afx-lock foe', me, null, {}, 900);
+          [0, 90, 180, 270].forEach(r => fxEl('afx-tick foe', me, null, { r: r + 'deg' }, 900));
+          await wait(420);
+          await monsterAttack(st, me, mon, () => 0, pop);
+          if (!st.dodged) {
+            fxEl('afx-rays', me, null, { c: 'var(--bad)' }, 900);
+            for (let i = 0; i < 8; i++) fxEl('afx-spark', me, null, { r: i * 45 + 22 + 'deg', c: 'var(--bad)' }, 600);
+            fxEl('afx-veil', { x: 0, y: 0 }, null, { c: 'var(--bad)' }, 400);
+            flash('.arena', 'jolt-big');
+          }
+          return done();
+        }
+        await monsterAttack(st, me, mon, () => 0, pop);
+        flash('#p-sprite', 'hit'); await wait(200);
+        await monsterAttack(st, me, mon, () => 0, pop);
+        if (!st.dodged) {
+          const x = fxEl('afx-x2 foe', { x: me.x, y: me.y - 40 }, null, {}, 1000); if (x) x.textContent = '×2';
+          fxEl('afx-echo foe', me, null, {}, 700);
+        }
+        return done();
+      }
       if (st.fx === 'ultCharge') { fxEl('afx-gather', mon, null, { c: 'var(--bad)' }, 900); setTimeout(() => fxEl('afx-gather', mon, null, { c: 'var(--gold-fill)' }, 900), 250); flash('.arena', 'jolt'); return 0; }
       if (st.fx === 'ultBreak') { [0, 1, 2].forEach(i => fxEl('afx-dizzy', { x: mon.x, y: mon.y - 52 }, null, { t: -i * 233 + 'ms' }, 1000)); for (let i = 0; i < 8; i++) fxEl('afx-shard', mon, null, { r: i * 45 + 'deg' }, 800); return 0; }
       return otherFX2(st, me, mon);
@@ -1261,7 +1334,7 @@
         if (st.fx === 'overcharge') flash('#p-sprite', 'pulse');
         if (st.fx === 'fizzle') flash('#p-sprite', 'hit');
         if (st.fx === 'hit') { flash('#m-sprite', st.crit ? 'crit-hit' : 'hit'); floatNum('mon', (st.crit ? '★ ' : '') + '-' + st.dmg + (st.doubled ? ' ×2' : ''), (st.crit || st.combo || st.doubled ? 'big' : '') + (st.sure ? ' sure' : st.crit ? ' crit' : '')); }
-        if (st.dmgYou) { flash('#p-sprite', 'hit'); floatNum('me', '-' + st.dmgYou, ''); }
+        if (st.dmgYou) { flash('#p-sprite', 'hit'); floatNum('me', (st.monBoost === 'lucky' ? '★ ' : '') + '-' + st.dmgYou + (st.monBoost === 'double' ? ' ×2' : ''), st.monBoost ? 'big foe' : ''); }
         if (st.dmgYou === 0 && st.fx === 'attack') floatNum('me', '0', 'ok');
         if (st.heal && st.fx !== 'caught') floatNum('me', '+' + st.heal, 'ok');
         if (st.fx === 'dodge') { flash('#m-sprite', 'dodge'); floatNum('mon', 'Miss', ''); }

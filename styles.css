@@ -941,6 +941,25 @@ img.avatar.xl { width: 80px; height: 80px; }
 .afx-x2 { margin: -16px 0 0 -26px; width: 52px; text-align: center; font-size: 28px; font-weight: 800; color: var(--gold-fill); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 12px var(--gold-fill); animation: afx-x2 .9s ease-out both; }
 @keyframes afx-x2 { 0% { opacity: 0; transform: scale(2.4); } 25% { opacity: 1; transform: scale(.9); } 40% { transform: scale(1.05); } 75% { opacity: 1; transform: translateY(-10px) scale(1); } 100% { opacity: 0; transform: translateY(-24px) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .buff-aura i, .buff-aura b { animation: none !important; } .sprite.buff-double .ba-ring { opacity: .7; } }
+/* The monster's own Lucky / Double damage (notemon.js rollEvent monLucky/monDouble): the same aura, strip, arrival and
+   attack effects as yours, but in red, because they're coming for you. */
+.nm .monster .sprite { position: relative; }
+.mon.buff-lucky .ba-star { background: var(--bad); filter: drop-shadow(0 0 4px var(--bad)); }
+.sprite.mon.buff-lucky { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--bad) 75%, transparent)); }
+.mon.buff-double .ba-ring { border-color: var(--bad); }
+.mon.buff-double .ba-x2 { left: -8px; right: auto; color: #fff; background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+.badge.boost { background: color-mix(in srgb, var(--bad) 12%, var(--bg)); font-weight: 700; }
+.bonus.foe { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--bg)); }
+.bonus.foe svg, .bonus.foe b { color: var(--bad); }
+.intent-boost { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: var(--r-pill); background: var(--bad); color: #fff; font-weight: 800; }
+.intent .intent-boost .ico { width: 11px; height: 11px; color: #fff; }
+.afx-fallstar.foe { background: radial-gradient(circle, #fff 0 22%, var(--bad) 50%); filter: drop-shadow(0 0 8px var(--bad)); }
+.afx-twin.foe { border-color: var(--bad); box-shadow: 0 0 12px var(--bad); }
+.afx-x2.foe { color: var(--bad); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 12px var(--bad); }
+.afx-lock.foe { border-color: var(--bad); box-shadow: 0 0 12px var(--bad); }
+.afx-tick.foe { background: var(--bad); }
+.afx-echo.foe { border-color: var(--bad); }
+.float.big.foe { color: var(--bad); font-size: calc(var(--fs-xl) * 1.15); text-shadow: 0 2px 0 rgba(0,0,0,.3), 0 0 10px color-mix(in srgb, var(--bad) 60%, transparent); }
 /* Bonus variants of your attacks (yourAttack in notemon.js). .pw = a critical hit: the same move, bigger and gold-edged.
    .twin = double damage's second copy of the move, in gold. */
 .afx.pw { filter: drop-shadow(0 0 7px var(--gold-fill)) brightness(1.15); }
