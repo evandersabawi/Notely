@@ -39,13 +39,24 @@
         if (r.deleted) { markDeleted(r.id, true); if (await Store.get(r.id)) { await Store.del(r.id); changed = true; } continue; }
         if (gone.has(r.id)) { Cloud.deleteCreation(r.id); if (await Store.get(r.id)) { await Store.del(r.id); changed = true; } continue; }
         const local = await Store.get(r.id);
-        if (!local || (r.updatedAt || 0) > (local.updatedAt || 0)) changed = true;
-        if (!local || (r.updatedAt || 0) > (local.updatedAt || 0)) await Store.put(Object.assign({}, r, { audioClips: (local && local.audioClips) || {} }));
+        if (!local) { await Store.put(Object.assign({}, r, { audioClips: {} })); changed = true; continue; }
+        // Both copies exist: merge them (js/sync.js), so progress made on either device survives.
+        const m = Sync.merge(local, r);
+        if (!Sync.same(m, local)) {
+          await Store.put(Object.assign({}, m, { audioClips: local.audioClips || {}, updatedAt: Math.max(local.updatedAt || 0, r.updatedAt || 0) }));
+          changed = true;
+        }
+        if (!Sync.same(m, r) && local.owner === p.id) Cloud.pushCreation(await Store.get(r.id));
       }
       for (const c of await Store.all()) if (c.owner === p.id && !ids.has(c.id) && !gone.has(c.id)) Cloud.pushCreation(c);
       return changed;
     } catch (e) { toast('Could not sync your sets: ' + (e.message || e), 5000); }
   }
+  // A save found newer progress in the cloud and merged it in: keep this device's copy in step.
+  Cloud.onMerged(async m => {
+    const local = await Store.get(m.id); if (!local || deletedIds().has(m.id)) return;
+    await Store.put(Object.assign({}, m, { audioClips: local.audioClips || {}, updatedAt: Date.now() }));
+  });
   function newUser(name, avatar) {
     return { id: uid(), name, avatar, createdAt: Date.now(), activeDays: [], getStarted: { done: {}, seen: [] },
       stats: { quizzes: 0, quizPctTotal: 0, quizBest: 0, cardsStudied: 0, flashRuns: 0, monstersCaught: 0, notemonWins: 0, topicsMastered: 0, xp: 0 } };
@@ -2311,10 +2322,26 @@
   }
 
   app.innerHTML = '<div class="lec-loading"><span class="spinner"></span></div>';
-  Cloud.init().finally(() => {
-    route();
-    // On every page load, quietly catch up with the cloud (including sets deleted on another device).
+  // Pages that only list sets can be redrawn after a sync without interrupting anything.
+  const listPage = () => /^#?(home|creations(\/[\w-]+)?)?$/.test(location.hash);
+  Cloud.init().finally(async () => {
+    // On every page load, catch up with the cloud (including sets deleted on another device) before showing
+    // anything, so a set is never opened, and saved, from an old copy. A slow or offline sync stops holding
+    // the page after a few seconds and finishes in the background.
     const p = Cloud.enabled() && Cloud.profile();
-    if (p) syncDown(p).then(changed => { if (changed && /^#?(home|creations(\/[\w-]+)?)?$/.test(location.hash)) route(); });
+    if (!p) return route();
+    let shown = false;
+    const sync = syncDown(p).then(changed => { if (shown && changed && listPage()) route(); });
+    await Promise.race([sync, new Promise(res => setTimeout(res, 4000))]);
+    shown = true; route();
+  });
+  // Coming back to a tab or installed app that sat in the background: catch up again.
+  let hiddenAt = 0, syncing = false;
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const p = Cloud.enabled() && Cloud.profile();
+    if (!p || syncing || !hiddenAt || Date.now() - hiddenAt < 30000) return;
+    syncing = true;
+    try { if (await syncDown(p) && listPage()) route(); } finally { syncing = false; }
   });
 })();
