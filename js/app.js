@@ -909,7 +909,7 @@
     { id: 'key', icon: 'key', title: 'Add your Claude API key', desc: 'Notely makes your sets with your own key. A set usually costs a few cents.', action: 'Add key', href: '#settings/key' },
     { id: 'set', icon: 'sparkles', title: 'Create your first set', desc: 'Snap photos of your notes and Claude turns them into cards and questions.', action: 'Create', href: '#create' },
     { id: 'roadmap', icon: 'route', title: 'Finish a roadmap step', desc: 'Study the cards, then take quizzes that keep coming back to what you miss.', action: 'Open roadmap', go: 'roadmap' },
-    { id: 'notemon', icon: 'swords', title: 'Play a Notemon battle', desc: 'Answer questions to battle monsters and catch them.', action: 'Start battle', go: 'notemon' },
+    { id: 'notemon', icon: 'swords', title: 'Play a Notemon battle', desc: 'Master a set on its roadmap, then battle monsters with its questions.', action: 'Open Notemon', href: '#notemon' },
     { id: 'lecture', icon: 'lecture', title: 'Listen to a lecture', desc: 'Hear your notes explained out loud while the words light up.', action: 'Listen', go: 'lecture' },
   ];
   const gsOf = u => (u && u.getStarted && !u.getStarted.hidden ? u.getStarted : null);
@@ -1032,12 +1032,43 @@
   const nmSprite = (k, cls = '') => `<span class="mon mon-${k} nm-mon ${cls}">${Icons.monster(k)}</span>`;
   // Quick battle uses the set you used most recently; with no sets yet, the sample set.
   const recentSet = list => list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))[0];
-  async function quickBattle(u, list, btn) {
-    let c = recentSet(list);
-    if (!c) { if (btn) btn.disabled = true; c = await sampleCreation(u); await putC(c); toast('Sample added'); }
+  // Notemon unlocks one set at a time: a set can be battled once it is Mastered (every topic mastered and the
+  // roadmap's final check passed). Once earned it stays unlocked (c.stats.mastered), even if the set changes later.
+  const nmUnlocked = c => !!((c.stats && c.stats.mastered) || (Roadmap.summary(c) || {}).complete);
+  // The locked set closest to Mastered (share of topics mastered, then most recently used): where to point people.
+  const nmClosest = list => {
+    const share = c => { const r = Roadmap.summary(c); return r && r.total ? r.mastered / r.total + (r.status === 'check' ? 1 : 0) : 0; };
+    return list.filter(c => !nmUnlocked(c)).sort((a, b) => share(b) - share(a) || (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))[0];
+  };
+  // Why a set is locked, and the roadmap button that gets it unlocked.
+  function nmLockInfo(c) {
+    const r = Roadmap.summary(c), st = r ? r.status : 'new';
+    if (st === 'check') return { short: 'Final check next', why: 'Every topic is mastered. Pass the final check to unlock Notemon for this set.', href: `#roadmap/${c.id}/check`, action: `${I('shield')} Take the final check`, r };
+    if (st === 'learning') return { short: `${r.mastered} of ${r.total} topics mastered`, why: 'Master every topic on the roadmap, then pass the final check to unlock Notemon for this set.', href: `#roadmap/${c.id}`, action: `${I('route')} Continue the roadmap`, r };
+    return { short: 'Roadmap not started', why: 'Master this set on its roadmap to unlock Notemon battles with it.', href: `#roadmap/${c.id}`, action: `${I('route')} Start the roadmap`, r };
+  }
+  // Quick battle uses the mastered set you used most recently.
+  function quickBattle(u, list) {
+    const c = recentSet(list.filter(nmUnlocked)); if (!c) return;
     battleFrom = location.hash.startsWith('#notemon') ? 'notemon' : 'home';
     location.hash = `#notemon/${c.id}`;
   }
+  // Quick battle's button, or, with no mastered set yet, the way to get one.
+  function nmQuickHTML(list) {
+    if (list.some(nmUnlocked)) return `<button type="button" class="btn battle big" id="nmQuick">${I('swords')} Quick battle</button>`;
+    const c = nmClosest(list);
+    return c ? `<a class="btn primary go big" href="${nmLockInfo(c).href}">${nmLockInfo(c).action}</a>`
+      : `<a class="btn primary big" href="#create">${I('plus')} Create a set</a>`;
+  }
+  function nmQuickNote(list) {
+    const q = recentSet(list.filter(nmUnlocked));
+    if (q) return `<small class="nm-quick-note"><span>Quick battle uses</span> <b class="nm-set-name">${esc(q.name)}</b></small>`;
+    const c = nmClosest(list);
+    return c ? `<small class="nm-quick-note nm-lock-note">${I('lock')} <span>Battles unlock when you master a set. Closest:</span> <b class="nm-set-name">${esc(c.name)}</b></small>`
+      : `<small class="nm-quick-note nm-lock-note">${I('lock')} <span>Make a set and master it on its roadmap to unlock battles.</span></small>`;
+  }
+  // A locked Notemon button: it opens the set's locked screen, which says how to unlock it.
+  const nmLockedBtn = (c, label, cls = '') => `<a class="btn battle locked ${cls}" href="#notemon/${c.id}" title="Master this set to unlock Notemon">${I('lock')} ${label}</a>`;
   function nmBannerHTML(u, list) {
     const found = dexCount(u), s = u.stats;
     const dots = NM_SPECIES.map((_, k) => `<i class="${dexOf(u)[k] ? 'on' : ''}"></i>`).join('');
@@ -1047,10 +1078,11 @@
         <span class="nm-eyebrow">${I('notemon')} Notemon</span>
         <h2 id="nm-banner-title">Battle monsters with what you know</h2>
         <p>Every right answer lands a hit. Chain combos, fire Finishers and catch all five.</p>
+        ${list.some(nmUnlocked) ? '' : nmQuickNote(list)}
         <div class="nm-dex-dots" title="${found} of 10 monsters found"><span class="nm-dots">${dots}</span><small>${found} of 10 monsters found</small>${s.notemonWins ? `<small class="nm-sep">${s.notemonWins} battles won</small>` : ''}</div>
       </div>
       <div class="nm-banner-actions">
-        <button type="button" class="btn battle big" id="nmQuick">${I('swords')} ${list.length ? 'Quick battle' : 'Try a battle'}</button>
+        ${nmQuickHTML(list)}
         <a class="btn nm-link" href="#notemon">Open Notemon ${I('arrowRight')}</a>
       </div>
     </section>`;
@@ -1059,11 +1091,20 @@
     const u = currentUser();
     const list = mine(await Store.all(), u);
     const dex = dexOf(u), found = dexCount(u);
-    const sets = list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
-    const q = recentSet(list);
+    // Mastered sets (the ones you can battle) come first, then the rest by most recently used.
+    const sets = list.slice().sort((a, b) => nmUnlocked(b) - nmUnlocked(a) || (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    const open = sets.filter(nmUnlocked).length;
     const ults = window.NotemonEngine ? NotemonEngine.ULTS : [];
     const setRow = c => {
       const st = c.stats || {};
+      if (!nmUnlocked(c)) {
+        const L = nmLockInfo(c);
+        return `<li class="nm-set locked">
+        <span class="nm-set-cover">${c.cover ? `<img src="${c.cover}" alt="">` : `<span>${esc(Cover.emoji(c))}</span>`}<i class="nm-set-lock">${I('lock')}</i></span>
+        <span class="nm-set-text"><b class="nm-set-name">${esc(c.name)}</b><span class="nm-set-best muted nm-set-why">Locked · ${L.short}</span></span>
+        ${roadmapButton(c)}
+      </li>`;
+      }
       const caught = st.notemonBest ? `<span class="nm-set-best">${I('swords')} Best: ${st.notemonBest}/5 caught</span>` : '<span class="nm-set-best muted">Not battled yet</span>';
       return `<li class="nm-set">
         <span class="nm-set-cover">${c.cover ? `<img src="${c.cover}" alt="">` : `<span>${esc(Cover.emoji(c))}</span>`}</span>
@@ -1078,10 +1119,10 @@
           <h1>Battle your notes</h1>
           <p>Turn any set into a monster battle. Every right answer lands a hit, moves chain into combos, and each monster you beat is yours to keep.</p>
           <div class="row nm-hero-actions">
-            <button type="button" class="btn battle big" id="nmQuick">${I('swords')} ${q ? 'Quick battle' : 'Try a battle'}</button>
-            ${sets.length > 1 ? `<a class="btn nm-link" href="#nm-sets" id="nmPick">Pick a set ${I('arrowRight')}</a>` : ''}
+            ${nmQuickHTML(list)}
+            ${open > 1 ? `<a class="btn nm-link" href="#nm-sets" id="nmPick">Pick a set ${I('arrowRight')}</a>` : ''}
           </div>
-          ${q ? `<small class="nm-quick-note"><span>Quick battle uses</span> <b class="nm-set-name">${esc(q.name)}</b></small>` : '<small class="nm-quick-note">No sets yet, so you\'ll battle with the sample set.</small>'}
+          ${nmQuickNote(list)}
         </div>
         <div class="nm-hero-stage" aria-hidden="true">${NM_PARADE.map((k, i) => nmSprite(k, i === 2 ? 'boss' : '')).join('')}<span class="nm-ground"></span></div>
       </div>
@@ -1104,10 +1145,11 @@
       }).join('')}</ul>
 
       <div class="section-head" id="nm-sets"><h2>Choose a set to battle</h2>${sets.length ? `<a href="#create">${I('plus')} New set</a>` : ''}</div>
+      ${sets.length && open < sets.length ? `<p class="muted nm-dex-hint">${I('lock')} A set unlocks for battles once you master it: every topic on its roadmap, then the final check.</p>` : ''}
       ${sets.length ? `<ul class="nm-sets">${sets.map(setRow).join('')}</ul>`
         : `<div class="empty small"><p>Make a set from your notes, then battle monsters with its questions.</p><div class="row center"><a class="btn primary" href="#create">${I('plus')} Create your first set</a></div></div>`}
     </section>`;
-    app.querySelector('#nmQuick').onclick = e => quickBattle(u, list, e.currentTarget);
+    const qb = app.querySelector('#nmQuick'); if (qb) qb.onclick = () => quickBattle(u, list);
     const pick = app.querySelector('#nmPick');
     if (pick) pick.onclick = e => { e.preventDefault(); app.querySelector('#nm-sets').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     app.querySelectorAll('[data-nmset]').forEach(a => a.onclick = () => { battleFrom = 'notemon'; });
@@ -1144,7 +1186,7 @@
         : `<div class="empty small"><p>No notes yet. Snap photos of your notes and Claude will turn them into a game.</p><div class="row center"><a class="btn primary" href="#create">${I('plus')} Create your first set</a><button class="btn ghost" id="sample">Load a sample</button></div></div>`}
     </section>`;
     app.querySelector('#avatarBtn').onclick = () => chooseAvatar(u);
-    app.querySelector('#nmQuick').onclick = e => quickBattle(u, list, e.currentTarget);
+    const qb = app.querySelector('#nmQuick'); if (qb) qb.onclick = () => quickBattle(u, list);
     wireGetStarted(u, list, scrollToStart);
     app.querySelector('#editName').onclick = () => renameFlow(u, renderHome);
     const smp = app.querySelector('#sample'); if (smp) smp.onclick = async () => { await putC(await sampleCreation(u)); toast('Sample added'); renderHome(); };
@@ -1605,7 +1647,7 @@
         ${lectureNote}
         <div class="row tile-actions">
           ${roadmapButton(c)}
-          <a class="btn battle" href="#notemon/${c.id}">${I('notemon')} Notemon</a>
+          ${nmUnlocked(c) ? `<a class="btn battle" href="#notemon/${c.id}">${I('notemon')} Notemon</a>` : nmLockedBtn(c, 'Notemon')}
           <a class="btn secondary" href="#lecture/${c.id}">${I('lecture')} Lecture</a>
         </div>
       </div>
@@ -2144,7 +2186,8 @@
     // A battle started from the Notemon page or Home goes back there.
     const backTo = kind === 'notemon' ? battleFrom : 'creations';
     const back = kind === 'roadmap' && sub ? `<a class="btn ghost" href="#roadmap/${c.id}">${I('arrowLeft')} Roadmap</a>` : `<a class="btn ghost" href="#${backTo}">${I('arrowLeft')} Back</a>`;
-    const other = kind === 'roadmap' ? `<a class="btn battle small" href="#notemon/${c.id}">${I('swords')} Notemon battle</a>` : `<a class="btn ghost" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`;
+    const other = kind !== 'roadmap' ? `<a class="btn ghost" href="#roadmap/${c.id}">${I('route')} Roadmap</a>`
+      : nmUnlocked(c) ? `<a class="btn battle small" href="#notemon/${c.id}">${I('swords')} Notemon battle</a>` : nmLockedBtn(c, 'Notemon battle', 'small');
     app.innerHTML = `<section class="play ${kind === 'roadmap' && !sub ? 'wide' : ''}">
       <div class="play-head">
         ${back}
@@ -2185,12 +2228,26 @@
       }, sub);
       return;
     }
+    if (!nmUnlocked(c)) { renderNotemonLocked(root, c); return; }
     const ctx = {
       done: r => onDone(c, r),
       player: () => avatarHTML(u, 'sprite-avatar'),
       restart: () => { if (cleanup) cleanup(); cleanup = Games.notemon(root, c, ctx); },
     };
     cleanup = Games.notemon(root, c, ctx);
+  }
+
+  // A set that isn't Mastered yet can't be battled: say why, show how far along its roadmap is, and link to it.
+  function renderNotemonLocked(root, c) {
+    const L = nmLockInfo(c), r = L.r;
+    const pct = r && r.total ? Math.round(r.mastered / r.total * 100) : 0;
+    root.innerHTML = `<div class="nm-locked">
+      <div class="nm-locked-art" aria-hidden="true">${nmSprite(4, 'shadow')}<span class="nm-locked-badge">${I('lock')}</span></div>
+      <h2>Notemon is locked for this set</h2>
+      <p class="nm-locked-why">${L.why}</p>
+      ${r && r.total ? `<div class="nm-locked-progress"><span class="xpbar"><i style="width:${pct}%"></i></span><small>${r.mastered} of ${r.total} topics mastered</small></div>` : ''}
+      <div class="row center"><a class="btn primary go" href="${L.href}">${L.action}</a></div>
+    </div>`;
   }
 
   // ---------- sample ----------
