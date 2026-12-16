@@ -780,7 +780,20 @@
     return work;
   }
 
-  const Engine = { needsWorking, WORKING_SECONDS, MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, VARIANTS, isVariant, isTimed, variantsFor, VARIANT_QUESTIONS, VARIANT_SECONDS, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, resolveDodge, DODGE, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  // How the three basic moves can look. Purely visual: every look of a move does exactly the same thing.
+  // The battle draws one at random each time, never the same look twice in a row.
+  const LOOKS = {
+    strike: ['cross', 'crescent', 'flurry', 'dash'],
+    blast: ['orb', 'spread', 'beam', 'mortar', 'rain'],
+    guard: ['bubble', 'hex', 'plates', 'wall'],
+  };
+  function pickLook(move, last, rand = Math.random) {
+    const all = LOOKS[move]; if (!all) return null;
+    const pool = all.filter(l => l !== last);
+    return pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))];
+  }
+
+  const Engine = { LOOKS, pickLook, needsWorking, WORKING_SECONDS, MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, VARIANTS, isVariant, isTimed, variantsFor, VARIANT_QUESTIONS, VARIANT_SECONDS, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, resolveDodge, DODGE, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -1331,6 +1344,8 @@
           fxEl('afx-orb', { x: mon.x - 60 * flip, y: mon.y - 90 }, target); await wait(200);
           pop(target); return done();
         }
+        if (kind === 'strike' && !st.combo) return strikeLook(look(st, 'strike'), st, me, target, b, fxEl, pop, flip, done);
+        if (kind === 'blast' && !st.combo) return blastLook(look(st, 'blast'), st, me, target, b, fxEl, pop, flip, done);
         if (kind === 'strike' || kind === 'counter' || kind === 'triple') {
           if (kind === 'counter') { fxEl('afx-shield', me, null, { c: 'var(--accent)' }, 700); await wait(160); }
           moveSprite('#p-sprite', b.crit ? 'lunge-r-big' : 'lunge-r'); await wait(b.crit ? 190 : 150);
@@ -1351,8 +1366,100 @@
         pop(target); return done(); // the Finisher outside a cut-scene (reduced motion is handled before)
       }
     }
+    // The three basic moves each have a few looks (Engine.LOOKS); one is drawn per move, never the same twice in a row.
+    // A double-damage hit plays its drawn look twice (st.look is kept on the step), a crit powers that look up.
+    const lastLook = {};
+    function look(st, move) {
+      if (!st.look) { st.look = Engine.pickLook(move, lastLook[move]); lastLook[move] = st.look; }
+      return st.look;
+    }
+    const jitter = n => (Math.random() * 2 - 1) * n;
+    async function strikeLook(lk, st, me, target, b, fxEl, pop, flip, done) {
+      const c = b.twin ? 'var(--gold-fill)' : 'var(--accent)';
+      if (lk === 'crescent') { // one wide rising arc, a crit sends a second one back down
+        moveSprite('#p-sprite', b.crit ? 'lunge-r-big' : 'lunge-r'); await wait(b.crit ? 170 : 130);
+        fxEl('afx-crescent', target, null, { c, f: flip }, 600);
+        if (b.crit) setTimeout(() => fxEl('afx-crescent down', target, null, { c, f: -flip }, 600), 110);
+        await wait(90); return done();
+      }
+      if (lk === 'flurry') { // a burst of quick jabs all over the target
+        moveSprite('#p-sprite', 'jab3'); await wait(90);
+        const n = b.crit ? 9 : 6;
+        for (let i = 0; i < n; i++) setTimeout(() => {
+          const at = { x: target.x + jitter(24), y: target.y + jitter(22) };
+          fxEl('afx-slash', at, null, { r: Math.round(jitter(75)) * flip + 'deg', c: i % 3 === 2 ? '#fff' : c, w: '88px' }, 450);
+          pop(at, c, 0.5);
+          if (i === n - 1) flash('.arena', 'jolt');
+        }, i * 55);
+        await wait(110); return done();
+      }
+      if (lk === 'dash') { // a blur straight through, then a flat cut and a late second one
+        moveSprite('#p-sprite', 'dash-r'); fxEl('afx-streak', { x: me.x + 20, y: me.y + (b.twin ? -18 : 6) }, target, { c }, 500);
+        await wait(170);
+        fxEl('afx-slash', target, null, { r: -4 * flip + 'deg', c, w: '170px' }, 600);
+        setTimeout(() => fxEl('afx-slash', { x: target.x, y: target.y + 10 }, null, { r: 10 * flip + 'deg', c: '#fff', w: '120px' }, 500), 110);
+        if (b.crit) setTimeout(() => fxEl('afx-slash', { x: target.x, y: target.y - 12 }, null, { r: -18 * flip + 'deg', c, w: '150px' }, 500), 200);
+        return done();
+      }
+      // cross: the classic X (a crit adds a cut straight down the middle)
+      moveSprite('#p-sprite', b.crit ? 'lunge-r-big' : 'lunge-r'); await wait(b.crit ? 190 : 150);
+      const cuts = [[-35, 0], [35, 40]];
+      if (b.crit) cuts.push([90, 90]);
+      cuts.forEach(([deg, t]) => setTimeout(() => fxEl('afx-slash', target, null, { r: deg * flip + 'deg', c }, 600), t));
+      await wait(60); return done();
+    }
+    async function blastLook(lk, st, me, target, b, fxEl, pop, flip, done) {
+      const c = b.twin ? 'var(--gold-fill)' : 'var(--accent)', from = b.twin ? { x: me.x, y: me.y - 26 } : me;
+      if (lk === 'spread') { // three shots that curve in from above, straight and below
+        moveSprite('#p-sprite', 'recoil');
+        const arcs = b.crit ? [-70, -35, 0, 35, 70] : [-55, 0, 55];
+        arcs.forEach((a, i) => setTimeout(() => fxEl('afx-orb curve', from, target, { arc: a * flip + 'px' }, 600), i * 60));
+        await wait(300);
+        arcs.forEach((a, i) => setTimeout(() => pop({ x: target.x + jitter(8), y: target.y + jitter(8) }, c, 0.7), i * 60));
+        return done();
+      }
+      if (lk === 'beam') { // charge up, then a straight beam
+        moveSprite('#p-sprite', 'recoil');
+        fxEl('afx-charge', from, null, { c }, 360); await wait(230);
+        fxEl('afx-beam' + (b.crit ? '' : ' mid'), { x: from.x + 16, y: from.y }, target, { c }, 600);
+        await wait(110); pop(target, c, b.crit ? 1.6 : 1.1); return done();
+      }
+      if (lk === 'mortar') { // lobbed high, lands with a shockwave
+        moveSprite('#p-sprite', 'recoil');
+        fxEl('afx-orb lob', from, target, { arc: (b.twin ? -70 : -100) + 'px' }, 700); await wait(460);
+        fxEl('afx-ring', { x: target.x, y: target.y + 18 }, null, { c }, 700);
+        pop(target, c, 1.4); flash('.arena', 'jolt'); return done();
+      }
+      if (lk === 'rain') { // a shower of small shots from above
+        moveSprite('#p-sprite', 'recoil');
+        fxEl('afx-charge up', { x: me.x, y: me.y - 40 }, null, { c }, 400); await wait(140);
+        const n = b.crit ? 10 : 7;
+        for (let i = 0; i < n; i++) setTimeout(() => {
+          const dx = jitter(50), land = { x: target.x + dx * 0.5, y: target.y + jitter(14) };
+          fxEl('afx-drop-shot', { x: target.x + dx + 30 * flip, y: target.y - 170 }, land, { c }, 500);
+          setTimeout(() => pop(land, c, 0.6), 230);
+        }, i * 50);
+        await wait(240); return done();
+      }
+      // orb: the classic single shot
+      moveSprite('#p-sprite', 'recoil');
+      fxEl('afx-orb', from, target, {}, 700);
+      await wait(240); pop(target); return done();
+    }
+    function guardLook(lk, me) {
+      const c = 'var(--accent)';
+      if (lk === 'hex') {
+        fxEl('afx-hex big', me, null, {}, 800);
+        for (let i = 0; i < 6; i++) fxEl('afx-spark', me, null, { r: i * 60 + 30 + 'deg', t: 120 + i * 20 + 'ms', c }, 700);
+      } else if (lk === 'plates') {
+        [0, 120, 240].forEach(a => fxEl('afx-plate', me, null, { a: a + 'deg', c }, 1000));
+      } else if (lk === 'wall') {
+        fxEl('afx-wall', { x: me.x + 52, y: me.y }, null, { c }, 900);
+        [-30, 0, 30].forEach((dy, i) => fxEl('afx-spark', { x: me.x + 52, y: me.y + dy }, null, { r: (i - 1) * 30 + 'deg', t: 200 + i * 40 + 'ms', c }, 700));
+      } else fxEl('afx-shield', me, null, { c }, 800);
+    }
     async function otherFX(st, me, mon, t0, done, pop) {
-      if (st.fx === 'guard') { fxEl('afx-shield', me, null, { c: 'var(--accent)' }, 800); return 0; }
+      if (st.fx === 'guard') { guardLook(look(st, 'guard'), me); return 0; }
       if (st.fx === 'heal' && st.combo) { [-24, 0, 24, -12, 12].forEach((dx, i) => fxEl('afx-plus', { x: me.x + dx, y: me.y + 10 }, null, { t: i * 70 + 'ms', c: 'var(--ok)' }, 1100)); return 0; }
       if (st.fx === 'hurt' && !st.self) { fxEl('afx-flame', { x: me.x, y: me.y + 20 }, { x: me.x, y: me.y - 40 }, { w: '60px' }, 700); await wait(120); return done(); }
       if (st.fx === 'hurt' && st.self) { pop(me, 'var(--bad)', 0.8); return 0; }
