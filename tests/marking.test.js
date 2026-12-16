@@ -204,3 +204,28 @@ test('other symbols read as their words', () => {
   no('a - b', 'a + b');
   ok('E = mc²', 'E = mc2');
 });
+
+test('logic: a statement in symbols is also accepted in words, in the right order', async () => {
+  const item = { answer: 'P → Q' };
+  for (const t of ['if p, then q', 'If P then Q', 'p implies q', 'P only if Q', 'q if p', 'if P, Q', 'P ⇒ Q', 'p -> q']) {
+    assert.equal(Marking.markWritten(t, item), true, t);
+  }
+  // The converse and the inverse are different statements.
+  for (const t of ['if q, then p', 'q implies p', 'if not p then not q', 'p']) assert.equal(Marking.markWritten(t, item), false, t);
+  assert.equal(Marking.markWritten('if not p then q', { answer: '¬p → q' }), true);
+  assert.equal(Marking.markWritten('p iff q', { answer: 'p ↔ q' }), true);
+  assert.equal(Marking.markWritten('q if and only if p', { answer: 'P ⇔ Q' }), true);
+  assert.equal(Marking.norm('¬p ∧ q'), Marking.norm('not p and q'));
+  assert.equal(Marking.norm('p ∨ q'), Marking.norm('p or q'));
+  // An arrow between words still reads "to".
+  assert.equal(Marking.markWritten('glucose to pyruvate', { answer: 'glucose → pyruvate' }), true);
+  // The whole answer is marked, not "if p" and "then q" as two guesses.
+  assert.deepEqual(await Marking.markAnswer(item, 'if p, then q', async () => false), { correct: true, byMeaning: false });
+});
+
+test('alternatives: a comma inside one sentence is not a list of guesses', () => {
+  assert.deepEqual(Marking.alternatives('if p, then q'), ['if p, then q']);
+  assert.deepEqual(Marking.alternatives('it rains, so it floods'), ['it rains, so it floods']);
+  assert.deepEqual(Marking.alternatives('unless p, q'), ['unless p, q']);
+  assert.deepEqual(Marking.alternatives('mitosis, meiosis'), ['mitosis', 'meiosis']);
+});
