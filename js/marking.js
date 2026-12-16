@@ -177,14 +177,14 @@ const Marking = (() => {
   // A statement in logic notation ("P → Q", "¬p ⇒ q", "p ↔ q") is also accepted in words: "if p, then q",
   // "p implies q", "p only if q", "q if p"; "p if and only if q", "p iff q". Only single-letter statements, so
   // an arrow between words ("glucose → pyruvate") still reads "to". The order matters: "if q then p" (the
-  // converse) is not accepted.
+  // converse) is not accepted. Any arrow counts for any other ("p -> q" for "p ⇒ q"): between two letters they mean the same.
   const LETTER = '([¬~!]?\\s*\\p{L})';
   const IMPLIES = new RegExp(`^\\s*${LETTER}\\s*(?:→|⟶|⇒|⟹|->|=>|⊃)\\s*${LETTER}\\s*$`, 'u');
   const IFF = new RegExp(`^\\s*${LETTER}\\s*(?:↔|⟷|⇔|<->|<=>|≡)\\s*${LETTER}\\s*$`, 'u');
   function logic(ans) {
     const say = x => x.replace(/^[¬~!]\s*/, 'not ');
     let m = String(ans).match(IMPLIES);
-    if (m) { const [p, q] = [say(m[1]), say(m[2])]; return [`if ${p} then ${q}`, `if ${p} ${q}`, `${p} implies ${q}`, `${p} only if ${q}`, `${q} if ${p}`]; }
+    if (m) { const [p, q] = [say(m[1]), say(m[2])]; return [`if ${p} then ${q}`, `if ${p} ${q}`, `${p} implies ${q}`, `${p} only if ${q}`, `${q} if ${p}`, `${p} to ${q}`]; }
     m = String(ans).match(IFF);
     if (m) { const [p, q] = [say(m[1]), say(m[2])]; return [`${p} if and only if ${q}`, `${p} iff ${q}`, `${q} if and only if ${p}`, `${q} iff ${p}`]; }
     return [];

@@ -154,9 +154,13 @@ const Games = (() => {
   // ---------- short written answers ----------
   // Marking lives in js/marking.js (it runs in Node for the tests).
   const { norm, markWritten } = Marking;
-  function writtenHTML() {
+  // Answers with symbols most keyboards lack (P → Q, x ≤ 5) get a row of symbol keys (js/symbols.js).
+  function writtenHTML(item) {
+    const keys = typeof Symbols !== 'undefined' && item ? Symbols.keysFor(item) : [];
+    const pad = keys.length ? `<div class="symkeys" role="group" aria-label="Symbols">${keys.map(k => `<button type="button" class="symkey" data-sym="${esc(k)}" translate="no">${esc(k)}</button>`).join('')}</div>${keys.includes('→') ? '<p class="symhint">Tap a symbol to add it. Typing -> also makes →.</p>' : ''}` : '';
     return `<form class="written" autocomplete="off">
       <input class="input" id="typed" type="text" placeholder="Type your answer" aria-label="Your answer" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      ${pad}
       <div class="row"><button class="btn primary go" type="submit">${I('check')} Check</button><button class="btn ghost" type="button" id="idk">I don't know</button></div>
       <p class="checking" role="status" hidden><span class="spinner"></span> Checking your answer…</p>
     </form>`;
@@ -198,6 +202,26 @@ const Games = (() => {
   }
   // The whole answer (the rules for answers that offer alternatives are in Marking.markAnswer).
   const markAnswer = (item, typed, judge, onChecking) => Marking.markAnswer(item, typed, p => markOne(item, p, judge, onChecking));
+  // Symbol keys insert at the caret without taking focus (so a phone keyboard stays up), and in a box
+  // that has them, "->" and friends turn into their symbols as you type.
+  function wireSymbols(form, input) {
+    const pad = form.querySelector('.symkeys');
+    if (!pad) return;
+    pad.addEventListener('pointerdown', e => { if (e.target.closest('.symkey')) e.preventDefault(); });
+    pad.addEventListener('click', e => {
+      const key = e.target.closest('.symkey');
+      if (!key || input.disabled) return;
+      input.focus();
+      const s = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? s;
+      input.setRangeText(key.dataset.sym, s, end, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    input.addEventListener('input', e => {
+      if (e.isComposing) return;
+      const { value, caret } = Symbols.typed(input.value, input.selectionStart ?? input.value.length);
+      if (value !== input.value) { input.value = value; input.setSelectionRange(caret, caret); }
+    });
+  }
   // Wire the answer box; resolves with {correct, typed, byMeaning}.
   function askWritten(panel, item, judge) {
     return new Promise(resolve => {
@@ -205,6 +229,7 @@ const Games = (() => {
       const finish = async typed => {
         form.querySelectorAll('input, button').forEach(x => x.disabled = true);
         form.querySelector('.row').hidden = true;
+        form.querySelectorAll('.symkeys, .symhint').forEach(x => x.hidden = true);
         const checking = form.querySelector('.checking');
         const { correct, byMeaning } = typed ? await markAnswer(item, typed, judge, () => { checking.hidden = false; }) : { correct: false, byMeaning: false };
         checking.hidden = true;
@@ -213,6 +238,7 @@ const Games = (() => {
       };
       form.onsubmit = e => { e.preventDefault(); if (!input.value.trim()) return input.focus(); finish(input.value.trim()); };
       form.querySelector('#idk').onclick = () => finish('');
+      wireSymbols(form, input);
       setTimeout(() => input.focus(), 0);
     });
   }
@@ -342,7 +368,7 @@ const Games = (() => {
       root.innerHTML = `${top}
         <div class="game-top"><span>Question ${idx + 1}/${total}</span><span>${I('check')} ${score}</span></div>
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
-        <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML() : choicesHTML(item) + (idk ? `<div class="row"><button class="btn ghost" type="button" id="idk-mc">I don't know</button></div>` : '')}
+        <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML(item) : choicesHTML(item) + (idk ? `<div class="row"><button class="btn ghost" type="button" id="idk-mc">I don't know</button></div>` : '')}
           <div class="feedback" id="fb" hidden></div>
           <div class="row right"><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;
