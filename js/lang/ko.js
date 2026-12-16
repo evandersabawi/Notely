@@ -1197,6 +1197,13 @@ I18N.register('ko', {
   "Inks you, and the tide keeps rising.": "먹물을 뿌리고, 물결은 계속 차올라요.",
   "Pick a different move.": "다른 기술을 고르세요.",
   "Back to moves": "기술 선택으로 돌아가기",
+  "{name} found a lucky star! Its next attack is a sure crit.": "{name}이(가) 행운의 별을 찾았다! 다음 공격은 반드시 치명타다.",
+  "{name} is pumped up! Its next attack deals double damage.": "{name}이(가) 잔뜩 흥분했다! 다음 공격은 두 배 피해를 준다.",
+  "Lucky crit!": "행운의 치명타!",
+  "Double damage!": "두 배 피해!",
+  "{name}’s next attack is a sure crit.": "{name}의 다음 공격은 반드시 치명타다.",
+  "{name}’s next attack deals double damage.": "{name}의 다음 공격은 두 배 피해를 준다.",
+  "Crit": "치명타",
   // Notemon locked until a set is mastered
   "Master a set on its roadmap, then battle monsters with its questions.": "로드맵에서 세트를 마스터한 뒤, 그 문제로 몬스터와 배틀하세요.",
   "Every topic is mastered. Pass the final check to unlock Notemon for this set.": "모든 주제를 마스터했어요. 최종 확인을 통과하면 이 세트의 Notemon이 잠금 해제돼요.",

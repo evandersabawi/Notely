@@ -1197,6 +1197,13 @@ I18N.register('ja', {
   "Inks you, and the tide keeps rising.": "墨をかけてくるうえ、潮がどんどん満ちてくる。",
   "Pick a different move.": "別の技を選ぼう。",
   "Back to moves": "技の選択に戻る",
+  "{name} found a lucky star! Its next attack is a sure crit.": "{name}が幸運の星を見つけた！次の攻撃は必ず会心の一撃になる。",
+  "{name} is pumped up! Its next attack deals double damage.": "{name}は気合十分！次の攻撃はダメージ2倍。",
+  "Lucky crit!": "幸運の会心！",
+  "Double damage!": "ダメージ2倍！",
+  "{name}’s next attack is a sure crit.": "{name}の次の攻撃は必ず会心の一撃。",
+  "{name}’s next attack deals double damage.": "{name}の次の攻撃はダメージ2倍。",
+  "Crit": "会心",
   // Notemon locked until a set is mastered
   "Master a set on its roadmap, then battle monsters with its questions.": "ロードマップでセットをマスターしてから、その問題でモンスターとバトルしよう。",
   "Every topic is mastered. Pass the final check to unlock Notemon for this set.": "すべてのトピックをマスターしました。最終チェックに合格すると、このセットの Notemon が解放されます。",

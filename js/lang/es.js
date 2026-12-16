@@ -1197,6 +1197,13 @@ I18N.register('es', {
   "Inks you, and the tide keeps rising.": "Te mancha de tinta, y la marea no deja de subir.",
   "Pick a different move.": "Elige otro movimiento.",
   "Back to moves": "Volver a los movimientos",
+  "{name} found a lucky star! Its next attack is a sure crit.": "¡{name} ha encontrado una estrella de la suerte! Su próximo ataque será crítico seguro.",
+  "{name} is pumped up! Its next attack deals double damage.": "¡{name} está a tope! Su próximo ataque hace doble daño.",
+  "Lucky crit!": "¡Crítico de la suerte!",
+  "Double damage!": "¡Doble daño!",
+  "{name}’s next attack is a sure crit.": "El próximo ataque de {name} será crítico seguro.",
+  "{name}’s next attack deals double damage.": "El próximo ataque de {name} hace doble daño.",
+  "Crit": "Crítico",
   // Notemon locked until a set is mastered
   "Master a set on its roadmap, then battle monsters with its questions.": "Domina un set en su ruta de estudio y luego lucha contra monstruos con sus preguntas.",
   "Every topic is mastered. Pass the final check to unlock Notemon for this set.": "Ya dominas todos los temas. Supera la prueba final para desbloquear Notemon en este set.",

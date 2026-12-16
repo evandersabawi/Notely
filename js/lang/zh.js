@@ -1197,6 +1197,13 @@ I18N.register('zh', {
   "Inks you, and the tide keeps rising.": "向你喷墨，潮水还会不断上涨。",
   "Pick a different move.": "换一个招式吧。",
   "Back to moves": "返回招式",
+  "{name} found a lucky star! Its next attack is a sure crit.": "{name}找到了幸运星！它的下一次攻击必定暴击。",
+  "{name} is pumped up! Its next attack deals double damage.": "{name}斗志高昂！它的下一次攻击造成双倍伤害。",
+  "Lucky crit!": "幸运暴击！",
+  "Double damage!": "双倍伤害！",
+  "{name}’s next attack is a sure crit.": "{name}的下一次攻击必定暴击。",
+  "{name}’s next attack deals double damage.": "{name}的下一次攻击造成双倍伤害。",
+  "Crit": "暴击",
   // Notemon locked until a set is mastered
   "Master a set on its roadmap, then battle monsters with its questions.": "先在学习路线上掌握一个学习集，再用它的题目和怪兽战斗。",
   "Every topic is mastered. Pass the final check to unlock Notemon for this set.": "所有主题都已掌握。通过最终检测即可为这个学习集解锁 Notemon。",
