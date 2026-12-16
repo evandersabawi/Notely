@@ -2302,6 +2302,314 @@
     if (c.extra.heal) damage(c, TD + 700, { x: P.x, y: P.y - FS * 1.25 }, '+' + c.extra.heal, 'heal');
     return { end: TD + 1150, me: me.p, mon: mon.p };
   }
+  // ---------- charged moves (about 2.5 to 3 seconds each) ----------
+  // While you're overcharged, Strike, Blast and Guard each have a charged version. Each scene starts the same way:
+  // the big cut-in with your portrait, and the extra (fourth) energy pip lighting up under you and bursting into you.
+  // Second Wind's charge is gold energy; Chain Lightning's is lightning.
+  function chargedSetup(c, volt) {
+    const { tl, FS, cx, cy } = c;
+    const sP = FS / c.me.w, sM = (FS * 1.1) / c.mon.w;
+    const P = { x: cx - c.D, y: cy + FS * 0.05 }, M = { x: cx + c.D, y: cy };
+    const me = mover(tl, c.me.el, { x: c.me.x, y: c.me.y, gc: volt ? 'rgba(120,190,255,.95)' : 'rgba(255,200,60,.95)' });
+    const mon = mover(tl, c.mon.el, { x: c.mon.x, y: c.mon.y, gc: 'rgba(255,255,255,.8)' });
+    intro(c, P, M, sP, sM, me, mon, 0.6);
+    tl.key(c.skipEl, 600, { opacity: 0 }); tl.key(c.skipEl, 800, { opacity: 0.75 });
+    banner(c, 380, 1150, c.name, volt ? 'volt' : 'ultra');
+    extraPip(c, { x: P.x, y: P.y + FS * 0.85 }, 400, volt, P);
+    pulse(tl, c.me.glow, [[420, 0, 0.6], [900, 1, 1.25], [1300, 0.8, 1]]);
+    return { tl, R: c.R, FS, P, M, me, mon, sP };
+  }
+  // The extra energy pip: it glows under you, swells, and bursts into motes that pour into you.
+  function extraPip(c, at, t, volt, P) {
+    const { tl, FS, R } = c;
+    const pip = put(c.fx, 'cine-pips', at.x, at.y, FS * 0.3, FS * 0.12);
+    pip.innerHTML = `<i class="extra${volt ? ' volt' : ''}"></i>`;
+    tl.key(pip, t, { opacity: 0, transform: 'scale(.5)' });
+    tl.key(pip, t + 150, { opacity: 1, transform: 'scale(1.7)' }, 'cubic-bezier(.2,.9,.3,1.3)');
+    tl.key(pip, t + 300, { opacity: 1, transform: 'scale(1.2)' });
+    tl.key(pip, t + 480, { opacity: 1, transform: 'scale(2.1)' }, 'ease-in');
+    tl.key(pip, t + 540, { opacity: 0, transform: 'scale(0)' });
+    for (let k = 0; k < 7; k++) {
+      const m = put(c.fx, 'cine-mote' + (volt ? '' : ' gold'), at.x, at.y, FS * 0.1, FS * 0.1), t0 = t + 500 + k * 18;
+      tl.key(m, t0, { opacity: 0, transform: 'translate(0px,0px)' });
+      tl.key(m, t0 + 40, { opacity: 1, transform: `translate(${(R() * 2 - 1) * FS * 0.45}px,${-FS * 0.15}px)` });
+      tl.key(m, t0 + 360, { opacity: 0, transform: `translate(${P.x - at.x}px,${P.y - at.y}px) scale(.4)` }, 'cubic-bezier(.5,0,.9,.5)');
+    }
+    if (volt) crackle(c, at, 4, t + 460, 200, 0.3);
+  }
+  // A "Stunned!" tag and dizzy stars over the monster from t.
+  function stunTag(c, M, t) {
+    const { tl, FS } = c;
+    const dz = put(c.fx, 'cine-dizzy', M.x, M.y - FS * 0.75, FS * 0.9, FS * 0.3);
+    dz.innerHTML = '<i><b></b><b></b><b></b></i>';
+    tl.key(dz, t - 100, { opacity: 0 }); tl.key(dz, t, { opacity: 1 });
+    const tag = put(c.fx, 'cine-tag', M.x, M.y + FS * 0.95, FS * 2.4, FS * 0.4);
+    tag.textContent = 'Stunned!';
+    tag.style.fontSize = Math.max(14, FS * 0.2) + 'px';
+    tl.key(tag, t + 50, { opacity: 0, transform: 'scale(.5)' }); tl.key(tag, t + 200, { opacity: 1, transform: 'scale(1.15)' }, 'ease-out'); tl.key(tag, t + 300, { opacity: 1, transform: 'scale(1)' });
+  }
+  // The monster jolting with electricity from t0 to t1.
+  function zapped(c, mon, M, t0, t1) {
+    for (let t = t0, i = 0; t < t1; t += 50, i++) mon.go(t, { b: i % 2 ? 6 : 1.6, sat: i % 2 ? 0 : 0.5, x: M.x + (i % 2 ? 1 : -1) * c.FS * 0.04, r: (i % 3 - 1) * 6 });
+    mon.go(t1 + 60, { b: 1, sat: 1, x: M.x, r: 0 });
+  }
+
+  // Energy Slash (charged Strike): the energy gathers into a blade over your head. You dash straight through the
+  // monster; one huge cut hangs in the air across it. A beat of stillness, back turned… then the cut blows open.
+  function buildEslash(c) {
+    const { tl, R, FS, P, M, me, mon } = chargedSetup(c, false);
+    const H = { x: P.x + FS * 0.75, y: P.y - FS * 0.45 };
+    converge(c, 650, 14, H, 22);
+    me.go(650, { sy: 0.9, r: -6, g: 10 }); me.go(950, { sy: 1.04, r: -10, g: 26 }, 'ease-out');
+    const blade = put(c.fx, 'cine-cut blade', H.x, H.y, FS * 1.9, Math.max(6, FS * 0.12));
+    const bt = (sx, r, sy = 1) => `rotate(${r}deg) scaleX(${sx}) scaleY(${sy})`;
+    tl.key(blade, 799, { opacity: 0, transform: bt(0, -40) });
+    tl.key(blade, 820, { opacity: 1, transform: bt(0.1, -40) });
+    tl.key(blade, 1050, { opacity: 1, transform: bt(1, -40, 1.4) }, 'cubic-bezier(.2,.9,.3,1)');
+    for (let t = 1100, i = 0; t < 1300; t += 50, i++) tl.key(blade, t, { opacity: 1, transform: bt(1, -40, i % 2 ? 1.1 : 1.6) });
+    tl.key(blade, 1380, { opacity: 1, transform: bt(1.2, 15, 1.4) }, 'cubic-bezier(.7,0,.3,1)');
+    tl.key(blade, 1420, { opacity: 0, transform: bt(1.4, 18, 0.3) });
+    // The dash.
+    const TD = 1400, B = { x: M.x + FS * 1.25, y: M.y + FS * 0.12 };
+    me.go(1300, { sy: 0.84, sx: 1.08, r: 0 });
+    me.go(1340, { sy: 1, sx: 1, r: 14 });
+    me.go(TD, { x: B.x, y: B.y }, 'cubic-bezier(.7,0,.3,1)');
+    streak(c, 1340, TD, { x: P.x, y: P.y }, B, 1.8);
+    const cut = put(c.fx, 'cine-cut big', M.x, M.y, FS * 3.6, Math.max(6, FS * 0.1));
+    const rt = (sx, sy = 1) => `rotate(-18deg) scaleX(${sx}) scaleY(${sy})`;
+    tl.key(cut, TD - 21, { opacity: 0, transform: rt(0) });
+    tl.key(cut, TD, { opacity: 1, transform: rt(0.5) });
+    tl.key(cut, TD + 120, { opacity: 1, transform: rt(1) }, 'ease-out');
+    tl.key(cut, 1820, { opacity: 0.85, transform: rt(1, 0.8) });
+    tl.key(cut, 1880, { opacity: 1, transform: rt(1.2, 5) }, 'ease-out');
+    tl.key(cut, 2250, { opacity: 0, transform: rt(1.35, 0.3) }, 'ease-out');
+    mon.go(TD); mon.go(TD + 40, { b: 2.4, x: M.x - FS * 0.08, r: 6 }, 'ease-out'); mon.go(TD + 200, { b: 1.2, x: M.x, r: 4 });
+    shake(c, TD, 120, FS * 0.06); flash(c, TD, 0.3, 0, 120);
+    // Stillness: the lines stop, you stand with your back to it, the energy still glowing.
+    me.go(TD + 120, { x: B.x + FS * 0.2, r: -4 }, 'ease-out'); me.go(TD + 300, { sy: 0.92, r: 0 }); me.go(1840, { sy: 1 });
+    tl.key(c.lines, TD + 60, { opacity: 0.55 }); tl.key(c.lines, TD + 140, { opacity: 0 }); tl.key(c.lines, 1880, { opacity: 0 }); tl.key(c.lines, 1920, { opacity: 0.6 });
+    const TB = 1880;
+    negative(c, TB, 60); flash(c, TB, 0.75, 40, 320); shake(c, TB, 520, FS * 0.2);
+    impact(c, TB, M, 160, 2.1); impact(c, TB + 80, { x: M.x - FS * 0.3, y: M.y + FS * 0.12 }, -20, 1.2);
+    for (let i = 0; i < 10; i++) {
+      const a = (-18 + (i % 2 ? 0 : 180)) * Math.PI / 180 + (R() - 0.5) * 0.5, len = FS * (1 + R() * 1.4);
+      const sp = put(c.fx, 'cine-spk', M.x, M.y, FS * 0.5, Math.max(2, FS * 0.04), true);
+      tl.key(sp, TB - 1, { opacity: 0, transform: `rotate(${a}rad) translateX(0px)` });
+      tl.key(sp, TB, { opacity: 1, transform: `rotate(${a}rad) translateX(0px)` });
+      tl.key(sp, TB + 380, { opacity: 0, transform: `rotate(${a}rad) translateX(${len}px) scaleX(.2)` }, 'cubic-bezier(.1,.8,.3,1)');
+    }
+    mon.go(TB); mon.go(TB + 40, { b: 3.2, sx: 1.25, sy: 0.78, r: -12, x: M.x + FS * 0.2 }, 'ease-out');
+    mon.go(TB + 480, { b: 1, sx: 1, sy: 1, r: 0, x: M.x }, 'ease-in-out');
+    if (c.dmg) damage(c, TB + 80, { x: M.x, y: M.y - FS * 1.35 }, '-' + c.dmg);
+    // Home again in a flip over the top of it.
+    me.go(2100, { x: B.x + FS * 0.1, r: 0 });
+    me.go(2300, { x: (B.x + P.x) / 2, y: P.y - FS * 1.3, r: -200 }, 'cubic-bezier(.2,.7,.5,1)');
+    me.go(2560, { x: P.x, y: P.y, r: -360, g: 8 }, 'cubic-bezier(.5,0,.6,1)');
+    return { end: 2700, me: me.p, mon: mon.p };
+  }
+
+  // Energy Cannon (charged Blast): a ball of energy swells in front of you, drinking in light from all over the screen,
+  // and fires as a beam that swallows the monster and pushes it back, then blows up.
+  function buildEcannon(c) {
+    const { tl, R, FS, P, M, me, mon } = chargedSetup(c, false);
+    const B = { x: P.x + FS * 0.8, y: P.y - FS * 0.12 };
+    me.go(600, { x: P.x - FS * 0.1, sy: 0.93, r: -6, g: 14 }, 'ease-out');
+    const orb = put(c.fx, 'cine-orb big', B.x, B.y, FS * 1.05, FS * 1.05);
+    tl.key(orb, 600, { opacity: 0, transform: 'scale(.1)' });
+    tl.key(orb, 1250, { opacity: 1, transform: 'scale(1)' }, 'cubic-bezier(.3,0,.4,1)');
+    for (let t = 1290, i = 0; t < 1440; t += 40, i++) tl.key(orb, t, { opacity: 1, transform: `translate(${(R() - 0.5) * FS * 0.06}px,${(R() - 0.5) * FS * 0.06}px) scale(${i % 2 ? 0.92 : 1.2})` });
+    tl.key(orb, 1460, { opacity: 1, transform: 'scale(.8)' });
+    tl.key(orb, 1520, { opacity: 0.9, transform: 'scale(1.3)' });
+    tl.key(orb, 2300, { opacity: 0.9, transform: 'scale(1.1)' }); tl.key(orb, 2450, { opacity: 0, transform: 'scale(.3)' }, 'ease-in');
+    converge(c, 620, 22, B, 28);
+    negative(c, 1450, 50);
+    // The beam.
+    const TF = 1500, len = c.vw - B.x + FS;
+    const beam = put(c.back, 'cine-beam gold', B.x, B.y, len, FS * 0.95, true);
+    beam.innerHTML = '<i></i>';
+    tl.key(beam, TF - 10, { opacity: 0, transform: 'scaleX(0) scaleY(1)' });
+    tl.key(beam, TF, { opacity: 1, transform: 'scaleX(.04) scaleY(.6)' });
+    tl.key(beam, TF + 110, { opacity: 1, transform: 'scaleX(1) scaleY(1.1)' }, 'cubic-bezier(.2,.9,.3,1)');
+    for (let t = TF + 170, i = 0; t < 2300; t += 60, i++) tl.key(beam, t, { opacity: 1, transform: `scaleX(1) scaleY(${i % 2 ? 1 : 1.2})` });
+    tl.key(beam, 2450, { opacity: 0, transform: 'scaleX(1) scaleY(0)' }, 'ease-in');
+    for (let i = 0; i < 5; i++) {
+      const t0 = TF + 60 + i * 150, ring = put(c.fx, 'cine-bring', B.x, B.y, FS * 0.35, FS * 1.3);
+      tl.key(ring, t0, { opacity: 0, transform: 'translateX(0px)' });
+      tl.key(ring, t0 + 40, { opacity: 0.95, transform: `translateX(${FS * 0.25}px)` });
+      tl.key(ring, t0 + 420, { opacity: 0, transform: `translateX(${M.x - B.x + FS * 0.4}px)` }, 'ease-in');
+    }
+    const TH = TF + 110;
+    flash(c, TH, 0.6, 30, 240);
+    impact(c, TH, { x: M.x - FS * 0.4, y: M.y }, 180, 1.6);
+    for (let t = TH, i = 0; t <= 2300; t += 60, i++) {
+      const p = (t - TH) / (2300 - TH);
+      mon.go(t, { x: M.x + FS * 0.6 * p + (i % 2 ? 1 : -1) * FS * 0.04, r: 12 + (i % 2) * 6, b: i % 2 ? 5 : 1.8, sat: i % 2 ? 0 : 0.6 });
+    }
+    shake(c, TH, 2300 - TH, () => FS * 0.07, 36);
+    me.go(TH, { x: P.x - FS * 0.35, r: -12, sy: 1 }, 'cubic-bezier(.2,.8,.3,1)');
+    for (let t = TH + 100, i = 0; t < 2300; t += 80, i++) me.go(t, { x: P.x - FS * 0.35 + (i % 2 ? 1 : -1) * FS * 0.02 });
+    // It blows up.
+    const TE = 2330, at = { x: M.x + FS * 0.6, y: M.y };
+    const boom = put(c.fx, 'cine-boom', at.x, at.y, FS * 3.2, FS * 3.2);
+    tl.key(boom, TE - 1, { opacity: 0, transform: 'scale(.1)' }); tl.key(boom, TE, { opacity: 1, transform: 'scale(.2)' });
+    tl.key(boom, TE + 240, { opacity: 1, transform: 'scale(1)' }, 'cubic-bezier(.1,.8,.3,1)'); tl.key(boom, TE + 560, { opacity: 0, transform: 'scale(1.15)' });
+    negative(c, TE, 50); flash(c, TE, 0.8, 50, 320); shake(c, TE, 480, FS * 0.18);
+    impact(c, TE, at, 180, 1.4);
+    mon.go(TE + 60, { x: at.x + FS * 0.2, b: 3, r: -18, sx: 0.85, sat: 1 }, 'ease-out');
+    mon.go(TE + 600, { x: M.x, b: 1, r: 0, sx: 1 }, 'cubic-bezier(.2,.7,.3,1)');
+    if (c.dmg) damage(c, TE + 100, { x: M.x, y: M.y - FS * 1.35 }, '-' + c.dmg);
+    me.go(TE + 100, { x: P.x - FS * 0.3, r: -6 }); me.go(TE + 500, { x: P.x, r: 0, g: 8 }, 'cubic-bezier(.4,0,.2,1)');
+    return { end: TE + 800, me: me.p, mon: mon.p };
+  }
+
+  // Barrier Burst (charged Guard): two golden barriers lock around you. The monster charges in and bounces off them,
+  // the barriers squeeze in tight… and burst outward as a shockwave that hits it. The light that's left heals you.
+  function buildBarrier(c) {
+    const { tl, R, FS, P, M, me, mon } = chargedSetup(c, false);
+    const shields = [[1.7, 520, ' gold'], [2.2, 640, ' gold prism']].map(([k, t, cls]) => {
+      const s = put(c.fx, 'cine-shield' + cls, P.x, P.y, FS * k, FS * k);
+      tl.key(s, t, { opacity: 0, transform: 'scale(.4)' });
+      tl.key(s, t + 160, { opacity: 1, transform: 'scale(1.08)' }, 'cubic-bezier(.2,.9,.3,1.3)');
+      tl.key(s, t + 260, { opacity: 0.95, transform: 'scale(1)' });
+      return s;
+    });
+    me.go(520, { sy: 0.93, g: 22 });
+    // The monster charges in and bounces off.
+    const hitX = P.x + FS * 1.1, TC = 1120;
+    mon.go(760); mon.go(900, { x: M.x + FS * 0.3, r: 12, sy: 0.9 }, 'ease-out');
+    mon.go(TC, { x: hitX + FS * 0.45, r: -18, sy: 1.05 }, 'cubic-bezier(.6,0,1,.6)');
+    streak(c, 960, TC, { x: M.x + FS * 0.5, y: M.y }, { x: hitX + FS * 0.8, y: M.y }, 0.7);
+    impact(c, TC, { x: hitX, y: P.y }, 180, 1.2);
+    flash(c, TC, 0.35, 0, 130); shake(c, TC, 180, FS * 0.07);
+    shields.forEach((s, i) => { tl.key(s, TC, { opacity: 1, transform: 'scale(1.14)' }, 'ease-out'); tl.key(s, TC + 140, { opacity: 0.95, transform: 'scale(1)' }); });
+    mon.go(TC + 260, { x: M.x - FS * 0.1, y: M.y - FS * 0.12, r: 22, b: 1.4, sy: 1 }, 'cubic-bezier(.2,.8,.3,1)');
+    mon.go(TC + 420, { x: M.x, y: M.y, r: 10, b: 1 });
+    // Squeeze in, then burst.
+    const TB = 1650;
+    shields.forEach((s, i) => {
+      tl.key(s, TB - 260, { opacity: 0.95, transform: 'scale(1)' });
+      tl.key(s, TB - 40, { opacity: 1, transform: `scale(${0.62 - i * 0.05})` }, 'ease-in');
+      tl.key(s, TB + 420, { opacity: 0, transform: `scale(${(c.vw * 0.9) / (FS * (1.7 + i * 0.5))})` }, 'cubic-bezier(.1,.7,.3,1)');
+    });
+    me.go(TB - 260, { sy: 0.86, sx: 1.06, g: 34, b: 1.3 }); me.go(TB, { sy: 1.06, sx: 0.96, b: 1.6 }, 'ease-out'); me.go(TB + 300, { sy: 1, sx: 1, b: 1, g: 14 });
+    [0, 90, 180].forEach(d => {
+      const ring = put(c.fx, 'cine-ring', P.x, P.y, FS, FS);
+      tl.key(ring, TB + d - 1, { opacity: 0, transform: 'scale(.4)' }); tl.key(ring, TB + d, { opacity: 1, transform: 'scale(.5)' });
+      tl.key(ring, TB + d + 600, { opacity: 0, transform: `scale(${(c.vw * 1.1) / FS})` }, 'cubic-bezier(.1,.7,.3,1)');
+    });
+    negative(c, TB, 50); flash(c, TB, 0.7, 40, 300); shake(c, TB, 420, FS * 0.15);
+    for (let i = 0; i < 8; i++) {
+      const y = P.y + (R() * 2 - 1) * FS * 0.9, w = put(c.fx, 'cine-gust', P.x + FS * 0.4, y, FS * (0.8 + R()), Math.max(2, FS * 0.03), true);
+      tl.key(w, TB + i * 12, { opacity: 0, transform: 'translateX(0px) scaleX(.2)' });
+      tl.key(w, TB + i * 12 + 40, { opacity: 1, transform: `translateX(${FS * 0.3}px) scaleX(1)` });
+      tl.key(w, TB + i * 12 + 380, { opacity: 0, transform: `translateX(${M.x - P.x + FS}px) scaleX(.6)` }, 'ease-out');
+    }
+    const TI = TB + 190;
+    impact(c, TI, M, 180, 1.8);
+    mon.go(TI); mon.go(TI + 40, { x: M.x + FS * 0.5, b: 3, r: -20, sx: 0.82 }, 'ease-out');
+    mon.go(TI + 500, { x: M.x, b: 1, r: 0, sx: 1 }, 'cubic-bezier(.2,.7,.3,1)');
+    if (c.dmg) damage(c, TI + 60, { x: M.x, y: M.y - FS * 1.35 }, '-' + c.dmg);
+    pluses(c, P, 6, TI + 200);
+    if (c.extra.heal) damage(c, TI + 350, { x: P.x, y: P.y - FS * 1.25 }, '+' + c.extra.heal, 'heal');
+    return { end: TI + 950, me: me.p, mon: mon.p };
+  }
+
+  // Thunder Strike (charged Strike): storm clouds roll in and a bolt comes down on you, charging you up. You
+  // become lightning, zig-zag through the monster in a blink, and the sky answers with a bolt right on it.
+  function buildTstrike(c) {
+    const { tl, FS, P, M, me, mon } = chargedSetup(c, true);
+    storm(c, 380, 2500, [560, 820, 1240, 1300]);
+    crackle(c, P, 6, 560, 500, 0.62);
+    me.go(600, { sy: 0.9, g: 16 });
+    const TC = 1000;
+    skyBoltAt(c, P.x, P.y - FS * 0.2, FS * 1.2, [[TC, 1], [TC + 40, 0.2], [TC + 80, 1], [TC + 220, 0]]);
+    flash(c, TC, 0.6, 20, 200); shake(c, TC, 200, FS * 0.08);
+    me.go(TC, { b: 1 }); me.go(TC + 40, { b: 3.4, g: 40, sy: 1.08 }, 'ease-out'); me.go(TC + 300, { b: 1.5, g: 30, sy: 0.86, sx: 1.08 });
+    crackle(c, P, 8, TC + 60, 300, 0.7);
+    // The zig-zag dash, and the bolt on the monster.
+    const TD = 1400, B = { x: M.x + FS * 1.2, y: M.y + FS * 0.1 };
+    me.go(TD - 60, { sy: 1, sx: 1, r: 16 });
+    me.go(TD, { x: B.x, y: B.y, o: 1 }, 'cubic-bezier(.8,0,.2,1)');
+    zigzag(c, TD - 60, TD, { x: P.x, y: P.y }, B, 0.6, 6);
+    const TB = TD + 40, boltH = M.y - FS * 0.3;
+    skyBoltAt(c, M.x, boltH, FS * 1.6, [[TB, 1], [TB + 40, 0.15], [TB + 80, 1], [TB + 260, 1], [TB + 300, 0.2], [TB + 330, 1], [TB + 520, 0]]);
+    skyBoltAt(c, M.x, boltH, FS * 1.6, [[TB + 40, 1], [TB + 80, 0], [TB + 250, 1], [TB + 290, 0]], true);
+    negative(c, TB, 60); flash(c, TB, 0.85, 40, 300); shake(c, TB, 480, FS * 0.17);
+    impact(c, TD, M, 180, 1.3, 'blue'); impact(c, TB, { x: M.x, y: M.y - FS * 0.35 }, -90, 1.8, 'blue');
+    zapped(c, mon, M, TB, TB + 520);
+    groundArcAt(c, TB + 60, { x: M.x, y: M.y + FS * 0.45 }, 1, FS * 1.3); groundArcAt(c, TB + 60, { x: M.x, y: M.y + FS * 0.45 }, -1, FS * 1.3);
+    if (c.dmg) damage(c, TB + 80, { x: M.x + FS * 0.2, y: M.y - FS * 1.3 }, '-' + c.dmg);
+    if (c.extra.stunned) stunTag(c, M, TB + 650);
+    me.go(TB + 200, { x: B.x + FS * 0.15, r: -6, b: 1.2 }, 'ease-out');
+    me.go(TB + 550, { x: P.x, y: P.y, r: 0, b: 1, g: 8 }, 'cubic-bezier(.4,0,.2,1)');
+    return { end: TB + 1250, me: me.p, mon: mon.p };
+  }
+
+  // Lightning Blast (charged Blast): you raise a crackling orb and hurl it into the storm. Three bolts come down
+  // on the monster, one after the other, each bigger than the last.
+  function buildLblast(c) {
+    const { tl, R, FS, P, M, me, mon } = chargedSetup(c, true);
+    storm(c, 380, 2900, [600, 1000, 1080, 1180]);
+    const O = { x: P.x + FS * 0.8, y: P.y - FS * 0.3 };
+    me.go(560, { sy: 0.88, sx: 1.06 }); me.go(720, { sy: 1.1, sx: 0.95, g: 22 }, 'ease-out');
+    const orb = put(c.fx, 'cine-orb', O.x, O.y, FS * 0.7, FS * 0.7);
+    tl.key(orb, 560, { opacity: 0, transform: xf(0, 0, 0.2) }); tl.key(orb, 900, { opacity: 1, transform: xf(0, 0, 1) }, 'ease-out');
+    for (let t = 940, i = 0; t < 1060; t += 40, i++) tl.key(orb, t, { opacity: 1, transform: xf(0, 0, i % 2 ? 0.9 : 1.15) });
+    tl.key(orb, 1240, { opacity: 1, transform: xf(FS * 0.3, -c.vh * 0.8, 0.6) }, 'ease-in'); tl.key(orb, 1260, { opacity: 0 });
+    crackle(c, O, 6, 600, 600, 0.5);
+    me.go(1080, { sy: 1.12, r: -6 }); me.go(1250, { sy: 1, sx: 1, r: 0 });
+    const bump = hitCounter(c, 1350);
+    const bolts = c.extra.bolts && c.extra.bolts.length ? c.extra.bolts : [0, 0, 0];
+    const times = [1450, 1760, 2080], boltH = M.y - FS * 0.3;
+    times.forEach((t, i) => {
+      const k = 1 + i * 0.25, x = M.x + [-0.18, 0.2, 0][i] * FS, last = i === times.length - 1;
+      skyBoltAt(c, x, boltH, FS * 1.25 * k, last ? [[t, 1], [t + 40, 0.15], [t + 80, 1], [t + 260, 1], [t + 300, 0.2], [t + 330, 1], [t + 500, 0]] : [[t, 1], [t + 40, 0.2], [t + 80, 1], [t + 200, 0]], i === 1);
+      if (last) { skyBoltAt(c, x, boltH, FS * 1.7, [[t + 40, 1], [t + 80, 0], [t + 240, 1], [t + 280, 0]], true); negative(c, t, 60); }
+      flash(c, t, last ? 0.9 : 0.5, last ? 40 : 10, last ? 320 : 160);
+      shake(c, t, last ? 520 : 220, FS * (last ? 0.18 : 0.08));
+      impact(c, t, { x, y: M.y - FS * 0.3 }, -90, last ? 1.9 : 1.1, 'blue');
+      zapped(c, mon, M, t, t + (last ? 480 : 220));
+      tl.cue(t, bump);
+      // Each bolt's damage stacks up on the left of the monster; the total lands on top at the end.
+      if (bolts[i]) damage(c, t + 60, { x: M.x - FS * 1.05, y: M.y + FS * 0.35 - i * FS * 0.5 }, '-' + bolts[i], 'small', 900 - i * 200);
+      if (last) groundArcAt(c, t + 60, { x, y: M.y + FS * 0.45 }, 1, FS * 1.2), groundArcAt(c, t + 60, { x, y: M.y + FS * 0.45 }, -1, FS * 1.2);
+    });
+    const TT = times[2] + 560;
+    if (c.dmg) damage(c, TT, { x: M.x, y: M.y - FS * 1.45 }, '-' + c.dmg, 'big');
+    crackle(c, M, 5, times[2] + 200, 600, 0.6);
+    me.go(TT - 100, { g: 8 });
+    return { end: TT + 700, me: me.p, mon: mon.p };
+  }
+
+  // Static Guard (charged Guard): a crackling shield of lightning snaps up around you. The monster lunges and the
+  // static catches it: arcs leap from the shield into it, it jolts and is thrown back, still sparking.
+  function buildSguard(c) {
+    const { tl, FS, P, M, me, mon } = chargedSetup(c, true);
+    const sh = put(c.fx, 'cine-shield static', P.x, P.y, FS * 1.9, FS * 1.9);
+    [[480, 0, 0.4], [640, 1, 1.1], [740, 0.95, 1]].forEach(([t, o, k]) => tl.key(sh, t, { opacity: o, transform: `scale(${k})` }, 'ease-out'));
+    crackle(c, P, 9, 560, 1500, 0.95);
+    me.go(520, { sy: 0.92, r: -4, g: 20 });
+    const hitX = P.x + FS * 1.15, TC = 1150;
+    mon.go(780); mon.go(920, { x: M.x + FS * 0.3, r: 12, sy: 0.9 }, 'ease-out');
+    mon.go(TC, { x: hitX + FS * 0.45, r: -18, sy: 1.05 }, 'cubic-bezier(.6,0,1,.6)');
+    streak(c, 980, TC, { x: M.x + FS * 0.5, y: M.y }, { x: hitX + FS * 0.8, y: M.y }, 0.7);
+    // Caught in the static.
+    const at = { x: hitX + FS * 0.45, y: M.y };
+    [-0.5, 0, 0.5].forEach((dy, i) => zigzag(c, TC + i * 40, TC + i * 40 + 60, { x: P.x + FS * 0.85, y: P.y + dy * FS }, { x: at.x, y: at.y + dy * FS * 0.3 }, 0.4, 4));
+    tl.key(sh, TC, { opacity: 1, transform: 'scale(1.18)' }, 'ease-out'); tl.key(sh, TC + 160, { opacity: 0.95, transform: 'scale(1)' });
+    negative(c, TC, 60); flash(c, TC, 0.7, 30, 260); shake(c, TC, 420, FS * 0.15);
+    impact(c, TC, { x: hitX, y: P.y }, 180, 1.5, 'blue');
+    for (let t = TC, i = 0; t < TC + 420; t += 50, i++) mon.go(t, { b: i % 2 ? 6 : 1.6, sat: i % 2 ? 0 : 0.5, x: at.x + (i % 2 ? 1 : -1) * FS * 0.05, r: -18 + (i % 3 - 1) * 8 });
+    if (c.dmg) damage(c, TC + 80, { x: at.x, y: M.y - FS * 1.3 }, '-' + c.dmg);
+    // Thrown back, still sparking.
+    mon.go(TC + 480, { x: M.x + FS * 0.25, y: M.y - FS * 0.15, r: 28, b: 1.6, sat: 0.7 }, 'cubic-bezier(.2,.8,.3,1)');
+    mon.go(TC + 800, { x: M.x, y: M.y, r: 0, b: 1, sat: 1 }, 'cubic-bezier(.4,0,.2,1)');
+    crackle(c, M, 5, TC + 500, 600, 0.55);
+    tl.key(sh, TC + 900, { opacity: 0.95, transform: 'scale(1)' }); tl.key(sh, TC + 1150, { opacity: 0, transform: 'scale(1.4)' }, 'ease-out');
+    me.go(TC + 900, { sy: 1, r: 0, g: 8 });
+    return { end: TC + 1350, me: me.p, mon: mon.p };
+  }
+
   // ---------- monster ultimates ----------
   // Every monster has an ultimate that takes half your HP. Each gets a short scene of its own (about 3s), with the
   // monster in the lead and its own cut-in. With a Guard up, a shield takes the edge off the hit.
@@ -2762,7 +3070,8 @@
   const ULT_BUILD = [buildGulp, buildSwarm, buildGaze, buildSiphon, buildNova, buildBloom, buildRiptide, buildLandslide, buildToll, buildMaelstrom];
   const BUILD = { ult: c => ULT_BUILD[(c.extra.mi || 0) % ULT_BUILD.length](c), finisher: buildFinisher, ultra: buildUltra, volt: buildVolt, overdrive: buildOverdrive, stormfin: buildStormfin, triple: buildTriple, counter: buildCounter, thunder: buildThunder, overload: buildOverload, ricochet: buildRicochet, wind: buildWind,
     meteor: buildMeteor, nova: buildSupernova, guardian: buildGuardian,
-    riposte: buildRiposte, prism: buildPrism, fortress: buildFortress, breaker: buildBreaker, rapid: buildRapid, arc: buildArc, gale: buildGale };
+    riposte: buildRiposte, prism: buildPrism, fortress: buildFortress, breaker: buildBreaker, rapid: buildRapid, arc: buildArc, gale: buildGale,
+    eslash: buildEslash, ecannon: buildEcannon, barrier: buildBarrier, tstrike: buildTstrike, lblast: buildLblast, sguard: buildSguard };
 
   // Reduced motion: no movement at all, just a title card with the move and the damage, then back to the battle.
   function buildReduced(c, kind) {

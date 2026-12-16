@@ -539,6 +539,82 @@ test('monster events set its bonus, one at a time', () => {
   assert.ok(seen > 50);
 });
 
+// ---- charged moves: Strike, Blast and Guard while overcharged ----
+const avg = mv => { const M = E.MOVES[mv]; return (M.lo + M.hi) / 2 * (M.bolts || 1); };
+
+test('overcharged you get Energy Slash, Energy Cannon and Barrier Burst; supercharged the lightning ones', () => {
+  const S = battle();
+  S.you.energy = 3;
+  assert.deepStrictEqual(E.variantsFor(S), [], 'nothing until you are overcharged');
+  S.you.energy = 4; S.you.over = 'ultra';
+  assert.deepStrictEqual(E.variantsFor(S), ['eslash', 'ecannon', 'barrier']);
+  S.you.over = 'volt';
+  assert.deepStrictEqual(E.variantsFor(S), ['tstrike', 'lblast', 'sguard']);
+  assert.ok(!E.canUse(S, 'eslash'));
+  for (const mv of E.VARIANTS) { assert.strictEqual(E.questionsFor(mv), 3); assert.strictEqual(E.secondsFor(mv), 20); assert.ok(E.isTimed(mv) && !E.isUltra(mv)); }
+});
+
+test('charged moves hit harder than a combo but not as hard as the Finisher', () => {
+  const fin = (E.MOVES.finisher.lo + E.MOVES.finisher.hi) / 2;
+  const triple = (E.MOVES.strike.lo + E.MOVES.strike.hi); // Triple Strike: double a Strike
+  for (const mv of E.VARIANTS) {
+    const M = E.MOVES[mv], max = M.hi * (M.bolts || 1);
+    assert.ok(max <= E.MOVES.finisher.hi, mv + ' never beats the Finisher’s best');
+    if (!M.block && !M.stun) assert.ok(avg(mv) > triple, mv + ' beats Triple Strike on average');
+    assert.ok(avg(mv) < fin, mv + ' is below the Finisher on average');
+  }
+});
+
+test('a landed charged move spends only the extra energy, and the monster still acts', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 900; S.mon.shield = 20; S.mon.vanish = true; S.you.energy = 4; S.you.over = 'ultra';
+  const hp = S.you.hp;
+  const steps = E.playTurn(S, 'eslash', true, 3);
+  const hit = steps.find(s => s.variant === 'eslash');
+  assert.ok(hit && hit.fx === 'hit');
+  assert.ok(hit.dmg >= E.MOVES.eslash.lo && hit.dmg <= E.MOVES.eslash.hi);
+  assert.strictEqual(S.mon.shield, 0, 'Energy Slash cuts through the shield');
+  assert.strictEqual(S.mon.hp, 900 - hit.dmg, 'no dodge, nothing absorbed');
+  assert.strictEqual(S.you.energy, 3); assert.strictEqual(S.you.over, null);
+  assert.ok(E.canUse(S, 'finisher'), 'the Finisher is still ready');
+  assert.ok(S.you.hp < hp, 'not instant: the monster gets its turn');
+  assert.strictEqual(S.answered, 3); assert.strictEqual(S.correct, 3);
+});
+
+test('a missed charged move fizzles and spends the extra energy', () => {
+  const S = battle(); S.you.energy = 4; S.you.over = 'volt'; S.streak = 4; S.chain = ['strike'];
+  const steps = E.playTurn(S, 'lblast', false, 2);
+  assert.ok(steps.some(s => s.fx === 'fizzle' && s.kind === 'lblast'));
+  assert.strictEqual(S.you.energy, 3); assert.strictEqual(S.streak, 0); assert.deepStrictEqual(S.chain, []);
+  assert.strictEqual(S.answered, 3); assert.strictEqual(S.correct, 2);
+});
+
+test('Barrier Burst and Static Guard block the whole hit; Barrier Burst heals', () => {
+  for (const mv of ['barrier', 'sguard']) {
+    const S = battle(); S.mon.max = S.mon.hp = 900; S.you.energy = 4; S.you.over = mv === 'sguard' ? 'volt' : 'ultra'; S.you.hp = 50;
+    assert.strictEqual(E.incoming(S, mv).hi, 0);
+    const steps = E.playTurn(S, mv, true, 3);
+    const hit = steps.find(s => s.variant === mv);
+    assert.ok(hit.dmg >= E.MOVES[mv].lo);
+    assert.strictEqual(S.you.hp, 50 + (mv === 'barrier' ? 18 : 0));
+    assert.ok(steps.some(s => s.fx === 'attack' && s.dmgYou === 0));
+  }
+});
+
+test('Thunder Strike stuns; Lightning Blast is three bolts; Lucky and Double damage still count', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 900; S.you.energy = 4; S.you.over = 'volt';
+  const hp = S.you.hp;
+  const hit = E.playTurn(S, 'tstrike', true, 3).find(s => s.variant === 'tstrike');
+  assert.ok(hit.stunned); assert.strictEqual(S.you.hp, hp, 'stunned, so it skipped its turn');
+  S.you.energy = 4; S.you.over = 'volt'; S.you.double = true;
+  const b = E.playTurn(S, 'lblast', true, 3).find(s => s.variant === 'lblast');
+  assert.strictEqual(b.bolts.length, 3);
+  assert.strictEqual(b.dmg, b.bolts.reduce((a, x) => a + x, 0));
+  assert.ok(b.doubled && b.dmg >= E.MOVES.lblast.lo * 3 * 2);
+  S.you.energy = 4; S.you.over = 'ultra'; S.you.lucky = true;
+  const c = E.playTurn(S, 'ecannon', true, 3).find(s => s.variant === 'ecannon');
+  assert.ok(c.crit && c.sure && c.dmg >= Math.round(E.MOVES.ecannon.lo * 1.5));
+});
+
 // Timed moves (Ultras, charged Finishers) skip questions that need working out: nobody solves an equation in 7 s.
 test('needsWorking spots equations and calculations, but not quick recall', () => {
   const work = ['Solve 2x + 3 = 11', 'If 2x + 3 = 11, what is x?', 'Simplify (3x^2)(2x)', 'What is 347 × 29?',
