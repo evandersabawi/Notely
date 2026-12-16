@@ -16,7 +16,7 @@ body.landing #app { max-width: none; padding: 0; margin: 0; }
 .lp-nav { position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 1px solid transparent; transition: border-color .2s; }
 .lp-nav.scrolled { border-bottom-color: var(--line); }
 .lp-nav-in { display: flex; align-items: center; gap: var(--s4); height: 64px; }
-.lp-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-family: var(--font-display); font-weight: 600; font-size: 1.4rem; letter-spacing: -.02em; }
+.lp-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-family: var(--font-serif); font-weight: 600; font-size: 1.4rem; letter-spacing: -.02em; }
 .lp-brand:hover { color: var(--text); }
 .lp-actions { margin-left: auto; display: flex; align-items: center; gap: var(--s2); }
 .lp-actions .lang-pick { color: var(--muted); }
@@ -29,7 +29,7 @@ body.landing #app { max-width: none; padding: 0; margin: 0; }
 /* ---------- hero: copy on the left, notes turning into a set on the right ---------- */
 .lp-hero { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: clamp(32px, 5vw, 72px); align-items: center; padding-top: clamp(40px, 7vw, 96px); }
 .lp-eyebrow { margin: 0 0 var(--s4); color: var(--muted); font-weight: 600; font-size: var(--fs-sm); }
-.lp-title { font-size: clamp(2.5rem, 5.4vw, 4.4rem); line-height: 1.06; letter-spacing: -.03em; }
+.lp-title { font-size: clamp(2.4rem, 4.9vw, 4rem); line-height: 1.06; letter-spacing: -.04em; }
 .lp-title mark {
   color: inherit; background: none;
   text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold-fill) 60%, transparent);
@@ -215,7 +215,7 @@ body.landing #app { max-width: none; padding: 0; margin: 0; }
 .lp-play .lp-i-play { margin-left: 3px; }
 .lp-play .lp-i-pause, .lp-play.on .lp-i-play { display: none; }
 .lp-play.on .lp-i-pause { display: block; }
-.lp-said { margin: var(--s5) 0 0; font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; line-height: 1.6; color: var(--text); }
+.lp-said { margin: var(--s5) 0 0; font-family: var(--font-serif); font-weight: 400; font-size: 1.3rem; line-height: 1.6; color: var(--text); }
 .lp-said span span { border-radius: 4px; padding: 0 1px; transition: background .12s, color .12s; }
 .lp-said span span.now { background: var(--accent-soft); color: var(--accent); }
 .lp-lec-note { display: flex; margin-top: var(--s5) !important; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-xs); color: var(--muted); }
