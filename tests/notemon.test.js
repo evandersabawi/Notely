@@ -478,6 +478,67 @@ test('double damage doubles a charged Finisher', () => {
   assert.ok(hit.doubled && hit.dmg >= E.MOVES.stormfin.lo * 2);
 });
 
+// The monster's own Lucky / Double damage events.
+const monHit = (S, move = 'strike', right = false) => E.playTurn(S, move, right).find(s => s.fx === 'attack');
+test('a lucky monster crits its next attack for 1.5x, and the preview says so', () => {
+  const plain = battle(), lucky = battle(); lucky.mon.lucky = true;
+  const p = E.incoming(plain), l = E.incoming(lucky);
+  assert.strictEqual(l.hi, Math.round(p.hi * E.MON_CRIT));
+  const a = monHit(plain), b = monHit(lucky);
+  assert.strictEqual(b.dmgYou, Math.round(a.dmgYou * E.MON_CRIT));
+  assert.strictEqual(b.monBoost, 'lucky');
+  assert.ok(b.log.startsWith('Lucky crit! · '));
+  assert.ok(!lucky.mon.lucky, 'the bonus is spent');
+});
+
+test('a monster with double damage hits twice as hard, and Guard still softens it', () => {
+  const S = battle(); S.mon.double = true;
+  const seen = E.incoming(S, 'guard');
+  const plain = battle(), a = monHit(plain);
+  const st = monHit(S, 'guard', true);
+  assert.strictEqual(st.monBoost, 'double');
+  assert.ok(st.guarded);
+  assert.ok(st.dmgYou >= seen.lo && st.dmgYou <= seen.hi, 'the guarded preview matches what you take');
+  assert.ok(st.dmgYou < a.dmgYou * 2);
+  assert.ok(!S.mon.double);
+});
+
+test('the monster saves its bonus for an ordinary attack: not a heal, a mega attack or its ultimate', () => {
+  const S = battle(); S.mon.lucky = true;
+  for (const it of ['heal', 'mega', 'charge', 'ultimate']) {
+    S.mon.intent = it; S.mon.hp = S.mon.max - 20; S.you.hp = 100;
+    if (it === 'ultimate') S.mon.ultCharging = true;
+    const st = E.playTurn(S, 'strike', false).find(s => s.who === 'mon');
+    assert.ok(!st.monBoost, it);
+    assert.ok(S.mon.lucky, 'still waiting after ' + it);
+  }
+  S.mon.intent = 'jab'; S.mon.charged = false;
+  assert.strictEqual(monHit(S).monBoost, 'lucky');
+});
+
+test('a stunned monster keeps its bonus, and a new monster starts without one', () => {
+  const S = battle(); S.mon.double = true; S.mon.stun = true;
+  E.playTurn(S, 'strike', false);
+  assert.ok(S.mon.double);
+  S.mon.hp = 1; S.mon.intent = 'jab';
+  E.playTurn(S, 'strike', true);
+  assert.strictEqual(S.mi, 1);
+  assert.ok(!S.mon.double && !S.mon.lucky);
+});
+
+test('monster events set its bonus, one at a time', () => {
+  let seen = 0;
+  for (let i = 0; i < 3000; i++) {
+    const S = E.newBattle(names); S.turn = 5;
+    const ev = E.rollEvent(S); if (!ev || !ev.mon) continue;
+    seen++;
+    assert.strictEqual(ev.id === 'monLucky', S.mon.lucky);
+    assert.strictEqual(ev.id === 'monDouble', S.mon.double);
+    for (let j = 0; j < 40; j++) { const e2 = E.rollEvent(S); assert.ok(!e2 || !e2.mon, 'never two bonuses at once'); }
+  }
+  assert.ok(seen > 50);
+});
+
 // Timed moves (Ultras, charged Finishers) skip questions that need working out: nobody solves an equation in 7 s.
 test('needsWorking spots equations and calculations, but not quick recall', () => {
   const work = ['Solve 2x + 3 = 11', 'If 2x + 3 = 11, what is x?', 'Simplify (3x^2)(2x)', 'What is 347 × 29?',

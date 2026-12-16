@@ -1197,4 +1197,11 @@ I18N.register('de', {
   "Inks you, and the tide keeps rising.": "Bespritzt dich mit Tinte, und die Flut steigt immer weiter.",
   "Pick a different move.": "Wähle einen anderen Zug.",
   "Back to moves": "Zurück zu den Zügen",
+  "{name} found a lucky star! Its next attack is a sure crit.": "{name} hat einen Glücksstern gefunden! Sein nächster Angriff ist ein sicherer Volltreffer.",
+  "{name} is pumped up! Its next attack deals double damage.": "{name} ist voll aufgedreht! Sein nächster Angriff macht doppelten Schaden.",
+  "Lucky crit!": "Glücks-Volltreffer!",
+  "Double damage!": "Doppelter Schaden!",
+  "{name}’s next attack is a sure crit.": "Der nächste Angriff von {name} ist ein sicherer Volltreffer.",
+  "{name}’s next attack deals double damage.": "Der nächste Angriff von {name} macht doppelten Schaden.",
+  "Crit": "Volltreffer",
 });
