@@ -28,6 +28,22 @@
     overdrive: { name: 'Overdrive Finisher', icon: 'star', lo: 170, hi: 210, heal: 25, desc: 'Answer 5 in a row, 7 seconds each. Fires instantly for colossal damage, and the leftover energy heals you 25 HP.' },
     stormfin:  { name: 'Storm Finisher',     icon: 'zap',  lo: 150, hi: 185, stun: true, desc: 'Answer 5 in a row, 7 seconds each. You become lightning: fires instantly for colossal damage and leaves it stunned.' },
   });
+  // Charged moves: while you're overcharged, Strike, Blast and Guard each get a charged version. Which three you get
+  // depends on what charged you (`over`): Second Wind's energy or Chain Lightning's lightning. They hit harder than a
+  // combo but not as hard as the Finisher, and take VARIANT_QUESTIONS right in a row, VARIANT_SECONDS each. They only
+  // spend the extra (fourth) energy, so the Finisher is still ready afterwards; a miss fizzles them and spends it too.
+  // Unlike the Ultras they aren't instant: the monster still gets its turn (unless they block it or stun it).
+  Object.assign(MOVES, {
+    eslash:  { name: 'Energy Slash',    base: 'strike', over: 'ultra', icon: 'swords', lo: 36, hi: 42, pierce: true, desc: 'A blade of pure energy. Cuts through shields and can’t be dodged.' },
+    ecannon: { name: 'Energy Cannon',   base: 'blast',  over: 'ultra', icon: 'zap',    lo: 30, hi: 46, desc: 'A huge beam. Wild damage that can’t be dodged or blocked.' },
+    barrier: { name: 'Barrier Burst',   base: 'guard',  over: 'ultra', icon: 'shield', lo: 20, hi: 26, heal: 18, block: true, desc: 'Nothing gets through this turn and you heal 18 HP. Then the barrier bursts into it.' },
+    tstrike: { name: 'Thunder Strike',  base: 'strike', over: 'volt',  icon: 'swords', lo: 28, hi: 34, stun: true, desc: 'A lightning-fast strike that stuns it, so it skips its next turn.' },
+    lblast:  { name: 'Lightning Blast', base: 'blast',  over: 'volt',  icon: 'zap',    lo: 11, hi: 15, bolts: 3, desc: 'Three bolts strike at once. Can’t be dodged or blocked.' },
+    sguard:  { name: 'Static Guard',    base: 'guard',  over: 'volt',  icon: 'shield', lo: 26, hi: 32, block: true, desc: 'Nothing gets through this turn, and the static shocks it hard.' },
+  });
+  const VARIANTS = ['eslash', 'ecannon', 'barrier', 'tstrike', 'lblast', 'sguard'];
+  const isVariant = move => VARIANTS.includes(move);
+  const VARIANT_QUESTIONS = 3, VARIANT_SECONDS = 20;
   const VOLT_BOLTS = 5;
   // The two hidden moves. Whichever overcharged you last (Second Wind or Chain Lightning) decides which one you get.
   const ULTRAS = ['ultra', 'volt'];
@@ -38,8 +54,10 @@
   const MAX_ENERGY = 3, OVERCHARGE = 4;
   const ULTRA_QUESTIONS = 3, ULTRA_SECONDS = 10;
   const CHARGED_QUESTIONS = 5, CHARGED_SECONDS = 7;
-  const questionsFor = move => isCharged(move) ? CHARGED_QUESTIONS : ULTRA_QUESTIONS;
-  const secondsFor = move => isCharged(move) ? CHARGED_SECONDS : ULTRA_SECONDS;
+  const questionsFor = move => isCharged(move) ? CHARGED_QUESTIONS : isVariant(move) ? VARIANT_QUESTIONS : ULTRA_QUESTIONS;
+  const secondsFor = move => isCharged(move) ? CHARGED_SECONDS : isVariant(move) ? VARIANT_SECONDS : ULTRA_SECONDS;
+  // Every move answered as a run of questions against the clock.
+  const isTimed = move => isUltra(move) || isVariant(move);
 
   // Checked longest first. `seq` is the end of your chain of landed moves.
   // Secret combos end in the Finisher. They're easter eggs: left out of "How combos work" and never hinted at
@@ -49,6 +67,7 @@
     { id: 'meteor',   name: 'Thunder Meteor', seq: ['blast', 'strike', 'finisher'], secret: true, mult: 1.2, desc: 'Hits harder and stuns the monster, so it skips its next turn.' },
     { id: 'nova',     name: 'Supernova',      seq: ['blast', 'guard', 'finisher'],  secret: true, mult: 1.5, desc: 'Half again as much damage.' },
     { id: 'guardian', name: 'Guardian Star',  seq: ['strike', 'guard', 'finisher'], secret: true, heal: 25, guard: true, desc: 'Heal 25 HP, and your Guard blocks most of the next hit.' },
+    { id: 'phantom',  name: 'Phantom Rush',   seq: ['strike', 'strike', 'finisher'], secret: true, hits: 5, lo: 10, hi: 14, merge: true, desc: 'You move so fast you leave afterimages, and all five of them strike at once.' },
     // Three-move combos. A three-move combo beats the two-move combo hiding in its last two moves.
     { id: 'triple',  name: 'Triple Strike', seq: ['strike', 'strike', 'strike'], desc: 'Double damage.' },
     { id: 'riposte', name: 'Riposte',       seq: ['strike', 'guard', 'strike'],  mult: 1.5, noDamage: true, desc: 'Half again as much damage, and you take no damage this turn.' },
@@ -57,7 +76,7 @@
     { id: 'breaker', name: 'Shield Breaker', seq: ['strike', 'strike', 'blast'], lo: 10, hi: 22, mult: 2, strip: true, desc: 'Smashes any shield first, then hits for double damage.' },
     { id: 'counter', name: 'Counter',       seq: ['guard', 'strike'],            desc: 'Extra damage, and you take no damage this turn.' },
     { id: 'thunder', name: 'Thunderclap',   seq: ['strike', 'blast'],            desc: 'Hits harder and stuns the monster, so it skips its next turn.' },
-    { id: 'overload', name: 'Overload',     seq: ['blast', 'blast'],             desc: 'Double damage, but you take 8 damage too.' },
+    { id: 'overload', name: 'Overload',     seq: ['blast', 'blast'],             recoil: 8, desc: 'Double damage, but you take 8 damage too.' },
     { id: 'ricochet', name: 'Ricochet',     seq: ['guard', 'blast'],             desc: 'Hits twice.' },
     { id: 'wind',    name: 'Second Wind',   seq: ['guard', 'guard'],             desc: 'Heal 20 HP and gain an extra energy.' },
   ];
@@ -67,6 +86,15 @@
     { id: 'rapid',  name: 'Rapid Blast',     from: 'overload', then: 'blast',  hits: 6, lo: 3, hi: 8, merge: true, desc: 'A machine-gun burst of six quick blasts.' },
     { id: 'arc',    name: 'Chain Lightning', from: 'thunder',  then: 'blast',  lo: 18, hi: 30, energy: 1, desc: 'A second bolt arcs into it, and the lightning gives you an extra energy.' },
     { id: 'gale',   name: 'Gale Slash',      from: 'wind',     then: 'strike', mult: 2, heal: 10, desc: 'The wind rides your Strike: double damage, and you heal 10 HP.' },
+    { id: 'fist',    name: 'Thunder Fist',   from: 'thunder',  then: 'strike', mult: 2, desc: 'The lightning still crackling on you wraps your fist: double damage.' },
+    { id: 'cyclone', name: 'Cyclone',        from: 'wind',     then: 'blast',  hits: 3, lo: 8, hi: 14, merge: true, desc: 'The whirlwind catches your Blast and spins it into three hits.' },
+    { id: 'rebound', name: 'Rebound Kick',   from: 'ricochet', then: 'strike', mult: 1.6, strip: true, desc: 'You bounce off the mirror into a flying kick that smashes any shield first.' },
+    { id: 'pointblank', name: 'Point Blank', from: 'counter',  then: 'blast',  lo: 22, hi: 34, desc: 'Fired from right up close, so the Blast can’t roll low.' },
+    { id: 'reactor', name: 'Reactor',        from: 'overload', then: 'guard',  heal: 25, desc: 'Your Guard soaks up the leftover blast: heal 25 HP instead of the usual 3.' },
+    // Secret chains: a two-move combo grown with the Finisher. Easter eggs, like the secret combos above.
+    { id: 'judgement', name: 'Judgement Bolt', from: 'thunder', then: 'finisher', secret: true, mult: 1.6, desc: 'The storm’s biggest bolt rides your Finisher down: 1.6× damage.' },
+    { id: 'bigbang',   name: 'Big Bang',       from: 'overload', then: 'finisher', secret: true, mult: 1.9, recoil: 12, desc: 'Almost double damage, but the blast hurts you for 12 too.' },
+    { id: 'checkmate', name: 'Checkmate',      from: 'counter', then: 'finisher', secret: true, mult: 1.4, noDamage: true, desc: 'Hits harder, and it can’t touch you this turn.' },
   ];
   // `last` is the id of the combo you landed on your previous turn, if any (see S.lastCombo).
   function comboFor(chain, move, last = null) {
@@ -176,6 +204,14 @@
   // It becomes possible once the monster is down to ULT_FROM of its HP, and is certain by ULT_SURE.
   const ULTS = ['Big Gulp', 'Night Swarm', 'Doom Gaze', 'Soul Siphon', 'Inferno Nova', 'Spore Bloom', 'Riptide Crush', 'Landslide', 'Midnight Toll', 'Maelstrom'];
   const ULT_SHARE = 0.5, ULT_GUARD_MULT = 0.5, ULT_FROM = 0.7, ULT_SURE = 0.4, ULT_CHANCE = 0.4;
+  // Dodging special moves: when a mega attack or an ultimate fires, you get one quick-time event to get out of the
+  // way (keys on a keyboard, tap targets on a touch screen). Every prompt must be hit, in order, inside its window;
+  // one wrong key, a stray tap, a press before the first prompt or a window running out and you take the hit.
+  // Windows shrink from the first prompt to the last. They're meant to be hard: a dodge takes the whole hit away.
+  const DODGE = {
+    mega:     { prompts: 4, keys: ['up', 'down', 'left', 'right'],          keyMs: [800, 560], tapMs: [900, 640], tapPx: 66 },
+    ultimate: { prompts: 6, keys: ['up', 'down', 'left', 'right', 'space'], keyMs: [680, 430], tapMs: [800, 520], tapPx: 54 },
+  };
   const HIDDEN_CHANCE = [0.15, 0.25, 0.25, 0.45, 0.3, 0.15, 0.2, 0.2, 0.3, 0.25]; // chance each species hides its next move, so you can't always plan your Guard
   // New species' tricks.
   const POISON_TURNS = 3, POISON_DMG = 3;   // puffcap's spores: 3 damage a turn for 3 turns (a Guard keeps them out)
@@ -229,7 +265,7 @@
     return S;
   }
   function startMonster(S) {
-    const max = 62 + S.mi * 25; // a touch lower than PR #49 (63+26n), to make up for the new species' tricks
+    const max = 65 + S.mi * 27; // PR #49 had 63+26n and the new species brought it to 62+25n; the extra combo chains bring it back up
     S.sp = S.lineup[S.mi] % SPECIES_COUNT; // the species in this slot
     S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false, tide: 0, inked: 0, lucky: false, double: false };
     rollIntent(S);
@@ -263,20 +299,22 @@
       // The ultimate takes half the HP you'll have when it lands: after your Guard's heal or Overload's recoil.
       let hp = S.you.hp;
       if (move && canUse(S, move)) {
-        let combo = isUltra(move) ? null : nextCombo(S, move, plain);
+        let combo = isTimed(move) ? null : nextCombo(S, move, plain);
         if (combo && combo.secret && !(S.known || []).includes(combo.id)) combo = null; // don't give away a secret
         if (move === 'guard') hp += Math.min(S.you.max - hp, combo && combo.id === 'wind' ? 20 : combo && combo.heal ? combo.heal : GUARD_HEAL);
         else if (combo && combo.heal) hp += Math.min(S.you.max - hp, combo.heal);
-        if (combo && combo.id === 'overload') hp = Math.max(1, hp - 8);
+        if (combo && combo.recoil) hp = Math.max(1, hp - combo.recoil);
+        if (isVariant(move) && MOVES[move].heal) hp += Math.min(S.you.max - hp, MOVES[move].heal);
       }
       const n = ultDamage(hp); raw = { lo: n, hi: n };
     }
     let why = null, mult = 1;
     if (m.stun) why = 'stunned';
     else if (move) {
-      let combo = canUse(S, move) ? nextCombo(S, move, plain) : null;
+      let combo = canUse(S, move) && !isTimed(move) ? nextCombo(S, move, plain) : null;
       if (combo && combo.secret && !(S.known || []).includes(combo.id)) combo = null; // don't give away a secret
-      if (combo && combo.id === 'meteor') why = 'meteor';
+      if (isVariant(move) && canUse(S, move)) why = MOVES[move].block ? 'block' : MOVES[move].stun ? 'tstun' : null;
+      else if (combo && combo.id === 'meteor') why = 'meteor';
       else if (combo && combo.noDamage) why = 'combo';
       else if (combo && combo.guard) { why = 'guard'; mult = k ? GUARD_MULT : ULT_GUARD_MULT; }
       else if (isUltra(move)) why = isCharged(move) ? 'charged' : 'ultra';
@@ -341,7 +379,10 @@
   // The charged Finisher you'd get right now, if any: it takes the Finisher's place while you're overcharged.
   const chargedFinisher = S => S.you.energy >= OVERCHARGE ? (S.you.over === 'volt' ? 'stormfin' : 'overdrive') : null;
   const canUse = (S, move) => move === 'finisher' ? S.you.energy >= MAX_ENERGY
-    : isUltra(move) ? S.you.energy >= OVERCHARGE && (S.you.over === 'volt') === (move === 'volt' || move === 'stormfin') : true;
+    : isUltra(move) ? S.you.energy >= OVERCHARGE && (S.you.over === 'volt') === (move === 'volt' || move === 'stormfin')
+    : isVariant(move) ? S.you.energy >= OVERCHARGE && (S.you.over === 'volt' ? 'volt' : 'ultra') === MOVES[move].over : true;
+  // The charged Strike, Blast and Guard you can use right now (none unless you're overcharged).
+  const variantsFor = S => VARIANTS.filter(mv => canUse(S, mv));
   // Push energy past full. Says so when you become overcharged, or when the charge changes kind.
   function overcharge(S, kind, add) {
     const you = S.you, was = you.energy, wasKind = you.over;
@@ -360,10 +401,11 @@
   // The move still joins the chain like any other move, but a combo waiting to grow is let go.
   function playTurn(S, move, correct, right = correct ? 1 : 0, plain = false) {
     const r = S.rng, you = S.you, m = S.mon, name = S.names[S.mi], steps = [];
-    const add = st => { st.snap = snapshot(S); steps.push(st); return st; };
+    let out = steps; // where add() puts steps: resolveDodge() collects the rest of a paused turn in a new list
+    const add = st => { st.snap = snapshot(S); out.push(st); return st; };
     S.turn++;
     const fierce = fury(S.streak); // streak before this turn's answer, as the intent showed
-    let guardMult = 1, noDamage = false, instant = false;
+    let guardMult = 1, noDamage = false, instant = false, blockLog = null;
     // The crab's spiky shell is up while you make your move (unless it's stunned): plain hits prick you back.
     m.spiky = m.intent === 'shell' && !m.stun;
     const hpBefore = m.hp;
@@ -407,6 +449,37 @@
         if (volt) add({ who: 'you', dmg, bolts, stunned: m.hp > 0, ultra: true, volt: true, kind: move, doubled, fx: 'ultra', log: m.hp > 0 ? 'Ultra Lightning Blast! {name} takes {n} and is stunned!' : 'Ultra Lightning Blast! {name} takes {n}!', n: dmg });
         else add({ who: 'you', dmg, ultra: true, kind: move, doubled, fx: 'ultra', log: 'Ultra Energy Blast! {name} takes {n}!', n: dmg });
       }
+    } else if (isVariant(move)) {
+      const M = MOVES[move], volt = M.over === 'volt';
+      S.variantTries = (S.variantTries || 0) + 1;
+      S.answered += Math.min(VARIANT_QUESTIONS, right + (correct ? 0 : 1)); S.correct += right;
+      you.energy = Math.min(you.energy, MAX_ENERGY); you.over = null; // only the extra energy is spent, hit or miss
+      S.chain = []; S.lastCombo = null;
+      if (!correct) {
+        S.streak = 0;
+        add({ who: 'you', fx: 'fizzle', volt, kind: move, log: 'Your charged move fizzled! The extra energy is spent.' });
+      } else {
+        S.streak += right; S.variantsLanded = (S.variantsLanded || 0) + 1;
+        // Lucky makes it a sure crit; Double damage and Weakened count as usual. Shields and dodges don't.
+        const sure = you.lucky, doubled = you.double, weak = you.weak;
+        const k = (sure ? 1.5 : 1) * (doubled ? 2 : 1) * (weak ? 0.5 : 1);
+        you.lucky = false; you.double = false; you.weak = false;
+        const bolts = M.bolts ? Array.from({ length: M.bolts }, () => Math.round(r.int(M.lo, M.hi) * k)) : null;
+        const dmg = bolts ? bolts.reduce((a, b) => a + b, 0) : Math.round(r.int(M.lo, M.hi) * k);
+        if (M.pierce) m.shield = 0;
+        m.vanish = false;
+        m.hp = Math.max(0, m.hp - dmg);
+        S.bestHit = Math.max(S.bestHit, dmg);
+        const heal = M.heal ? Math.min(you.max - you.hp, M.heal) : 0;
+        you.hp += heal;
+        const stunned = !!M.stun && m.hp > 0;
+        if (stunned) m.stun = true;
+        if (M.block) { noDamage = true; blockLog = move === 'sguard' ? '{name} attacks, but the static throws it back!' : '{name} attacks, but your barrier holds!'; }
+        const log = { eslash: 'Energy Slash! {name} takes {n}!', ecannon: 'Energy Cannon! {name} takes {n}!', lblast: 'Lightning Blast! {name} takes {n}!', sguard: 'Static Guard! {name} takes {n}!',
+          tstrike: stunned ? 'Thunder Strike! {name} takes {n} and is stunned!' : 'Thunder Strike! {name} takes {n}!',
+          barrier: heal ? 'Barrier Burst! {name} takes {n}, and you recover {b} HP.' : 'Barrier Burst! {name} takes {n}!' }[move];
+        add({ who: 'you', fx: 'hit', variant: move, move, dmg, crit: sure, sure, doubled, weak, bolts, heal: heal || undefined, stunned, volt, n: dmg, b: heal, log });
+      }
     } else if (!correct) {
       S.answered++;
       S.streak = 0; S.chain = []; S.lastCombo = null;
@@ -429,13 +502,15 @@
           add({ who: 'you', combo, heal, fx: 'heal', log: 'Combo! You recover {n} HP.', n: heal });
           overcharge(S, 'ultra', add);
         }
+        else if (combo) add({ who: 'you', combo, heal, fx: 'heal', log: heal ? 'Combo! You recover {n} HP.' : 'Combo! You brace yourself.', n: heal });
         else add({ who: 'you', heal, fx: 'guard', log: heal ? 'You brace yourself and recover {n} HP.' : 'You brace yourself.', n: heal });
       } else {
         if (move === 'finisher') you.energy -= MAX_ENERGY; // overcharge left over is kept
         if (combo && combo.secret) S.secrets = [...new Set([...(S.secrets || []), combo.id])];
         const hits = combo && combo.id === 'ricochet' ? 2 : combo && combo.hits || 1;
         const pierce = move === 'finisher' || !!combo;
-        if (combo && combo.strip && (m.shield > 0 || m.vanish)) { m.shield = 0; m.vanish = false; }
+        const stripped = !!(combo && combo.strip && (m.shield > 0 || m.vanish));
+        if (stripped) { m.shield = 0; m.vanish = false; }
         if (combo && combo.merge) { // Rapid Blast: many small hits, shown as one burst with the total
           let total = 0, absorbed = 0, crits = 0;
           const burst = [];
@@ -445,13 +520,13 @@
             if (you.double) { d *= 2; you.double = false; }
             if (you.weak) { d *= 0.5; you.weak = false; }
             d = Math.round(d);
-            if (m.shield > 0) { const a = Math.min(m.shield, d); m.shield -= a; d -= a; absorbed += a; }
+            if (m.shield > 0 && move !== 'finisher') { const a = Math.min(m.shield, d); m.shield -= a; d -= a; absorbed += a; }
             burst.push(d); total += d;
           }
           m.vanish = false;
           m.hp = Math.max(0, m.hp - total);
           S.bestHit = Math.max(S.bestHit, total);
-          add({ who: 'you', dmg: total, burst, crit: crits > 0, combo, move, hit: 0, fx: 'hit', log: 'Combo! {name} takes {n}!', n: total });
+          add({ who: 'you', dmg: total, burst, crit: crits > 0, combo, move, hit: 0, fx: 'hit', log: combo.secret ? 'Secret combo! {name} takes {n}!' : 'Combo! {name} takes {n}!', n: total });
           if (absorbed) add({ who: 'mon', fx: 'shield', move, hit: 1, log: '{name}’s shield absorbed {n}.', n: absorbed });
         }
         for (let h = 0; h < hits && m.hp > 0 && !(combo && combo.merge); h++) {
@@ -473,7 +548,7 @@
           m.hp = Math.max(0, m.hp - dmg);
           S.bestHit = Math.max(S.bestHit, dmg);
           const log = combo && h === 0 ? (combo.secret ? 'Secret combo! {name} takes {n}!' : 'Combo! {name} takes {n}!') : crit ? 'Critical hit! {name} takes {n}!' : 'You hit {name} for {n}!';
-          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, sure: crit && sure, doubled, weak, absorbed, combo: h === 0 ? combo : null, move, hit: h, fx: 'hit', log, n: dmg });
+          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, sure: crit && sure, doubled, weak, absorbed, combo: h === 0 ? combo : null, stripped: h === 0 && stripped, move, hit: h, fx: 'hit', log, n: dmg });
           if (absorbed) add({ who: 'mon', fx: 'shield', combo: dmg > 0 || h > 0 ? null : combo, move, hit: h, animated: dmg > 0 || !absorbed ? false : true, log: '{name}’s shield absorbed {n}.', n: absorbed });
           if (m.spiky && !pierce && dmg > 0) {
             const back = Math.min(you.hp - 1, Math.round(dmg * SPIKE_SHARE));
@@ -489,7 +564,7 @@
         }
         if (combo && combo.energy) overcharge(S, 'volt', add); // Chain Lightning's extra energy can spill past full
         if (combo && (combo.id === 'counter' || combo.noDamage)) noDamage = true;
-        if (combo && combo.id === 'overload') { const rec = 8; you.hp = Math.max(1, you.hp - rec); add({ who: 'you', fx: 'hurt', self: true, log: 'Recoil! You take {n}.', n: rec, dmgYou: rec }); }
+        if (combo && combo.recoil) { const rec = combo.recoil; you.hp = Math.max(1, you.hp - rec); add({ who: 'you', fx: 'hurt', self: true, log: 'Recoil! You take {n}.', n: rec, dmgYou: rec }); }
       }
     }
 
@@ -519,6 +594,7 @@
     if (instant) { rollIntent(S); return steps; }
 
     // Monster's action.
+    let qteDodged = false; // the player dodged a special move in its quick-time event (see DODGE)
     const tideMult = (m.enraged ? 1.25 : 1) * (1 + TIDE_STEP * m.tide);
     const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * tideMult * fierce);
     // The monster's Lucky / Double damage goes on its next ordinary attack, landed, guarded or dodged.
@@ -534,10 +610,26 @@
       const blocked = raw - dmg;
       you.hp = Math.max(0, you.hp - dmg);
       // Say what Guard took off in the same line, so the number you take never looks smaller than promised.
-      if (noDamage) log = '{name} attacks, but you dodge!';
+      if (qteDodged) log = m.intent === 'ultimate' ? 'You dodge the ultimate!' : 'You dodge the mega attack!';
+      else if (noDamage) log = blockLog || '{name} attacks, but you dodge!';
       else if (blocked > 0) log += ' · Guard blocked {b}.';
-      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, mi: S.sp, log, n: dmg, b: blocked, dmgYou: dmg, guarded: !noDamage && blocked > 0, dodged: noDamage }, extra));
+      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, mi: S.sp, log, n: dmg, b: blocked, dmgYou: dmg, guarded: !noDamage && blocked > 0, dodged: noDamage, qteDodged }, extra));
     };
+    // Its special moves (the mega attack and its ultimate) can be dodged in a quick-time event. With S.qte on
+    // (the battle screen turns it on; the simulation doesn't), the turn pauses right before one lands: the last
+    // step is { fx: 'qte' } and Engine.resolveDodge(S, dodged) plays out the rest of the turn.
+    if (S.qte && !m.stun && !noDamage && (m.intent === 'mega' || m.intent === 'ultimate')) {
+      add({ who: 'mon', fx: 'qte', qte: m.intent, mi: S.sp, log: m.intent === 'ultimate' ? '{name} unleashes its ultimate! Dodge it!' : '{name} unleashes a mega attack! Dodge it!' });
+      S.pendingDodge = dodged => {
+        S.pendingDodge = null; S.dodges = (S.dodges || 0) + (dodged ? 1 : 0);
+        out = []; qteDodged = !!dodged; if (dodged) noDamage = true;
+        monsterTurn();
+        return out;
+      };
+      return steps;
+    }
+    return monsterTurn();
+    function monsterTurn() {
     if (m.stun) {
       m.stun = false;
       if (m.ultCharging) { m.ultCharging = false; add({ who: 'mon', fx: 'ultBreak', log: '{name} is stunned and its ultimate fizzles!' }); }
@@ -576,9 +668,14 @@
 
     if (you.burn > 0 && you.hp > 0) { you.burn--; const b = 4; you.hp = Math.max(0, you.hp - b); add({ who: 'you', fx: 'hurt', log: 'The burn deals {n} damage.', n: b, dmgYou: b }); }
     if (you.poison > 0 && you.hp > 0) { you.poison--; const b = POISON_DMG; you.hp = Math.max(0, you.hp - b); add({ who: 'you', fx: 'poison', log: 'The poison deals {n} damage.', n: b, dmgYou: b }); }
-    if (you.hp <= 0) { add({ end: 'lost' }); return steps; }
+    if (you.hp <= 0) { add({ end: 'lost' }); return out; }
     rollIntent(S);
-    return steps;
+    return out;
+    }
+  }
+  // Finish a turn that paused for a dodge (see playTurn). Returns the rest of its steps.
+  function resolveDodge(S, dodged) {
+    return S.pendingDodge ? S.pendingDodge(dodged) : [];
   }
 
   // Rough balance check: a player who answers right with probability `acc`.
@@ -592,7 +689,7 @@
     const names = ['A', 'B', 'C', 'D', 'E'];
     for (let i = 0; i < runs; i++) {
       const S = newBattle(names, Math.random, lineup);
-      S.known = COMBOS.filter(k => k.secret).map(k => k.id);
+      S.known = ALL_COMBOS.filter(k => k.secret).map(k => k.id);
       let over = false, low = S.you.hp;
       const play = (...a) => { const steps = playTurn(...a); steps.forEach(st => { if (st.combo && st.combo.secret) secrets++; if (st.snap) low = Math.min(low, st.snap.you.hp); }); low = Math.min(low, S.you.hp);
         const e = steps.find(st => st.end); if (e) { over = true; if (e.end === 'won') wins++; } };
@@ -630,7 +727,60 @@
       secretsPerGame: +(secrets / runs).toFixed(2), ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  // ---------------- timed questions ----------------
+  // The timed moves (both Ultras, both charged Finishers) give 7-10 seconds a question. Nobody can solve an equation
+  // or work through a calculation that fast, so those moves only ask quick-recall questions: needsWorking() spots the
+  // ones that need working out (Solve 2x + 3 = 11, Simplify, Evaluate 3(4 - 1)^2, What is 347 × 29, an answer of
+  // "x = 4"). Recall about maths is still fine: "What does the c in E = mc² stand for?", "What is the formula for the
+  // area of a circle?", "What is 7 × 8?". If a set has nothing else, a worked-out question gets WORKING_SECONDS instead.
+  const WORKING_SECONDS = 45;
+  // Verbs that ask you to work something out, in the interface languages.
+  const WORK_WORDS = new RegExp([
+    '\\b(solve|simplify|evaluate|calculate|compute|factori[sz]e|expand|differentiate|integrate|rearrange|work out|find the value|find the (?:derivative|integral|roots?|solutions?)|how much is|what is the value of)\\b',
+    '\\b(resuelve|resolver|simplifica|simplificar|calcula|calcular|eval[uú]a|factoriza|deriva|integra|despeja|halla el valor)\\b',
+    '\\b(r[ée]sou(?:s|dre)|simplifie[rz]?|calcule[rz]?|[ée]value[rz]?|factorise[rz]?|d[ée]veloppe[rz]?|d[ée]rive[rz]?|int[ée]gre[rz]?)\\b',
+    '\\b(l[öo]se|l[öo]sen|vereinfache|berechne|berechnen|faktorisiere|leite .* ab|integriere)\\b',
+    '\\b(risolvi|risolvere|semplifica|calcola|calcolare|fattorizza|deriva)\\b',
+    '\\b(resolva|resolver|simplifique|calcule|fatore)\\b',
+    '解け|解きなさい|求めよ|求めなさい|計算|簡単にせよ|因数分解|微分|積分',
+    '求解|解方程|计算|化简|因式分解|求导|积分',
+    '풀어|구하시오|구하라|계산|간단히|인수분해|미분|적분',
+  ].join('|'), 'i');
+  const OP = '[+\\-−–×÷*/^·]';
+  function needsWorking(item) {
+    if (!item) return false;
+    if ('_work' in item) return item._work;
+    // Year and page ranges ("1914-1918", "pp. 120–135") aren't subtraction.
+    const q = String(item.q ?? item.question ?? '').replace(/\s+/g, ' ').replace(/\b\d{3,4}[-–]\d{2,4}\b/g, 'N');
+    const right = item.choices ? String(item.choices[item.answer] ?? '') : String(item.answer ?? '');
+    const work = (() => {
+      if (WORK_WORDS.test(q)) return true;
+      // An answer like "x = 4" or "y = -2.5" comes from solving something.
+      if (/^\s*[a-zA-Z]\s*=\s*[−\-]?\s*\d/.test(right) && /\d/.test(q)) return true;
+      // Percentages of something, and derivatives or integrals of a worked expression.
+      if (/\d\s*%\s*(of|de|von|di|の)\s*\d/i.test(q)) return true;
+      if (/\b(derivative|integral|antiderivative)s? of\b.*(\d|\^|[²³])/i.test(q)) return true;
+      // Calculus and friends.
+      if (/[∫∑∏∂√∛]|d\/d[a-z]|\blim\b|\blog_?\d|\bln\s*\(/.test(q)) return true;
+      // An equation with an unknown in it: "2x + 3 = 11", "3(y - 1) = 12", "x² - 5x + 6 = 0".
+      const coef = /(\d|\))\s*[a-zA-Z](?![a-zA-Z])|[a-zA-Z][²³]|[a-zA-Z]\s*\^\s*\d/;
+      if (/[=<>≤≥]/.test(q) && coef.test(q) && /\d/.test(q)) return true;
+      // Arithmetic: two operators or more, or one with a big number ("347 × 29"). "7 × 8" is quick recall.
+      const runs = q.match(new RegExp(`[\\d(][\\d\\s.,()a-zA-Z²³]*?(?:\\s*${OP}\\s*[\\d(a-zA-Z][\\d.,()²³]*)+`, 'g')) || [];
+      for (const run of runs) {
+        if (!/\d/.test(run)) continue;
+        const ops = (run.match(new RegExp(`(?<=[\\d)a-zA-Z²³]\\s*)${OP}(?=\\s*[\\d(a-zA-Z])`, 'g')) || []).length;
+        const nums = run.match(/\d+(?:[.,]\d+)?/g) || [];
+        if (ops >= 2) return true;
+        if (ops === 1 && (nums.some(n => n.replace(/\D/g, '').length >= 3) || /[.,]\d/.test(run) || coef.test(run) || /\^/.test(run))) return true;
+      }
+      return false;
+    })();
+    try { Object.defineProperty(item, '_work', { value: work, enumerable: false }); } catch (e) { /* frozen item: just don't cache */ }
+    return work;
+  }
+
+  const Engine = { needsWorking, WORKING_SECONDS, MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, VARIANTS, isVariant, isTimed, variantsFor, VARIANT_QUESTIONS, VARIANT_SECONDS, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, resolveDodge, DODGE, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -646,8 +796,21 @@
     const fresh = () => { const p = buildMC(c); return p.length ? p : buildMC(c, { all: true }); };
     let pool = fresh(), qi = 0, alive = true;
     const nextQ = () => { if (qi >= pool.length) { pool = fresh(); qi = 0; } return pool[qi++]; };
+    // The timed moves skip questions that need working out (Engine.needsWorking): the next quick-recall question is
+    // swapped forward. Only when the whole set has none does a worked-out one come up, with a longer clock.
+    const nextQuick = () => {
+      for (let round = 0; round < 2; round++) {
+        if (qi >= pool.length) { pool = fresh(); qi = 0; }
+        const k = pool.findIndex((it, j) => j >= qi && !Engine.needsWorking(it));
+        if (k >= 0) { [pool[qi], pool[k]] = [pool[k], pool[qi]]; return pool[qi++]; }
+        if (!pool.slice(0, qi).some(it => !Engine.needsWorking(it))) break; // nothing quick anywhere in the set
+        qi = pool.length; // the rest of this round is all working-out: start a fresh round
+      }
+      return nextQ();
+    };
     const S = newBattle(names);
     S.lineup.forEach((sp, i) => { if (i < names.length) names[i] = monsterName(c, sp); });
+    S.qte = true; // pause for a dodge when a special move fires (see dodge())
     // Secret combos you've found stay found, across battles, on this device.
     const SECRET_KEY = 'notely.notemon.secrets';
     const loadKnown = () => { try { const v = JSON.parse(localStorage.getItem(SECRET_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
@@ -672,11 +835,14 @@
       stunned: 'It’s stunned and will skip this turn.',
       ultra: 'Land all 3 and it doesn’t get a turn.',
       charged: 'Land all 5 and it doesn’t get a turn.',
+      block: 'Your charged Guard blocks all of it if you land all 3.',
+      tstun: 'Thunder Strike stuns it first if you land all 3.',
     };
     // Notes under the intents that need one, so the danger and the ways out are always spelled out.
     const INTENT_NOTE = {
       ultCharge: 'Its ultimate comes next turn and takes half your HP.',
       ultimate: 'Guard halves it, Counter dodges it, a stun breaks it.',
+      mega: 'When it fires, you get one quick chance to dodge it.',
       spores: 'Poisons you for 3 turns, unless you Guard.',
       shell: 'Plain hits prick you back. Combos and the Finisher are safe.',
       quake: 'Breaks your chain, unless you Guard.',
@@ -692,7 +858,8 @@
       const cut = d && (d.lo !== d.raw.lo || d.hi !== d.raw.hi);
       const range = !d ? '' : cut ? ` <s>${span(d.raw.lo, d.raw.hi)}</s> <b class="ok">${span(d.lo, d.hi)}</b>` : ` <b>${span(d.lo, d.hi)}</b>`;
       const ult = m.intent === 'ultCharge' || m.intent === 'ultimate';
-      const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : INTENT_NOTE[m.intent] ? `<p class="intent-note">${INTENT_NOTE[m.intent]}</p>` : '';
+      const note = (d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : INTENT_NOTE[m.intent] ? `<p class="intent-note">${INTENT_NOTE[m.intent]}</p>` : '')
+        + (m.intent === 'ultimate' && !(d && d.lo === 0 && d.hi === 0) ? `<p class="intent-note">${INTENT_NOTE.mega}</p>` : '');
       const label = m.intent === 'ultimate' ? Engine.ULTS[S.sp] : it.label;
       // Its Lucky / Double damage is already in the numbers; the tag says why they're so big.
       const boosted = Engine.monBonus(m) > 1, tag = !boosted ? '' : m.double ? `<span class="intent-boost">×2</span>` : `<span class="intent-boost">${I('star')}Crit</span>`;
@@ -724,10 +891,14 @@
     // A move written out as icon + name. Plain text, not a button: it only names the move.
     const mvTag = mv => `<span class="mv-tag ${mv}">${I(MOVES[mv].icon)}<span>${MOVES[mv].name}</span></span>`;
     const seqHTML = seq => seq.map(mvTag).join('<span class="seq-arrow" aria-hidden="true">→</span>');
+    // A combo's moves; a chain is written as the combo it grows from, then the move that grows it.
+    const comboSeqHTML = k => k.from
+      ? `<span class="mv-tag combo-chip">${I('layers')}<span>${COMBOS.find(x => x.id === k.from).name}</span></span><span class="seq-arrow" aria-hidden="true">→</span>${mvTag(k.then)}`
+      : seqHTML(k.seq);
     // The moves you've landed in a row so far. The last ones can set up a combo.
     const chainHTML = () => {
       const ready = ['strike', 'blast', 'guard'].some(mv => canUse(S, mv) && nextCombo(S, mv));
-      const grows = S.lastCombo && CHAINS.some(k => k.from === S.lastCombo);
+      const grows = S.lastCombo && CHAINS.some(k => k.from === S.lastCombo && shown(k)); // secret chains never give themselves away
       if (grows) {
         const k = COMBOS.find(x => x.id === S.lastCombo);
         return `<div class="chain"><span class="chain-label">Your chain</span><span class="mv-tag combo-chip">${I('layers')}<span>${k.name}</span></span></div>
@@ -805,11 +976,11 @@
 
     // Secret combos only show up here once you've found one; until then nothing says they exist.
     function secretsHTML() {
-      const all = COMBOS.filter(k => k.secret), found = all.filter(k => S.known.includes(k.id));
+      const all = ALL_COMBOS.filter(k => k.secret), found = all.filter(k => S.known.includes(k.id));
       if (!found.length) return '';
       const left = all.length - found.length;
       return `<p class="combo-intro secret-head">${I('star')} <span>Secret combos you’ve found</span></p>
-        <ul class="secret-list">${found.map(k => `<li><span class="seq">${seqHTML(k.seq)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
+        <ul class="secret-list">${found.map(k => `<li><span class="seq">${comboSeqHTML(k)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
         ${left ? `<p class="secret-left">Secrets left to find: ${left}</p>` : ''}`;
     }
 
@@ -828,10 +999,20 @@
           <span class="move-name">${I(MOVES[ub].icon)}<b>${MOVES[ub].name}</b><span class="ultra-tag">Unlocked</span></span>
           <small>${MOVES[ub].desc}</small>
         </button>` : '';
+      // While you're overcharged, Strike, Blast and Guard each have a charged version too.
+      const vs = Engine.variantsFor(S), vVolt = S.you.over === 'volt';
+      const charged = vs.length ? `<div class="charged-row ${vVolt ? 'volt' : ''}">
+          <p class="charged-head">${I(vVolt ? 'zap' : 'burst')}<b>${vVolt ? 'Supercharged moves' : 'Overcharged moves'}</b><span>3 in a row, 20 seconds each. Uses your extra energy.</span></p>
+          <div class="charged-moves">${vs.map(mv => `<button class="move variant ${vVolt ? 'volt' : ''}" data-mv="${mv}">
+            <span class="move-name">${I(MOVES[mv].icon)}<b>${MOVES[mv].name}</b></span>
+            <small>${MOVES[mv].desc}</small>
+          </button>`).join('')}</div>
+        </div>` : '';
       $('#panel').innerHTML = `
         ${bonusHTML()}
         ${chainHTML()}
         ${ultra}
+        ${charged}
         <div class="moves">${moves.map(mv => {
           // While you're overcharged the Finisher turns into its charged version (it spends the whole charge).
           const cf = mv === 'finisher' && Engine.chargedFinisher(S);
@@ -856,7 +1037,7 @@
           <ul>${COMBOS.filter(k => !k.secret).map(k => `<li><span class="seq">${seqHTML(k.seq)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
           <p class="combo-intro chain-head">${I('layers')} <span>Combo chains</span></p>
           <p class="combo-intro">Right after one of these combos, land one more move to grow it into a bigger combo.</p>
-          <ul>${CHAINS.map(k => `<li><span class="seq"><span class="mv-tag combo-chip">${I('layers')}<span>${COMBOS.find(x => x.id === k.from).name}</span></span><span class="seq-arrow" aria-hidden="true">→</span>${mvTag(k.then)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
+          <ul>${CHAINS.filter(k => !k.secret).map(k => `<li><span class="seq">${comboSeqHTML(k)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
           ${secretsHTML()}
         </details>`;
       root.querySelectorAll('.move').forEach(b => b.onclick = () => ask(b.dataset.mv));
@@ -872,7 +1053,7 @@
 
     // Step 2: answer to land it.
     function ask(move) {
-      if (Engine.isUltra(move)) return askUltra(move);
+      if (Engine.isTimed(move)) return askUltra(move);
       const item = nextQ(), M = MOVES[move];
       // When this move would finish a combo you know about, you choose: fire the combo or just do the
       // move's normal hit. Secrets you haven't found aren't offered (that would give them away), so they
@@ -919,13 +1100,15 @@
 
     // The Ultra Energy Blast: ULTRA_QUESTIONS questions in a row, each against the clock. One miss or one timeout and it fizzles.
     async function askUltra(move = 'ultra') {
-      const M = MOVES[move], secs = Engine.secondsFor(move), n = Engine.questionsFor(move);
+      const M = MOVES[move], n = Engine.questionsFor(move);
       let right = 0;
       for (let i = 0; i < n; i++) {
-        const item = nextQ();
+        const item = nextQuick();
+        const secs = Engine.needsWorking(item) ? Math.max(Engine.WORKING_SECONDS, Engine.secondsFor(move)) : Engine.secondsFor(move);
         const pips = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'on' : k === i ? 'now' : ''}"></i>`).join('');
         $('#m-intent').innerHTML = intentHTML(move);
-        $('#panel').innerHTML = `<div class="qpanel ultra-q ${move === 'volt' || move === 'stormfin' ? 'volt' : ''} ${Engine.isCharged(move) ? 'charged' : ''}">
+        const voltQ = move === 'volt' || move === 'stormfin' || (MOVES[move].over === 'volt');
+        $('#panel').innerHTML = `<div class="qpanel ultra-q ${voltQ ? 'volt' : ''} ${Engine.isCharged(move) ? 'charged' : ''} ${Engine.isVariant(move) ? 'variant' : ''}">
           <div class="using">${I(M.icon)}<span>Your move</span> <b>${M.name}</b><span class="ultra-pips" aria-label="Question ${i + 1} of ${n}">${pips}</span>${i === 0 ? backHTML : ''}</div>
           <div class="ultra-clock">${I('timer')}<div class="ultra-bar"><i style="animation-duration:${secs}s"></i></div><span id="u-secs" aria-label="Seconds left">${secs}</span></div>
           <p class="qtext">${esc(item.q)}</p>${choicesHTML(item)}<div id="after"></div></div>`;
@@ -969,10 +1152,12 @@
     let scene = null;
     // Which cut-scene a step plays, if any: the Finisher, the UEB, or the combo it lands (one step carries it).
     const COMBO_SCENES = ['triple', 'counter', 'thunder', 'overload', 'ricochet', 'wind', 'meteor', 'nova', 'guardian',
-      'riposte', 'prism', 'fortress', 'breaker', 'rapid', 'arc', 'gale'];
+      'riposte', 'prism', 'fortress', 'breaker', 'rapid', 'arc', 'gale',
+      'fist', 'cyclone', 'rebound', 'pointblank', 'reactor', 'phantom', 'judgement', 'bigbang', 'checkmate'];
     const sceneOf = st => {
       if (st.cined) return null;
       if (st.fx === 'ultra') return st.kind || (st.volt ? 'volt' : 'ultra');
+      if (st.variant && st.fx === 'hit') return st.variant;
       if (st.fx === 'attack' && st.ultimate && st.dmgYou > 0) return 'ult';
       if (st.combo && COMBO_SCENES.includes(st.combo.id) && (st.fx === 'hit' || st.fx === 'heal' || (st.fx === 'shield' && st.animated))) return st.combo.id;
       if (st.fx === 'hit' && st.move === 'finisher') return 'finisher';
@@ -983,26 +1168,27 @@
     function sceneExtras(steps, st) {
       const id = st.combo && st.combo.id, rest = steps.slice(steps.indexOf(st) + 1), x = {};
       if (id === 'ricochet') { const nx = rest.find(s => s.hit === 1 && (s.fx === 'hit' || s.fx === 'shield')); if (nx) { nx.cined = nx.covered = true; if (nx.fx === 'hit') x.dmg2 = nx.dmg; } }
-      if (id === 'overload') { const h = rest.find(s => s.fx === 'hurt' && s.self); if (h) x.recoil = h.dmgYou; }
+      if (st.combo && st.combo.recoil) { const h = rest.find(s => s.fx === 'hurt' && s.self); if (h) x.recoil = h.dmgYou; }
       if (id === 'wind') { x.heal = st.heal; x.overcharge = rest.some(s => s.fx === 'overcharge'); }
       if (id === 'arc') x.overcharge = rest.some(s => s.fx === 'overcharge'); // the lightning's extra energy spilled past full
       if (id === 'guardian' || id === 'gale') { const h = rest.find(s => s.fx === 'comboHeal'); if (h) x.heal = h.heal; }
-      if (id === 'fortress') x.heal = st.heal;
+      if (id === 'fortress' || id === 'reactor') x.heal = st.heal;
       if (id === 'prism') { x.beams = [st.dmg]; rest.filter(s => s.hit > 0 && (s.fx === 'hit' || s.fx === 'shield')).forEach(s => { s.cined = s.covered = true; if (s.fx === 'hit') x.beams.push(s.dmg); }); }
-      if (id === 'rapid') { x.burst = st.burst; const sh = rest.find(s => s.fx === 'shield'); if (sh) sh.cined = sh.covered = true; }
+      if (st.burst) { x.burst = st.burst; const sh = rest.find(s => s.fx === 'shield'); if (sh) sh.cined = sh.covered = true; }
+      if (st.stripped) x.stripped = true;
       if (st.combo && st.combo.secret) x.secret = true;
       return x;
     }
     async function cinema(kind, st) {
       const clear = () => {
         const p = $('#panel'); if (p) p.innerHTML = '';
-        if (Engine.isUltra(kind)) { $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); } // the overcharge is spent
+        if (Engine.isTimed(kind)) { $('#y-energy').innerHTML = energyHTML(); $('#y-badges').innerHTML = youBadges(); } // the overcharge is spent
       };
       if (!window.NotemonCinema || !$('#p-sprite') || !$('#m-sprite')) return clear();
       const ult = kind === 'ult', mi = (st.mi || 0) % Engine.ULTS.length;
       const name = ult ? Engine.ULTS[mi] : MOVES[kind] ? MOVES[kind].name : st.combo.name;
       // Your cut-scenes play a powered-up version when the hit is a crit or double damage (see boost in cinematic.js).
-      const base = kind === 'volt' ? { bolts: st.bolts, stunned: st.stunned } : Engine.isCharged(kind) ? { stunned: st.stunned, heal: st.heal } : st.extra;
+      const base = kind === 'volt' ? { bolts: st.bolts, stunned: st.stunned } : Engine.isCharged(kind) || Engine.isVariant(kind) ? { stunned: st.stunned, heal: st.heal, bolts: st.bolts } : st.extra;
       const extra = ult ? { mi, guarded: st.guarded, blocked: st.b } : Object.assign({}, base, { crit: !!st.crit, sure: !!st.sure, doubled: !!st.doubled });
       scene = NotemonCinema.play(kind, { root, me: $('#p-sprite'), mon: $('#m-sprite'), dmg: ult ? st.dmgYou : st.dmg, name, extra, onHidden: clear });
       await scene.done;
@@ -1346,6 +1532,92 @@
       return 0;
     }
 
+    // ---- dodging special moves ----
+    // A quick-time event when a monster's mega attack or ultimate fires (rules and timings in Engine.DODGE).
+    // Keyboards get arrow keys (or WASD) and, for ultimates, Space, one at a time; touch screens get targets
+    // that pop up around the screen to tap. Pressing before the first prompt, a wrong key, a tap that misses
+    // or a window running out ends it. Resolves true if every prompt was hit in time.
+    const QKEYS = {
+      up: { glyph: '↑', alt: 'W', label: 'Up' }, down: { glyph: '↓', alt: 'S', label: 'Down' },
+      left: { glyph: '←', alt: 'A', label: 'Left' }, right: { glyph: '→', alt: 'D', label: 'Right' },
+      space: { glyph: 'Space', alt: '', label: 'Space' },
+    };
+    const KEYMAP = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ' ': 'space', Spacebar: 'space' };
+    // Touch screens without a keyboard-first pointer get tap targets. A tap during a key dodge switches this
+    // battle to taps from the next dodge on (a tablet with a keyboard case still gets keys until then).
+    let tapDodge = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    const ringSVG = '<svg class="qte-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/></svg>';
+    function dodge(st) {
+      const kind = st.qte === 'ultimate' ? 'ultimate' : 'mega', D = Engine.DODGE[kind], tap = tapDodge;
+      const name = kind === 'ultimate' ? Engine.ULTS[(st.mi || 0) % Engine.ULTS.length] : 'Mega attack';
+      const box = document.createElement('div');
+      box.className = `qte ${kind === 'ultimate' ? 'ult' : ''} ${tap ? 'tap' : 'keys'}`;
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Dodge!');
+      box.innerHTML = `<div class="qte-head"><b>Dodge!</b><span>${esc(name)}</span></div>
+        <div class="qte-pips" aria-hidden="true">${Array.from({ length: D.prompts }, () => '<i></i>').join('')}</div>
+        <div class="qte-stage" aria-live="assertive"><p class="qte-ready">Get ready…</p></div>
+        <p class="qte-how">${tap ? 'Tap each target as it appears' : 'Press each key as it appears'}</p>`;
+      root.appendChild(box);
+      const stage = box.querySelector('.qte-stage'), pips = [...box.querySelectorAll('.qte-pips i')];
+      return new Promise(resolve => {
+        let i = -1, cur = null, last = null, timer = 0, over = false, lastPos = null;
+        const finish = (ok, msg) => {
+          if (over) return; over = true;
+          clearTimeout(timer);
+          window.removeEventListener('keydown', onKey, true);
+          box.classList.add(ok ? 'won' : 'lost');
+          stage.innerHTML = `<p class="qte-result">${ok ? 'Dodged!' : msg}</p>`;
+          if (!ok && i >= 0 && pips[i]) pips[i].className = 'miss';
+          setTimeout(() => { box.remove(); resolve(ok); }, ok ? 650 : 800);
+        };
+        const windowMs = n => { const [a, b] = tap ? D.tapMs : D.keyMs, f = D.prompts > 1 ? n / (D.prompts - 1) : 1; return Math.round(a + (b - a) * f); };
+        const next = () => {
+          if (over) return;
+          if (!alive) return finish(false, '');
+          if (i >= 0 && pips[i]) pips[i].className = 'on';
+          i++;
+          if (i >= D.prompts) return finish(true);
+          if (pips[i]) pips[i].className = 'now';
+          const ms = windowMs(i);
+          if (tap) {
+            // Somewhere new each time, well away from the last one.
+            let x, y, tries = 0;
+            do { x = 12 + Math.random() * 76; y = 10 + Math.random() * 80; tries++; } while (lastPos && Math.hypot(x - lastPos[0], y - lastPos[1]) < 30 && tries < 20);
+            lastPos = [x, y];
+            stage.innerHTML = `<button type="button" class="qte-target" aria-label="Tap" style="left:${x}%;top:${y}%;--px:${D.tapPx}px;--t:${ms}ms">${ringSVG}<i></i></button>`;
+            cur = 'tap';
+          } else {
+            const pool = D.keys.filter(k => k !== last);
+            cur = pool[Math.floor(Math.random() * pool.length)]; last = cur;
+            const k = QKEYS[cur];
+            stage.innerHTML = `<div class="qte-key ${cur}" style="--t:${ms}ms" aria-label="${k.label}">${ringSVG}<span class="qk-glyph">${k.glyph}</span>${k.alt ? `<small>${k.alt}</small>` : ''}</div>`;
+          }
+          clearTimeout(timer);
+          timer = setTimeout(() => finish(false, 'Too slow!'), ms);
+        };
+        function onKey(e) {
+          if (over || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+          const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()];
+          if (!k) return; // other keys (Shift, Tab, Esc…) don't count either way
+          e.preventDefault(); e.stopPropagation();
+          if (tap) return;
+          if (i < 0) return finish(false, 'Too early!');
+          if (k !== cur) return finish(false, 'Wrong key!');
+          next();
+        }
+        window.addEventListener('keydown', onKey, true);
+        box.addEventListener('pointerdown', e => {
+          if (over) return;
+          e.preventDefault();
+          if (!tap) { if (e.pointerType === 'touch') tapDodge = true; return; }
+          if (i < 0) return finish(false, 'Too early!');
+          if (e.target.closest('.qte-target')) next(); else finish(false, 'Missed!');
+        });
+        // A short warning, then the first prompt after a random beat, so it can't be timed in advance.
+        timer = setTimeout(next, 900 + Math.random() * 700);
+      });
+    }
+
     // Step 3: show what happened, one step at a time.
     async function play(steps) {
       // Your own cut-scene fades the question out itself; otherwise clear it now (a monster's ultimate comes later).
@@ -1369,6 +1641,17 @@
           p.innerHTML = `<span>Ultimate</span> <b>${Engine.ULTS[(st.mi || 0) % Engine.ULTS.length]}</b>`;
           void p.offsetWidth; p.classList.add('show');
         }
+        if (st.fx === 'qte') {
+          // The special is about to land: dodge it, then play out the rest of the turn.
+          flash('#m-sprite', 'pulse');
+          say(st.log, { name: st.snap.name });
+          refresh(st.snap);
+          await wait(250);
+          if (!alive) return;
+          const ok = await dodge(st);
+          if (!alive) return;
+          return play(Engine.resolveDodge(S, ok));
+        }
         if (st.fx === 'ultra') {
           await cinema(sceneOf(st), st);
           if (!alive) return;
@@ -1389,7 +1672,7 @@
         if (st.fx === 'fizzle') flash('#p-sprite', 'hit');
         if (st.fx === 'hit') { flash('#m-sprite', st.crit ? 'crit-hit' : 'hit'); floatNum('mon', (st.crit ? '★ ' : '') + '-' + st.dmg + (st.doubled ? ' ×2' : ''), (st.crit || st.combo || st.doubled ? 'big' : '') + (st.sure ? ' sure' : st.crit ? ' crit' : '')); }
         if (st.dmgYou) { flash('#p-sprite', 'hit'); floatNum('me', (st.monBoost === 'lucky' ? '★ ' : '') + '-' + st.dmgYou + (st.monBoost === 'double' ? ' ×2' : ''), st.monBoost ? 'big foe' : ''); }
-        if (st.dmgYou === 0 && st.fx === 'attack') floatNum('me', '0', 'ok');
+        if (st.dmgYou === 0 && st.fx === 'attack') floatNum('me', st.qteDodged ? 'Dodged!' : '0', 'ok');
         if (st.heal && st.fx !== 'caught') floatNum('me', '+' + st.heal, 'ok');
         if (st.fx === 'dodge') { flash('#m-sprite', 'dodge'); floatNum('mon', 'Miss', ''); }
         if (st.fx === 'miss') flash('#p-sprite', 'hit');
