@@ -614,3 +614,26 @@ test('Thunder Strike stuns; Lightning Blast is three bolts; Lucky and Double dam
   const c = E.playTurn(S, 'ecannon', true, 3).find(s => s.variant === 'ecannon');
   assert.ok(c.crit && c.sure && c.dmg >= Math.round(E.MOVES.ecannon.lo * 1.5));
 });
+
+// Timed moves (Ultras, charged Finishers) skip questions that need working out: nobody solves an equation in 7 s.
+test('needsWorking spots equations and calculations, but not quick recall', () => {
+  const work = ['Solve 2x + 3 = 11', 'If 2x + 3 = 11, what is x?', 'Simplify (3x^2)(2x)', 'What is 347 × 29?',
+    'What is 3(4 - 1)^2?', 'x² - 5x + 6 = 0. What are the roots?', 'Resuelve 3x - 4 = 5', 'What is 12 + 7 - 3?',
+    'What is 2.5 × 4?', 'What is the integral of 2x dx?', '次の方程式を解け: 2x+1=5', 'What is 15% of 80?',
+    'Find x when 4x = 20', 'What is 1/2 + 1/3?', 'Calculate the area of a 3 m by 4 m room', 'Löse die Gleichung 5y = 15'];
+  const quick = ['What is 7 × 8?', 'What does c stand for in E = mc²?', 'What is the formula for the area of a circle?',
+    'In what year did WW2 end?', 'What is the derivative of sin x?', 'Who wrote Animal Farm?',
+    'What is the pH of pure water at 25 °C?', 'What is a self-esteem boost?', 'WWI lasted 1914–1918. Who won?',
+    'Which pages, 120-135?', 'What is a quadratic equation?'];
+  for (const q of work) assert.ok(E.needsWorking({ q, choices: ['a', 'b'], answer: 0 }), q);
+  for (const q of quick) assert.ok(!E.needsWorking({ q, choices: ['a', 'b'], answer: 0 }), q);
+  assert.ok(E.needsWorking({ q: 'What is y if 3y - 1 = 8?', choices: ['y = 3', 'y = 2'], answer: 0 }));
+  assert.ok(E.WORKING_SECONDS > E.CHARGED_SECONDS && E.WORKING_SECONDS > E.ULTRA_SECONDS);
+});
+
+test('every timed move draws its questions through the quick-recall picker', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/notemon.js'), 'utf8');
+  const ultra = src.slice(src.indexOf('async function askUltra'), src.indexOf('let scene = null'));
+  assert.ok(/nextQuick\(\)/.test(ultra) && !/nextQ\(\)/.test(ultra));
+  assert.ok(/needsWorking\(item\)/.test(ultra), 'a worked-out fallback question gets the longer clock');
+});
