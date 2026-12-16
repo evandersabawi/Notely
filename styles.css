@@ -766,6 +766,11 @@ img.avatar.xl { width: 80px; height: 80px; }
 .using { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); margin-bottom: var(--s2); }
 .using .ico { width: 14px; height: 14px; color: var(--accent); }
 .using b { color: var(--text); }
+.using .move-back { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.using .move-back:hover { border-color: var(--accent); color: var(--accent); }
+.using .move-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.using .move-back .ico { color: inherit; }
+.ultra-pips + .move-back { margin-inline-start: var(--s2); }
 /* Combo or normal hit: a two-way switch on the question card when your move would finish a combo. */
 .hit-choice { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-bottom: var(--s2); }
 .hc { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; min-height: 40px; padding: 6px var(--s3); border-radius: var(--r); border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; transition: border-color .15s, background .15s, color .15s; }

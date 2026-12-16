@@ -1916,7 +1916,11 @@
       .map(q => ({ question: String(q.question).trim(), choices: q.choices.map(x => String(x).trim()), answer: q.answer, explanation: String(q.explanation || '').trim(), topic: topic(q), ...card(q) }));
     const written = (r.written || []).filter(q => q && q.question && q.answer)
       .map(q => ({ question: String(q.question).trim(), answer: String(q.answer).trim(), accepted: (Array.isArray(q.accepted) ? q.accepted : []).map(x => String(x).trim()).filter(Boolean), explanation: String(q.explanation || '').trim(), topic: topic(q), ...card(q) }));
-    const monsters = (r.monsters || []).filter(m => m && m.name).slice(0, 5).map(m => ({ name: String(m.name).trim() }));
+    // One name per species (Notemon picks the name that matches whichever species it draws); old replies without a
+    // species are skipped, and Notemon makes up a fitting name from the subject instead.
+    const kinds = NotemonEngine.SPECIES_KEYS, seen = new Set();
+    const monsters = (r.monsters || []).filter(m => m && m.name && kinds.includes(m.species) && !seen.has(m.species) && seen.add(m.species))
+      .map(m => ({ species: m.species, name: String(m.name).trim() }));
     const notes = Prompts.notesText(r);
     if (cards.length < 2) throw new Error(meta.topic ? 'Claude could not write enough cards on this topic. Try describing it in more detail.' : 'Claude could not find enough content in these photos. Try clearer or closer photos.');
     const c = {
@@ -2241,7 +2245,9 @@
         { question: 'What is the splitting of water by light energy called?', answer: 'Photolysis', accepted: [], explanation: 'Photolysis releases oxygen, protons and electrons from water.', topic: 't1' },
         { question: 'In which part of the chloroplast does the Calvin cycle take place?', answer: 'Stroma', accepted: ['The stroma'], explanation: 'The stroma is the fluid around the thylakoids.', topic: 't2' },
       ],
-      monsters: [{ name: 'Chlorophyllis' }, { name: 'Stomatron' }, { name: 'Thylakoid Kid' }, { name: 'RuBisCOlossus' }, { name: 'Photon Phantom' }],
+      monsters: [{ species: 'slime', name: 'Chlorophyllis' }, { species: 'bat', name: 'Count Stomatula' }, { species: 'cyclops', name: 'Thylaclops' },
+        { species: 'ghost', name: 'Photon Phantom' }, { species: 'dragon', name: 'Glucodrake' }, { species: 'mushroom', name: 'Sporophyll' },
+        { species: 'crab', name: 'Calvin Crab' }, { species: 'golem', name: 'RuBisCOlossus' }, { species: 'owl', name: 'Professor Photowl' }, { species: 'kraken', name: 'Stromakraken' }],
     };
   }
 

@@ -1195,4 +1195,6 @@ I18N.register('ko', {
   "Slow and heavy. Its stomps break your chain.": "느리고 무거워요. 발 구르기가 체인을 끊어요.",
   "Turns back time to undo your damage.": "시간을 되돌려 내가 준 피해를 없애요.",
   "Inks you, and the tide keeps rising.": "먹물을 뿌리고, 물결은 계속 차올라요.",
+  "Pick a different move.": "다른 기술을 고르세요.",
+  "Back to moves": "기술 선택으로 돌아가기",
 });
