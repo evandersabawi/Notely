@@ -1972,3 +1972,44 @@ button.binder-mini:hover, button.folder-mini:hover { transform: translateY(-2px)
 .nm-set-best .ico { width: 13px; height: 13px; color: var(--battle); }
 .nm-set-best.muted .ico { display: none; }
 @media (prefers-reduced-motion: reduce) { .nm-banner-stage .nm-mon, .nm-hero-stage .nm-mon { animation: none; } .btn.battle:hover .ico { transform: none; } }
+
+/* ---- Notemon: dodge quick-time event (dodge() in js/notemon.js) ---- */
+.qte { position: fixed; inset: 0; z-index: 1000; display: grid; grid-template-rows: auto auto 1fr auto; justify-items: center; gap: var(--s3);
+  padding: max(var(--s6), env(safe-area-inset-top)) var(--s4) max(var(--s6), env(safe-area-inset-bottom));
+  background: rgba(8, 6, 14, .86); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 0 0 0 4px var(--bad); animation: qte-in .18s ease-out both; }
+.qte-head { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.qte-head b { font-family: var(--font-display); font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1; letter-spacing: .02em; text-transform: uppercase; color: var(--bad); }
+.qte-head span { font-size: var(--fs-sm); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+.qte-pips { display: flex; gap: 6px; }
+.qte-pips i { width: 22px; height: 6px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .2); }
+.qte-pips i.now { background: #fff; }
+.qte-pips i.on { background: var(--ok); }
+.qte-pips i.miss { background: var(--bad); }
+.qte-stage { position: relative; width: 100%; max-width: 900px; align-self: stretch; display: grid; place-items: center; }
+.qte-how { margin: 0; font-size: var(--fs-sm); opacity: .75; text-align: center; }
+.qte-ready { margin: 0; font-size: var(--fs-xl); font-weight: 600; opacity: .9; animation: qte-blink .45s steps(2, jump-none) infinite; }
+.qte-result { margin: 0; font-family: var(--font-display); font-size: clamp(1.8rem, 5vw, 2.6rem); font-weight: 700; animation: qte-pop .25s var(--ease) both; }
+.qte.won { box-shadow: inset 0 0 0 4px var(--ok); }
+.qte.won .qte-result { color: var(--ok); }
+.qte.lost .qte-result { color: var(--bad); }
+.qte.lost { animation: qte-shake .35s ease-in-out; }
+
+/* The ring empties over the prompt's window (--t). */
+.qte-ring { position: absolute; left: -10px; top: -10px; width: calc(100% + 20px); height: calc(100% + 20px); transform: rotate(-90deg); pointer-events: none; overflow: visible; }
+.qte-ring circle { fill: none; stroke: var(--bad); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 289; stroke-dashoffset: 0; animation: qte-ring var(--t) linear forwards; }
+.qte-key { position: relative; width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; align-content: center; gap: 2px;
+  background: #fff; color: #111; animation: qte-pop .14s var(--ease) both; }
+.qte-key .qk-glyph { font-size: 4.2rem; line-height: 1; font-weight: 700; }
+.qte-key.space .qk-glyph { font-size: 1.3rem; letter-spacing: .08em; text-transform: uppercase; }
+.qte-key small { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 600; opacity: .55; }
+.qte-target { position: absolute; left: 50%; top: 50%; width: var(--px); height: var(--px); margin: calc(var(--px) / -2) 0 0 calc(var(--px) / -2); padding: 0;
+  border: 0; border-radius: 50%; background: #fff; cursor: pointer; animation: qte-pop .12s var(--ease) both; }
+.qte-target i { position: absolute; inset: 30%; border-radius: 50%; background: var(--bad); }
+.qte-target .qte-ring { left: -8px; top: -8px; width: calc(100% + 16px); height: calc(100% + 16px); }
+@keyframes qte-ring { to { stroke-dashoffset: 289; } }
+@keyframes qte-in { from { opacity: 0; } }
+@keyframes qte-pop { from { transform: scale(.6); opacity: 0; } }
+@keyframes qte-blink { 50% { opacity: .35; } }
+@keyframes qte-shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .qte, .qte-key, .qte-target, .qte-result, .qte-ready { animation: none; } .qte.lost { animation: none; } }
