@@ -67,6 +67,7 @@
     { id: 'meteor',   name: 'Thunder Meteor', seq: ['blast', 'strike', 'finisher'], secret: true, mult: 1.2, desc: 'Hits harder and stuns the monster, so it skips its next turn.' },
     { id: 'nova',     name: 'Supernova',      seq: ['blast', 'guard', 'finisher'],  secret: true, mult: 1.5, desc: 'Half again as much damage.' },
     { id: 'guardian', name: 'Guardian Star',  seq: ['strike', 'guard', 'finisher'], secret: true, heal: 25, guard: true, desc: 'Heal 25 HP, and your Guard blocks most of the next hit.' },
+    { id: 'phantom',  name: 'Phantom Rush',   seq: ['strike', 'strike', 'finisher'], secret: true, hits: 5, lo: 10, hi: 14, merge: true, desc: 'You move so fast you leave afterimages, and all five of them strike at once.' },
     // Three-move combos. A three-move combo beats the two-move combo hiding in its last two moves.
     { id: 'triple',  name: 'Triple Strike', seq: ['strike', 'strike', 'strike'], desc: 'Double damage.' },
     { id: 'riposte', name: 'Riposte',       seq: ['strike', 'guard', 'strike'],  mult: 1.5, noDamage: true, desc: 'Half again as much damage, and you take no damage this turn.' },
@@ -75,7 +76,7 @@
     { id: 'breaker', name: 'Shield Breaker', seq: ['strike', 'strike', 'blast'], lo: 10, hi: 22, mult: 2, strip: true, desc: 'Smashes any shield first, then hits for double damage.' },
     { id: 'counter', name: 'Counter',       seq: ['guard', 'strike'],            desc: 'Extra damage, and you take no damage this turn.' },
     { id: 'thunder', name: 'Thunderclap',   seq: ['strike', 'blast'],            desc: 'Hits harder and stuns the monster, so it skips its next turn.' },
-    { id: 'overload', name: 'Overload',     seq: ['blast', 'blast'],             desc: 'Double damage, but you take 8 damage too.' },
+    { id: 'overload', name: 'Overload',     seq: ['blast', 'blast'],             recoil: 8, desc: 'Double damage, but you take 8 damage too.' },
     { id: 'ricochet', name: 'Ricochet',     seq: ['guard', 'blast'],             desc: 'Hits twice.' },
     { id: 'wind',    name: 'Second Wind',   seq: ['guard', 'guard'],             desc: 'Heal 20 HP and gain an extra energy.' },
   ];
@@ -85,6 +86,15 @@
     { id: 'rapid',  name: 'Rapid Blast',     from: 'overload', then: 'blast',  hits: 6, lo: 3, hi: 8, merge: true, desc: 'A machine-gun burst of six quick blasts.' },
     { id: 'arc',    name: 'Chain Lightning', from: 'thunder',  then: 'blast',  lo: 18, hi: 30, energy: 1, desc: 'A second bolt arcs into it, and the lightning gives you an extra energy.' },
     { id: 'gale',   name: 'Gale Slash',      from: 'wind',     then: 'strike', mult: 2, heal: 10, desc: 'The wind rides your Strike: double damage, and you heal 10 HP.' },
+    { id: 'fist',    name: 'Thunder Fist',   from: 'thunder',  then: 'strike', mult: 2, desc: 'The lightning still crackling on you wraps your fist: double damage.' },
+    { id: 'cyclone', name: 'Cyclone',        from: 'wind',     then: 'blast',  hits: 3, lo: 8, hi: 14, merge: true, desc: 'The whirlwind catches your Blast and spins it into three hits.' },
+    { id: 'rebound', name: 'Rebound Kick',   from: 'ricochet', then: 'strike', mult: 1.6, strip: true, desc: 'You bounce off the mirror into a flying kick that smashes any shield first.' },
+    { id: 'pointblank', name: 'Point Blank', from: 'counter',  then: 'blast',  lo: 22, hi: 34, desc: 'Fired from right up close, so the Blast can’t roll low.' },
+    { id: 'reactor', name: 'Reactor',        from: 'overload', then: 'guard',  heal: 25, desc: 'Your Guard soaks up the leftover blast: heal 25 HP instead of the usual 3.' },
+    // Secret chains: a two-move combo grown with the Finisher. Easter eggs, like the secret combos above.
+    { id: 'judgement', name: 'Judgement Bolt', from: 'thunder', then: 'finisher', secret: true, mult: 1.6, desc: 'The storm’s biggest bolt rides your Finisher down: 1.6× damage.' },
+    { id: 'bigbang',   name: 'Big Bang',       from: 'overload', then: 'finisher', secret: true, mult: 1.9, recoil: 12, desc: 'Almost double damage, but the blast hurts you for 12 too.' },
+    { id: 'checkmate', name: 'Checkmate',      from: 'counter', then: 'finisher', secret: true, mult: 1.4, noDamage: true, desc: 'Hits harder, and it can’t touch you this turn.' },
   ];
   // `last` is the id of the combo you landed on your previous turn, if any (see S.lastCombo).
   function comboFor(chain, move, last = null) {
@@ -255,7 +265,7 @@
     return S;
   }
   function startMonster(S) {
-    const max = 62 + S.mi * 25; // a touch lower than PR #49 (63+26n), to make up for the new species' tricks
+    const max = 65 + S.mi * 27; // PR #49 had 63+26n and the new species brought it to 62+25n; the extra combo chains bring it back up
     S.sp = S.lineup[S.mi] % SPECIES_COUNT; // the species in this slot
     S.mon = { hp: max, max, shield: 0, stun: false, charged: false, vanish: false, enraged: false, roared: false, phase2: false, intent: null, hidden: false, ultCharging: false, ultUsed: false, tide: 0, inked: 0, lucky: false, double: false };
     rollIntent(S);
@@ -293,7 +303,7 @@
         if (combo && combo.secret && !(S.known || []).includes(combo.id)) combo = null; // don't give away a secret
         if (move === 'guard') hp += Math.min(S.you.max - hp, combo && combo.id === 'wind' ? 20 : combo && combo.heal ? combo.heal : GUARD_HEAL);
         else if (combo && combo.heal) hp += Math.min(S.you.max - hp, combo.heal);
-        if (combo && combo.id === 'overload') hp = Math.max(1, hp - 8);
+        if (combo && combo.recoil) hp = Math.max(1, hp - combo.recoil);
         if (isVariant(move) && MOVES[move].heal) hp += Math.min(S.you.max - hp, MOVES[move].heal);
       }
       const n = ultDamage(hp); raw = { lo: n, hi: n };
@@ -492,13 +502,15 @@
           add({ who: 'you', combo, heal, fx: 'heal', log: 'Combo! You recover {n} HP.', n: heal });
           overcharge(S, 'ultra', add);
         }
+        else if (combo) add({ who: 'you', combo, heal, fx: 'heal', log: heal ? 'Combo! You recover {n} HP.' : 'Combo! You brace yourself.', n: heal });
         else add({ who: 'you', heal, fx: 'guard', log: heal ? 'You brace yourself and recover {n} HP.' : 'You brace yourself.', n: heal });
       } else {
         if (move === 'finisher') you.energy -= MAX_ENERGY; // overcharge left over is kept
         if (combo && combo.secret) S.secrets = [...new Set([...(S.secrets || []), combo.id])];
         const hits = combo && combo.id === 'ricochet' ? 2 : combo && combo.hits || 1;
         const pierce = move === 'finisher' || !!combo;
-        if (combo && combo.strip && (m.shield > 0 || m.vanish)) { m.shield = 0; m.vanish = false; }
+        const stripped = !!(combo && combo.strip && (m.shield > 0 || m.vanish));
+        if (stripped) { m.shield = 0; m.vanish = false; }
         if (combo && combo.merge) { // Rapid Blast: many small hits, shown as one burst with the total
           let total = 0, absorbed = 0, crits = 0;
           const burst = [];
@@ -508,13 +520,13 @@
             if (you.double) { d *= 2; you.double = false; }
             if (you.weak) { d *= 0.5; you.weak = false; }
             d = Math.round(d);
-            if (m.shield > 0) { const a = Math.min(m.shield, d); m.shield -= a; d -= a; absorbed += a; }
+            if (m.shield > 0 && move !== 'finisher') { const a = Math.min(m.shield, d); m.shield -= a; d -= a; absorbed += a; }
             burst.push(d); total += d;
           }
           m.vanish = false;
           m.hp = Math.max(0, m.hp - total);
           S.bestHit = Math.max(S.bestHit, total);
-          add({ who: 'you', dmg: total, burst, crit: crits > 0, combo, move, hit: 0, fx: 'hit', log: 'Combo! {name} takes {n}!', n: total });
+          add({ who: 'you', dmg: total, burst, crit: crits > 0, combo, move, hit: 0, fx: 'hit', log: combo.secret ? 'Secret combo! {name} takes {n}!' : 'Combo! {name} takes {n}!', n: total });
           if (absorbed) add({ who: 'mon', fx: 'shield', move, hit: 1, log: '{name}’s shield absorbed {n}.', n: absorbed });
         }
         for (let h = 0; h < hits && m.hp > 0 && !(combo && combo.merge); h++) {
@@ -536,7 +548,7 @@
           m.hp = Math.max(0, m.hp - dmg);
           S.bestHit = Math.max(S.bestHit, dmg);
           const log = combo && h === 0 ? (combo.secret ? 'Secret combo! {name} takes {n}!' : 'Combo! {name} takes {n}!') : crit ? 'Critical hit! {name} takes {n}!' : 'You hit {name} for {n}!';
-          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, sure: crit && sure, doubled, weak, absorbed, combo: h === 0 ? combo : null, move, hit: h, fx: 'hit', log, n: dmg });
+          if (dmg > 0 || !absorbed) add({ who: 'you', dmg, crit, sure: crit && sure, doubled, weak, absorbed, combo: h === 0 ? combo : null, stripped: h === 0 && stripped, move, hit: h, fx: 'hit', log, n: dmg });
           if (absorbed) add({ who: 'mon', fx: 'shield', combo: dmg > 0 || h > 0 ? null : combo, move, hit: h, animated: dmg > 0 || !absorbed ? false : true, log: '{name}’s shield absorbed {n}.', n: absorbed });
           if (m.spiky && !pierce && dmg > 0) {
             const back = Math.min(you.hp - 1, Math.round(dmg * SPIKE_SHARE));
@@ -552,7 +564,7 @@
         }
         if (combo && combo.energy) overcharge(S, 'volt', add); // Chain Lightning's extra energy can spill past full
         if (combo && (combo.id === 'counter' || combo.noDamage)) noDamage = true;
-        if (combo && combo.id === 'overload') { const rec = 8; you.hp = Math.max(1, you.hp - rec); add({ who: 'you', fx: 'hurt', self: true, log: 'Recoil! You take {n}.', n: rec, dmgYou: rec }); }
+        if (combo && combo.recoil) { const rec = combo.recoil; you.hp = Math.max(1, you.hp - rec); add({ who: 'you', fx: 'hurt', self: true, log: 'Recoil! You take {n}.', n: rec, dmgYou: rec }); }
       }
     }
 
@@ -677,7 +689,7 @@
     const names = ['A', 'B', 'C', 'D', 'E'];
     for (let i = 0; i < runs; i++) {
       const S = newBattle(names, Math.random, lineup);
-      S.known = COMBOS.filter(k => k.secret).map(k => k.id);
+      S.known = ALL_COMBOS.filter(k => k.secret).map(k => k.id);
       let over = false, low = S.you.hp;
       const play = (...a) => { const steps = playTurn(...a); steps.forEach(st => { if (st.combo && st.combo.secret) secrets++; if (st.snap) low = Math.min(low, st.snap.you.hp); }); low = Math.min(low, S.you.hp);
         const e = steps.find(st => st.end); if (e) { over = true; if (e.end === 'won') wins++; } };
@@ -879,10 +891,14 @@
     // A move written out as icon + name. Plain text, not a button: it only names the move.
     const mvTag = mv => `<span class="mv-tag ${mv}">${I(MOVES[mv].icon)}<span>${MOVES[mv].name}</span></span>`;
     const seqHTML = seq => seq.map(mvTag).join('<span class="seq-arrow" aria-hidden="true">→</span>');
+    // A combo's moves; a chain is written as the combo it grows from, then the move that grows it.
+    const comboSeqHTML = k => k.from
+      ? `<span class="mv-tag combo-chip">${I('layers')}<span>${COMBOS.find(x => x.id === k.from).name}</span></span><span class="seq-arrow" aria-hidden="true">→</span>${mvTag(k.then)}`
+      : seqHTML(k.seq);
     // The moves you've landed in a row so far. The last ones can set up a combo.
     const chainHTML = () => {
       const ready = ['strike', 'blast', 'guard'].some(mv => canUse(S, mv) && nextCombo(S, mv));
-      const grows = S.lastCombo && CHAINS.some(k => k.from === S.lastCombo);
+      const grows = S.lastCombo && CHAINS.some(k => k.from === S.lastCombo && shown(k)); // secret chains never give themselves away
       if (grows) {
         const k = COMBOS.find(x => x.id === S.lastCombo);
         return `<div class="chain"><span class="chain-label">Your chain</span><span class="mv-tag combo-chip">${I('layers')}<span>${k.name}</span></span></div>
@@ -960,11 +976,11 @@
 
     // Secret combos only show up here once you've found one; until then nothing says they exist.
     function secretsHTML() {
-      const all = COMBOS.filter(k => k.secret), found = all.filter(k => S.known.includes(k.id));
+      const all = ALL_COMBOS.filter(k => k.secret), found = all.filter(k => S.known.includes(k.id));
       if (!found.length) return '';
       const left = all.length - found.length;
       return `<p class="combo-intro secret-head">${I('star')} <span>Secret combos you’ve found</span></p>
-        <ul class="secret-list">${found.map(k => `<li><span class="seq">${seqHTML(k.seq)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
+        <ul class="secret-list">${found.map(k => `<li><span class="seq">${comboSeqHTML(k)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
         ${left ? `<p class="secret-left">Secrets left to find: ${left}</p>` : ''}`;
     }
 
@@ -1021,7 +1037,7 @@
           <ul>${COMBOS.filter(k => !k.secret).map(k => `<li><span class="seq">${seqHTML(k.seq)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
           <p class="combo-intro chain-head">${I('layers')} <span>Combo chains</span></p>
           <p class="combo-intro">Right after one of these combos, land one more move to grow it into a bigger combo.</p>
-          <ul>${CHAINS.map(k => `<li><span class="seq"><span class="mv-tag combo-chip">${I('layers')}<span>${COMBOS.find(x => x.id === k.from).name}</span></span><span class="seq-arrow" aria-hidden="true">→</span>${mvTag(k.then)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
+          <ul>${CHAINS.filter(k => !k.secret).map(k => `<li><span class="seq">${comboSeqHTML(k)}</span><span class="cinfo"><b>${k.name}</b><span class="cdesc">${k.desc}</span></span></li>`).join('')}</ul>
           ${secretsHTML()}
         </details>`;
       root.querySelectorAll('.move').forEach(b => b.onclick = () => ask(b.dataset.mv));
@@ -1136,7 +1152,8 @@
     let scene = null;
     // Which cut-scene a step plays, if any: the Finisher, the UEB, or the combo it lands (one step carries it).
     const COMBO_SCENES = ['triple', 'counter', 'thunder', 'overload', 'ricochet', 'wind', 'meteor', 'nova', 'guardian',
-      'riposte', 'prism', 'fortress', 'breaker', 'rapid', 'arc', 'gale'];
+      'riposte', 'prism', 'fortress', 'breaker', 'rapid', 'arc', 'gale',
+      'fist', 'cyclone', 'rebound', 'pointblank', 'reactor', 'phantom', 'judgement', 'bigbang', 'checkmate'];
     const sceneOf = st => {
       if (st.cined) return null;
       if (st.fx === 'ultra') return st.kind || (st.volt ? 'volt' : 'ultra');
@@ -1151,13 +1168,14 @@
     function sceneExtras(steps, st) {
       const id = st.combo && st.combo.id, rest = steps.slice(steps.indexOf(st) + 1), x = {};
       if (id === 'ricochet') { const nx = rest.find(s => s.hit === 1 && (s.fx === 'hit' || s.fx === 'shield')); if (nx) { nx.cined = nx.covered = true; if (nx.fx === 'hit') x.dmg2 = nx.dmg; } }
-      if (id === 'overload') { const h = rest.find(s => s.fx === 'hurt' && s.self); if (h) x.recoil = h.dmgYou; }
+      if (st.combo && st.combo.recoil) { const h = rest.find(s => s.fx === 'hurt' && s.self); if (h) x.recoil = h.dmgYou; }
       if (id === 'wind') { x.heal = st.heal; x.overcharge = rest.some(s => s.fx === 'overcharge'); }
       if (id === 'arc') x.overcharge = rest.some(s => s.fx === 'overcharge'); // the lightning's extra energy spilled past full
       if (id === 'guardian' || id === 'gale') { const h = rest.find(s => s.fx === 'comboHeal'); if (h) x.heal = h.heal; }
-      if (id === 'fortress') x.heal = st.heal;
+      if (id === 'fortress' || id === 'reactor') x.heal = st.heal;
       if (id === 'prism') { x.beams = [st.dmg]; rest.filter(s => s.hit > 0 && (s.fx === 'hit' || s.fx === 'shield')).forEach(s => { s.cined = s.covered = true; if (s.fx === 'hit') x.beams.push(s.dmg); }); }
-      if (id === 'rapid') { x.burst = st.burst; const sh = rest.find(s => s.fx === 'shield'); if (sh) sh.cined = sh.covered = true; }
+      if (st.burst) { x.burst = st.burst; const sh = rest.find(s => s.fx === 'shield'); if (sh) sh.cined = sh.covered = true; }
+      if (st.stripped) x.stripped = true;
       if (st.combo && st.combo.secret) x.secret = true;
       return x;
     }
