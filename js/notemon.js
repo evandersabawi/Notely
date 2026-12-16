@@ -194,6 +194,14 @@
   // It becomes possible once the monster is down to ULT_FROM of its HP, and is certain by ULT_SURE.
   const ULTS = ['Big Gulp', 'Night Swarm', 'Doom Gaze', 'Soul Siphon', 'Inferno Nova', 'Spore Bloom', 'Riptide Crush', 'Landslide', 'Midnight Toll', 'Maelstrom'];
   const ULT_SHARE = 0.5, ULT_GUARD_MULT = 0.5, ULT_FROM = 0.7, ULT_SURE = 0.4, ULT_CHANCE = 0.4;
+  // Dodging special moves: when a mega attack or an ultimate fires, you get one quick-time event to get out of the
+  // way (keys on a keyboard, tap targets on a touch screen). Every prompt must be hit, in order, inside its window;
+  // one wrong key, a stray tap, a press before the first prompt or a window running out and you take the hit.
+  // Windows shrink from the first prompt to the last. They're meant to be hard: a dodge takes the whole hit away.
+  const DODGE = {
+    mega:     { prompts: 4, keys: ['up', 'down', 'left', 'right'],          keyMs: [800, 560], tapMs: [900, 640], tapPx: 66 },
+    ultimate: { prompts: 6, keys: ['up', 'down', 'left', 'right', 'space'], keyMs: [680, 430], tapMs: [800, 520], tapPx: 54 },
+  };
   const HIDDEN_CHANCE = [0.15, 0.25, 0.25, 0.45, 0.3, 0.15, 0.2, 0.2, 0.3, 0.25]; // chance each species hides its next move, so you can't always plan your Guard
   // New species' tricks.
   const POISON_TURNS = 3, POISON_DMG = 3;   // puffcap's spores: 3 damage a turn for 3 turns (a Guard keeps them out)
@@ -383,7 +391,8 @@
   // The move still joins the chain like any other move, but a combo waiting to grow is let go.
   function playTurn(S, move, correct, right = correct ? 1 : 0, plain = false) {
     const r = S.rng, you = S.you, m = S.mon, name = S.names[S.mi], steps = [];
-    const add = st => { st.snap = snapshot(S); steps.push(st); return st; };
+    let out = steps; // where add() puts steps: resolveDodge() collects the rest of a paused turn in a new list
+    const add = st => { st.snap = snapshot(S); out.push(st); return st; };
     S.turn++;
     const fierce = fury(S.streak); // streak before this turn's answer, as the intent showed
     let guardMult = 1, noDamage = false, instant = false, blockLog = null;
@@ -573,6 +582,7 @@
     if (instant) { rollIntent(S); return steps; }
 
     // Monster's action.
+    let qteDodged = false; // the player dodged a special move in its quick-time event (see DODGE)
     const tideMult = (m.enraged ? 1.25 : 1) * (1 + TIDE_STEP * m.tide);
     const dmgRoll = mult => Math.round(r.int(monLo(S), monHi(S)) * mult * tideMult * fierce);
     // The monster's Lucky / Double damage goes on its next ordinary attack, landed, guarded or dodged.
@@ -588,10 +598,26 @@
       const blocked = raw - dmg;
       you.hp = Math.max(0, you.hp - dmg);
       // Say what Guard took off in the same line, so the number you take never looks smaller than promised.
-      if (noDamage) log = blockLog || '{name} attacks, but you dodge!';
+      if (qteDodged) log = m.intent === 'ultimate' ? 'You dodge the ultimate!' : 'You dodge the mega attack!';
+      else if (noDamage) log = blockLog || '{name} attacks, but you dodge!';
       else if (blocked > 0) log += ' · Guard blocked {b}.';
-      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, mi: S.sp, log, n: dmg, b: blocked, dmgYou: dmg, guarded: !noDamage && blocked > 0, dodged: noDamage }, extra));
+      add(Object.assign({ who: 'mon', fx: 'attack', intent: m.intent, mi: S.sp, log, n: dmg, b: blocked, dmgYou: dmg, guarded: !noDamage && blocked > 0, dodged: noDamage, qteDodged }, extra));
     };
+    // Its special moves (the mega attack and its ultimate) can be dodged in a quick-time event. With S.qte on
+    // (the battle screen turns it on; the simulation doesn't), the turn pauses right before one lands: the last
+    // step is { fx: 'qte' } and Engine.resolveDodge(S, dodged) plays out the rest of the turn.
+    if (S.qte && !m.stun && !noDamage && (m.intent === 'mega' || m.intent === 'ultimate')) {
+      add({ who: 'mon', fx: 'qte', qte: m.intent, mi: S.sp, log: m.intent === 'ultimate' ? '{name} unleashes its ultimate! Dodge it!' : '{name} unleashes a mega attack! Dodge it!' });
+      S.pendingDodge = dodged => {
+        S.pendingDodge = null; S.dodges = (S.dodges || 0) + (dodged ? 1 : 0);
+        out = []; qteDodged = !!dodged; if (dodged) noDamage = true;
+        monsterTurn();
+        return out;
+      };
+      return steps;
+    }
+    return monsterTurn();
+    function monsterTurn() {
     if (m.stun) {
       m.stun = false;
       if (m.ultCharging) { m.ultCharging = false; add({ who: 'mon', fx: 'ultBreak', log: '{name} is stunned and its ultimate fizzles!' }); }
@@ -630,9 +656,14 @@
 
     if (you.burn > 0 && you.hp > 0) { you.burn--; const b = 4; you.hp = Math.max(0, you.hp - b); add({ who: 'you', fx: 'hurt', log: 'The burn deals {n} damage.', n: b, dmgYou: b }); }
     if (you.poison > 0 && you.hp > 0) { you.poison--; const b = POISON_DMG; you.hp = Math.max(0, you.hp - b); add({ who: 'you', fx: 'poison', log: 'The poison deals {n} damage.', n: b, dmgYou: b }); }
-    if (you.hp <= 0) { add({ end: 'lost' }); return steps; }
+    if (you.hp <= 0) { add({ end: 'lost' }); return out; }
     rollIntent(S);
-    return steps;
+    return out;
+    }
+  }
+  // Finish a turn that paused for a dodge (see playTurn). Returns the rest of its steps.
+  function resolveDodge(S, dodged) {
+    return S.pendingDodge ? S.pendingDodge(dodged) : [];
   }
 
   // Rough balance check: a player who answers right with probability `acc`.
@@ -737,7 +768,7 @@
     return work;
   }
 
-  const Engine = { needsWorking, WORKING_SECONDS, MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, VARIANTS, isVariant, isTimed, variantsFor, VARIANT_QUESTIONS, VARIANT_SECONDS, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  const Engine = { needsWorking, WORKING_SECONDS, MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, VARIANTS, isVariant, isTimed, variantsFor, VARIANT_QUESTIONS, VARIANT_SECONDS, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, resolveDodge, DODGE, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -767,6 +798,7 @@
     };
     const S = newBattle(names);
     S.lineup.forEach((sp, i) => { if (i < names.length) names[i] = monsterName(c, sp); });
+    S.qte = true; // pause for a dodge when a special move fires (see dodge())
     // Secret combos you've found stay found, across battles, on this device.
     const SECRET_KEY = 'notely.notemon.secrets';
     const loadKnown = () => { try { const v = JSON.parse(localStorage.getItem(SECRET_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
@@ -798,6 +830,7 @@
     const INTENT_NOTE = {
       ultCharge: 'Its ultimate comes next turn and takes half your HP.',
       ultimate: 'Guard halves it, Counter dodges it, a stun breaks it.',
+      mega: 'When it fires, you get one quick chance to dodge it.',
       spores: 'Poisons you for 3 turns, unless you Guard.',
       shell: 'Plain hits prick you back. Combos and the Finisher are safe.',
       quake: 'Breaks your chain, unless you Guard.',
@@ -813,7 +846,8 @@
       const cut = d && (d.lo !== d.raw.lo || d.hi !== d.raw.hi);
       const range = !d ? '' : cut ? ` <s>${span(d.raw.lo, d.raw.hi)}</s> <b class="ok">${span(d.lo, d.hi)}</b>` : ` <b>${span(d.lo, d.hi)}</b>`;
       const ult = m.intent === 'ultCharge' || m.intent === 'ultimate';
-      const note = d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : INTENT_NOTE[m.intent] ? `<p class="intent-note">${INTENT_NOTE[m.intent]}</p>` : '';
+      const note = (d && d.why ? `<p class="intent-note">${WHY[d.why]}</p>` : INTENT_NOTE[m.intent] ? `<p class="intent-note">${INTENT_NOTE[m.intent]}</p>` : '')
+        + (m.intent === 'ultimate' && !(d && d.lo === 0 && d.hi === 0) ? `<p class="intent-note">${INTENT_NOTE.mega}</p>` : '');
       const label = m.intent === 'ultimate' ? Engine.ULTS[S.sp] : it.label;
       // Its Lucky / Double damage is already in the numbers; the tag says why they're so big.
       const boosted = Engine.monBonus(m) > 1, tag = !boosted ? '' : m.double ? `<span class="intent-boost">×2</span>` : `<span class="intent-boost">${I('star')}Crit</span>`;
@@ -1480,6 +1514,92 @@
       return 0;
     }
 
+    // ---- dodging special moves ----
+    // A quick-time event when a monster's mega attack or ultimate fires (rules and timings in Engine.DODGE).
+    // Keyboards get arrow keys (or WASD) and, for ultimates, Space, one at a time; touch screens get targets
+    // that pop up around the screen to tap. Pressing before the first prompt, a wrong key, a tap that misses
+    // or a window running out ends it. Resolves true if every prompt was hit in time.
+    const QKEYS = {
+      up: { glyph: '↑', alt: 'W', label: 'Up' }, down: { glyph: '↓', alt: 'S', label: 'Down' },
+      left: { glyph: '←', alt: 'A', label: 'Left' }, right: { glyph: '→', alt: 'D', label: 'Right' },
+      space: { glyph: 'Space', alt: '', label: 'Space' },
+    };
+    const KEYMAP = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ' ': 'space', Spacebar: 'space' };
+    // Touch screens without a keyboard-first pointer get tap targets. A tap during a key dodge switches this
+    // battle to taps from the next dodge on (a tablet with a keyboard case still gets keys until then).
+    let tapDodge = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    const ringSVG = '<svg class="qte-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/></svg>';
+    function dodge(st) {
+      const kind = st.qte === 'ultimate' ? 'ultimate' : 'mega', D = Engine.DODGE[kind], tap = tapDodge;
+      const name = kind === 'ultimate' ? Engine.ULTS[(st.mi || 0) % Engine.ULTS.length] : 'Mega attack';
+      const box = document.createElement('div');
+      box.className = `qte ${kind === 'ultimate' ? 'ult' : ''} ${tap ? 'tap' : 'keys'}`;
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Dodge!');
+      box.innerHTML = `<div class="qte-head"><b>Dodge!</b><span>${esc(name)}</span></div>
+        <div class="qte-pips" aria-hidden="true">${Array.from({ length: D.prompts }, () => '<i></i>').join('')}</div>
+        <div class="qte-stage" aria-live="assertive"><p class="qte-ready">Get ready…</p></div>
+        <p class="qte-how">${tap ? 'Tap each target as it appears' : 'Press each key as it appears'}</p>`;
+      root.appendChild(box);
+      const stage = box.querySelector('.qte-stage'), pips = [...box.querySelectorAll('.qte-pips i')];
+      return new Promise(resolve => {
+        let i = -1, cur = null, last = null, timer = 0, over = false, lastPos = null;
+        const finish = (ok, msg) => {
+          if (over) return; over = true;
+          clearTimeout(timer);
+          window.removeEventListener('keydown', onKey, true);
+          box.classList.add(ok ? 'won' : 'lost');
+          stage.innerHTML = `<p class="qte-result">${ok ? 'Dodged!' : msg}</p>`;
+          if (!ok && i >= 0 && pips[i]) pips[i].className = 'miss';
+          setTimeout(() => { box.remove(); resolve(ok); }, ok ? 650 : 800);
+        };
+        const windowMs = n => { const [a, b] = tap ? D.tapMs : D.keyMs, f = D.prompts > 1 ? n / (D.prompts - 1) : 1; return Math.round(a + (b - a) * f); };
+        const next = () => {
+          if (over) return;
+          if (!alive) return finish(false, '');
+          if (i >= 0 && pips[i]) pips[i].className = 'on';
+          i++;
+          if (i >= D.prompts) return finish(true);
+          if (pips[i]) pips[i].className = 'now';
+          const ms = windowMs(i);
+          if (tap) {
+            // Somewhere new each time, well away from the last one.
+            let x, y, tries = 0;
+            do { x = 12 + Math.random() * 76; y = 10 + Math.random() * 80; tries++; } while (lastPos && Math.hypot(x - lastPos[0], y - lastPos[1]) < 30 && tries < 20);
+            lastPos = [x, y];
+            stage.innerHTML = `<button type="button" class="qte-target" aria-label="Tap" style="left:${x}%;top:${y}%;--px:${D.tapPx}px;--t:${ms}ms">${ringSVG}<i></i></button>`;
+            cur = 'tap';
+          } else {
+            const pool = D.keys.filter(k => k !== last);
+            cur = pool[Math.floor(Math.random() * pool.length)]; last = cur;
+            const k = QKEYS[cur];
+            stage.innerHTML = `<div class="qte-key ${cur}" style="--t:${ms}ms" aria-label="${k.label}">${ringSVG}<span class="qk-glyph">${k.glyph}</span>${k.alt ? `<small>${k.alt}</small>` : ''}</div>`;
+          }
+          clearTimeout(timer);
+          timer = setTimeout(() => finish(false, 'Too slow!'), ms);
+        };
+        function onKey(e) {
+          if (over || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+          const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()];
+          if (!k) return; // other keys (Shift, Tab, Esc…) don't count either way
+          e.preventDefault(); e.stopPropagation();
+          if (tap) return;
+          if (i < 0) return finish(false, 'Too early!');
+          if (k !== cur) return finish(false, 'Wrong key!');
+          next();
+        }
+        window.addEventListener('keydown', onKey, true);
+        box.addEventListener('pointerdown', e => {
+          if (over) return;
+          e.preventDefault();
+          if (!tap) { if (e.pointerType === 'touch') tapDodge = true; return; }
+          if (i < 0) return finish(false, 'Too early!');
+          if (e.target.closest('.qte-target')) next(); else finish(false, 'Missed!');
+        });
+        // A short warning, then the first prompt after a random beat, so it can't be timed in advance.
+        timer = setTimeout(next, 900 + Math.random() * 700);
+      });
+    }
+
     // Step 3: show what happened, one step at a time.
     async function play(steps) {
       // Your own cut-scene fades the question out itself; otherwise clear it now (a monster's ultimate comes later).
@@ -1503,6 +1623,17 @@
           p.innerHTML = `<span>Ultimate</span> <b>${Engine.ULTS[(st.mi || 0) % Engine.ULTS.length]}</b>`;
           void p.offsetWidth; p.classList.add('show');
         }
+        if (st.fx === 'qte') {
+          // The special is about to land: dodge it, then play out the rest of the turn.
+          flash('#m-sprite', 'pulse');
+          say(st.log, { name: st.snap.name });
+          refresh(st.snap);
+          await wait(250);
+          if (!alive) return;
+          const ok = await dodge(st);
+          if (!alive) return;
+          return play(Engine.resolveDodge(S, ok));
+        }
         if (st.fx === 'ultra') {
           await cinema(sceneOf(st), st);
           if (!alive) return;
@@ -1523,7 +1654,7 @@
         if (st.fx === 'fizzle') flash('#p-sprite', 'hit');
         if (st.fx === 'hit') { flash('#m-sprite', st.crit ? 'crit-hit' : 'hit'); floatNum('mon', (st.crit ? '★ ' : '') + '-' + st.dmg + (st.doubled ? ' ×2' : ''), (st.crit || st.combo || st.doubled ? 'big' : '') + (st.sure ? ' sure' : st.crit ? ' crit' : '')); }
         if (st.dmgYou) { flash('#p-sprite', 'hit'); floatNum('me', (st.monBoost === 'lucky' ? '★ ' : '') + '-' + st.dmgYou + (st.monBoost === 'double' ? ' ×2' : ''), st.monBoost ? 'big foe' : ''); }
-        if (st.dmgYou === 0 && st.fx === 'attack') floatNum('me', '0', 'ok');
+        if (st.dmgYou === 0 && st.fx === 'attack') floatNum('me', st.qteDodged ? 'Dodged!' : '0', 'ok');
         if (st.heal && st.fx !== 'caught') floatNum('me', '+' + st.heal, 'ok');
         if (st.fx === 'dodge') { flash('#m-sprite', 'dodge'); floatNum('mon', 'Miss', ''); }
         if (st.fx === 'miss') flash('#p-sprite', 'hit');
