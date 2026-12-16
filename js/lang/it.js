@@ -1132,4 +1132,12 @@ I18N.register('it', {
   "Go back to the card before": "Torna alla scheda precedente",
   "Symbols": "Simboli",
   "Tap a symbol to add it. Typing -> also makes →.": "Tocca un simbolo per aggiungerlo. Anche scrivere -> dà →.",
+  "Ultra Lightning Blast": "Ultra Esplosione di Fulmini",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "Rispondi a 3 domande di fila contro il tempo. Cinque fulmini colpiscono insieme, non si possono schivare né bloccare, e lo stordiscono.",
+  "Supercharged": "Supercarico",
+  "Supercharged! Lightning crackles past full…": "Supercarico! I fulmini superano il massimo…",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "Ultra Esplosione di Fulmini! {name} subisce {n} ed è stordito!",
+  "Ultra Lightning Blast! {name} takes {n}!": "Ultra Esplosione di Fulmini! {name} subisce {n}!",
+  "The lightning fizzled! Your energy is spent.": "I fulmini si sono spenti! La tua energia è esaurita.",
+  "Stunned!": "Stordito!",
 });

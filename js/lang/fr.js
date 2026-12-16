@@ -1132,4 +1132,12 @@ I18N.register('fr', {
   "Go back to the card before": "Revenir à la carte précédente",
   "Symbols": "Symboles",
   "Tap a symbol to add it. Typing -> also makes →.": "Touchez un symbole pour l’ajouter. Taper -> donne aussi →.",
+  "Ultra Lightning Blast": "Ultra Explosion de Foudre",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "Réponds à 3 questions d’affilée contre la montre. Cinq éclairs frappent d’un coup, impossibles à esquiver ou bloquer, et l’étourdissent.",
+  "Supercharged": "Supercharge",
+  "Supercharged! Lightning crackles past full…": "Supercharge ! La foudre déborde…",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "Ultra Explosion de Foudre ! {name} subit {n} et est étourdi !",
+  "Ultra Lightning Blast! {name} takes {n}!": "Ultra Explosion de Foudre ! {name} subit {n} !",
+  "The lightning fizzled! Your energy is spent.": "La foudre a fait pschitt ! Ton énergie est épuisée.",
+  "Stunned!": "Étourdi !",
 });

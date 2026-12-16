@@ -1132,4 +1132,12 @@ I18N.register('ja', {
   "Go back to the card before": "前のカードに戻る",
   "Symbols": "記号",
   "Tap a symbol to add it. Typing -> also makes →.": "記号をタップすると入力できます。-> と入力しても → になります。",
+  "Ultra Lightning Blast": "ウルトラ・ライトニングブラスト",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "時間内に3問連続で正解しよう。5本の雷が一気に落ち、回避もガードもできず、相手をしびれさせる。",
+  "Supercharged": "スーパーチャージ",
+  "Supercharged! Lightning crackles past full…": "スーパーチャージ！雷が満タンを超えてほとばしる…",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "ウルトラ・ライトニングブラスト！{name}に{n}のダメージ、しびれて動けない！",
+  "Ultra Lightning Blast! {name} takes {n}!": "ウルトラ・ライトニングブラスト！{name}に{n}のダメージ！",
+  "The lightning fizzled! Your energy is spent.": "雷は不発！エネルギーを使い果たした。",
+  "Stunned!": "しびれた！",
 });

@@ -1132,4 +1132,12 @@ I18N.register('ko', {
   "Go back to the card before": "이전 카드로 돌아가기",
   "Symbols": "기호",
   "Tap a symbol to add it. Typing -> also makes →.": "기호를 탭하면 입력됩니다. ->를 입력해도 →가 됩니다.",
+  "Ultra Lightning Blast": "울트라 라이트닝 블래스트",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "시간 안에 3문제를 연속으로 맞히세요. 번개 다섯 줄기가 한꺼번에 떨어지고, 피하거나 막을 수 없으며, 상대를 기절시킵니다.",
+  "Supercharged": "초충전",
+  "Supercharged! Lightning crackles past full…": "초충전! 번개가 한계를 넘어 튀어 오릅니다…",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "울트라 라이트닝 블래스트! {name}에게 {n}의 피해, 기절했습니다!",
+  "Ultra Lightning Blast! {name} takes {n}!": "울트라 라이트닝 블래스트! {name}에게 {n}의 피해!",
+  "The lightning fizzled! Your energy is spent.": "번개가 불발됐습니다! 에너지를 모두 썼습니다.",
+  "Stunned!": "기절!",
 });

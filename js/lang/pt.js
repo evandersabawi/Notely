@@ -1132,4 +1132,12 @@ I18N.register('pt', {
   "Go back to the card before": "Voltar ao cartão anterior",
   "Symbols": "Símbolos",
   "Tap a symbol to add it. Typing -> also makes →.": "Toque num símbolo para o adicionar. Digitar -> também dá →.",
+  "Ultra Lightning Blast": "Ultra Explosão de Raios",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "Responda 3 seguidas contra o relógio. Cinco raios caem de uma vez, não podem ser desviados nem bloqueados, e o deixam atordoado.",
+  "Supercharged": "Supercarregado",
+  "Supercharged! Lightning crackles past full…": "Supercarga! Os raios passam do máximo…",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "Ultra Explosão de Raios! {name} sofre {n} e fica atordoado!",
+  "Ultra Lightning Blast! {name} takes {n}!": "Ultra Explosão de Raios! {name} sofre {n}!",
+  "The lightning fizzled! Your energy is spent.": "Os raios falharam! Sua energia se esgotou.",
+  "Stunned!": "Atordoado!",
 });

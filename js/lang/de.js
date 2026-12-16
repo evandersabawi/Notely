@@ -1132,4 +1132,12 @@ I18N.register('de', {
   "Go back to the card before": "Zur vorherigen Karte zurück",
   "Symbols": "Symbole",
   "Tap a symbol to add it. Typing -> also makes →.": "Tippe auf ein Symbol, um es einzufügen. -> wird auch zu →.",
+  "Ultra Lightning Blast": "Ultra-Blitzstoß",
+  "Answer 3 in a row against the clock. Five bolts strike at once, can’t be dodged or blocked, and leave it stunned.": "Beantworte 3 Fragen hintereinander gegen die Uhr. Fünf Blitze schlagen auf einmal ein, können nicht ausgewichen oder geblockt werden und betäuben es.",
+  "Supercharged": "Superladung",
+  "Supercharged! Lightning crackles past full…": "Superladung! Blitze knistern über das Maximum hinaus…",
+  "Ultra Lightning Blast! {name} takes {n} and is stunned!": "Ultra-Blitzstoß! {name} erleidet {n} und ist betäubt!",
+  "Ultra Lightning Blast! {name} takes {n}!": "Ultra-Blitzstoß! {name} erleidet {n}!",
+  "The lightning fizzled! Your energy is spent.": "Der Blitz ist verpufft! Deine Energie ist verbraucht.",
+  "Stunned!": "Betäubt!",
 });
