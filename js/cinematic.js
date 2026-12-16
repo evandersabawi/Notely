@@ -153,7 +153,17 @@
     c.tl.key(e, t1 + 170, { opacity: 0, transform: `rotate(${ang}rad) scaleX(1) scaleY(.2)` }, 'ease-out');
   }
   // A hit landing at `at`: a spiky burst, a ring, and sparks flying away from the attacker (who came from `deg`).
-  function impact(c, t, at, deg, k = 1, color = 'gold') {
+  // Your crits make every impact bigger with an extra gold shockwave; double damage lands each impact twice.
+  function impact(c, t, at, deg, k = 1, color = 'gold', echo = false) {
+    const bo = (!echo && c.boost) || {};
+    if (bo.doubled) impact(c, t + 170, { x: at.x + c.FS * 0.2, y: at.y - c.FS * 0.14 }, deg, k * 0.95, 'gold', true);
+    if (bo.crit) {
+      k *= 1.4;
+      const w = put(c.fx, 'cine-ring gold', at.x, at.y, c.FS * 1.2, c.FS * 1.2);
+      c.tl.key(w, t + 39, { opacity: 0, transform: 'scale(.4)' });
+      c.tl.key(w, t + 40, { opacity: 1, transform: 'scale(.4)' });
+      c.tl.key(w, t + 460, { opacity: 0, transform: 'scale(3.6)' }, 'cubic-bezier(.1,.7,.3,1)');
+    }
     const { tl, R, FS } = c, s = FS * 1.15 * k, rot = Math.round(R() * 360);
     const b = put(c.fx, 'cine-burst ' + color, at.x, at.y, s, s);
     tl.key(b, t - 1, { opacity: 0, transform: `rotate(${rot}deg) scale(.2)` });
@@ -202,6 +212,8 @@
   // A big number popping up at `at`. kind: '' (gold damage), 'big' (blue), 'heal' (green), 'hurt' (red), 'small'.
   // With `fade` (ms), the number drifts up and fades after that long (for bursts of many small hits).
   function damage(c, t, at, text, kind = '', fade = 0) {
+    const bo = c.boost || {};
+    if (c.dmg && text === '-' + c.dmg && (bo.crit || bo.doubled)) text = (bo.crit ? '★ ' : '') + text + (bo.doubled ? ' ×2' : '');
     const { tl, FS } = c, big = kind === 'big', k = big ? 0.78 : kind === 'small' || kind === 'hurt' ? 0.42 : 0.6;
     const e = put(c.fx, 'cine-dmg ' + kind, at.x, at.y, FS * 3, FS * (big ? 1 : 0.8));
     e.style.fontSize = FS * k + 'px';
@@ -1990,6 +2002,7 @@
       onHidden: () => { try { o.onHidden && o.onHidden(); } catch (e) { /* ignore */ } },
     };
     const fighters = q('.cine-fighters');
+    c.boost = kind === 'ult' ? {} : { crit: !!c.extra.crit, doubled: !!c.extra.doubled };
     c.me = fighter(fighters, o.me, 'me');
     c.mon = fighter(fighters, o.mon, 'mon');
     c.portrait = kind === 'ult' ? o.mon.innerHTML : o.me.innerHTML; // whoever's move it is gets the cut-in

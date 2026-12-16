@@ -869,6 +869,19 @@ img.avatar.xl { width: 80px; height: 80px; }
 .float.crit { color: #fff; text-shadow: 0 0 8px var(--gold-fill); }
 .float.sure { color: var(--gold-fill); font-size: calc(var(--fs-xl) * 1.25); text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 12px var(--gold-fill); }
 .combo-pop.ult { border-color: var(--bad); color: var(--bad); }
+/* Bonus variants of your attacks (yourAttack in notemon.js). .pw = a critical hit: the same move, bigger and gold-edged.
+   .twin = double damage's second copy of the move, in gold. */
+.afx.pw { filter: drop-shadow(0 0 7px var(--gold-fill)) brightness(1.15); }
+.afx-slash.pw { --w: 165px; height: 8px; margin-top: -4px; }
+.afx-orb.pw { width: 40px; height: 40px; margin: -20px 0 0 -20px; background: radial-gradient(circle, #fff 0 24%, var(--gold-fill) 46%, var(--accent) 64%, transparent 72%); }
+.afx-orb.big.pw { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
+.afx-orb.twin { background: radial-gradient(circle, #fff 0 25%, var(--gold-fill) 60%, transparent 72%); box-shadow: 0 0 14px var(--gold-fill), 14px 0 18px -4px color-mix(in srgb, var(--gold-fill) 60%, transparent); }
+.afx-bolt.pw { width: 72px; margin-left: -36px; height: 190px; margin-top: -190px; }
+.afx-bolt.twin { background: linear-gradient(180deg, transparent, #fff 30%, var(--gold-fill)); }
+.afx-shield.pw { scale: 1.25; }
+.sprite.lunge-r-big { animation: lunge-r-big .42s cubic-bezier(.3,.7,.4,1); }
+@keyframes lunge-r-big { 0%, 100% { transform: translateX(0); filter: none; } 20% { transform: translateX(-8px) scale(.94); } 45% { transform: translateX(48px) scale(1.14); filter: drop-shadow(0 0 10px var(--gold-fill)); } }
+@media (prefers-reduced-motion: reduce) { .sprite.lunge-r-big { animation: none; } }
 .combo-pop.ult b { text-transform: uppercase; letter-spacing: .04em; }
 .intent.ult { background: color-mix(in srgb, var(--bad) 12%, var(--bg)); animation: ult-throb 1s ease-in-out infinite; }
 @keyframes ult-throb { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 0%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 25%, transparent); } }
