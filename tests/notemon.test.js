@@ -190,7 +190,8 @@ test('secret Finisher combos: Thunder Meteor, Supernova and Guardian Star', () =
   assert.strictEqual(E.comboFor(['blast', 'strike'], 'finisher').id, 'meteor');
   assert.strictEqual(E.comboFor(['blast', 'guard'], 'finisher').id, 'nova');
   assert.strictEqual(E.comboFor(['strike', 'guard'], 'finisher').id, 'guardian');
-  assert.strictEqual(E.comboFor(['strike', 'strike'], 'finisher'), null, 'plain Finisher otherwise');
+  assert.strictEqual(E.comboFor(['strike', 'strike'], 'finisher').id, 'phantom');
+  assert.strictEqual(E.comboFor(['guard', 'blast'], 'finisher'), null, 'plain Finisher otherwise');
   // Every secret's middle pair must not be a combo itself, or the chain would reset before the Finisher.
   E.COMBOS.filter(k => k.secret).forEach(k => assert.strictEqual(E.comboFor([k.seq[0]], k.seq[1]), null, k.id));
   // Landing the moves for real reaches the secret.
@@ -476,4 +477,63 @@ test('double damage doubles a charged Finisher', () => {
   const S = battle(); S.mon.max = S.mon.hp = 999; S.you.energy = 4; S.you.over = 'volt'; S.you.double = true;
   const hit = E.playTurn(S, 'stormfin', true, 5).find(s => s.fx === 'ultra');
   assert.ok(hit.doubled && hit.dmg >= E.MOVES.stormfin.lo * 2);
+});
+
+// ---- more combo chains and secrets (Thunder Fist, Cyclone, Rebound Kick, Point Blank, Reactor;
+// secret Phantom Rush, Judgement Bolt, Big Bang, Checkmate) ----
+const chainOf = id => E.CHAINS.find(k => k.id === id);
+function grown(from, energy = 0) { const S = battle(); S.mon.max = S.mon.hp = 999; S.chain = []; S.lastCombo = from; S.you.energy = energy; return S; }
+
+test('every chain grows from a two-move combo, and no two combos share a trigger or an id', () => {
+  const ids = E.ALL_COMBOS.map(k => k.id);
+  assert.strictEqual(new Set(ids).size, ids.length, 'unique ids');
+  const two = E.COMBOS.filter(k => k.seq.length === 2).map(k => k.id);
+  E.CHAINS.forEach(k => assert.ok(two.includes(k.from), k.id + ' grows from a two-move combo'));
+  const keys = E.CHAINS.map(k => k.from + '>' + k.then);
+  assert.strictEqual(new Set(keys).size, keys.length, 'one chain per combo + move');
+  two.forEach(id => assert.ok(E.CHAINS.some(k => k.from === id && !k.secret), id + ' has a chain you can see'));
+});
+
+test('the new chains fire after their combo', () => {
+  [['thunder', 'strike', 'fist'], ['wind', 'blast', 'cyclone'], ['ricochet', 'strike', 'rebound'], ['counter', 'blast', 'pointblank'], ['overload', 'guard', 'reactor'],
+    ['thunder', 'finisher', 'judgement'], ['overload', 'finisher', 'bigbang'], ['counter', 'finisher', 'checkmate']]
+    .forEach(([from, mv, id]) => assert.strictEqual(E.comboFor([], mv, from).id, id, id));
+  assert.strictEqual(E.comboFor([], 'finisher', 'wind'), null, 'Second Wind has no Finisher chain');
+});
+
+test('Cyclone and Phantom Rush land as one burst', () => {
+  let S = grown('wind');
+  let hit = E.playTurn(S, 'blast', true).find(s => s.fx === 'hit');
+  assert.strictEqual(hit.combo.id, 'cyclone'); assert.strictEqual(hit.burst.length, 3);
+  assert.strictEqual(hit.dmg, hit.burst.reduce((a, b) => a + b, 0));
+  S = battle(); S.mon.max = S.mon.hp = 999; S.chain = ['strike', 'strike']; S.you.energy = 3; S.mon.shield = 30;
+  hit = E.playTurn(S, 'finisher', true).find(s => s.fx === 'hit');
+  assert.strictEqual(hit.combo.id, 'phantom'); assert.strictEqual(hit.burst.length, 5);
+  assert.ok(hit.burst.every(d => d >= 10), 'a Finisher burst goes straight through shields');
+  assert.deepStrictEqual(S.secrets, ['phantom']);
+});
+
+test('Reactor heals 25 with a Guard; Big Bang hurts you; Checkmate keeps you safe', () => {
+  let S = grown('overload'); S.you.hp = 40;
+  let steps = E.playTurn(S, 'guard', true);
+  const heal = steps.find(s => s.combo && s.combo.id === 'reactor');
+  assert.strictEqual(heal.fx, 'heal'); assert.strictEqual(heal.heal, 25);
+  S = grown('overload', 3); S.you.hp = 80;
+  steps = E.playTurn(S, 'finisher', true);
+  assert.strictEqual(steps.find(s => s.fx === 'hit').combo.id, 'bigbang');
+  assert.strictEqual(steps.find(s => s.fx === 'hurt' && s.self).dmgYou, 12);
+  S = grown('counter', 3);
+  const hp = S.you.hp;
+  steps = E.playTurn(S, 'finisher', true);
+  assert.strictEqual(steps.find(s => s.fx === 'hit').combo.id, 'checkmate');
+  assert.strictEqual(S.you.hp, hp, 'no damage this turn');
+});
+
+test('secret chains stay secret until found', () => {
+  const S = grown('thunder', 3); S.known = [];
+  assert.notStrictEqual(E.incoming(S, 'finisher').why, 'combo');
+  const C = grown('counter', 3); C.known = [];
+  assert.notStrictEqual(E.incoming(C, 'finisher').why, 'combo', 'Checkmate’s safety isn’t previewed before it’s found');
+  C.known = ['checkmate'];
+  assert.strictEqual(E.incoming(C, 'finisher').why, 'combo');
 });
