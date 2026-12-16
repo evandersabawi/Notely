@@ -207,10 +207,13 @@
   // Dodging special moves: when a mega attack or an ultimate fires, you get one quick-time event to get out of the
   // way (keys on a keyboard, tap targets on a touch screen). Every prompt must be hit, in order, inside its window;
   // one wrong key, a stray tap, a press before the first prompt or a window running out and you take the hit.
-  // Windows shrink from the first prompt to the last. They're meant to be hard: a dodge takes the whole hit away.
+  // Windows shrink from the first prompt to the last. They're meant to be a challenge, since a dodge takes the whole
+  // hit away, but fair: the first prompt leaves time to spot it and react (Evander couldn't hit the first key of the
+  // old 800 ms windows), and taps get more time than keys because a finger has to travel to the target.
+  // tapPx is the target's size; a tap counts anywhere within tapSlop of its centre, so a slightly-off thumb still hits.
   const DODGE = {
-    mega:     { prompts: 4, keys: ['up', 'down', 'left', 'right'],          keyMs: [800, 560], tapMs: [900, 640], tapPx: 66 },
-    ultimate: { prompts: 6, keys: ['up', 'down', 'left', 'right', 'space'], keyMs: [680, 430], tapMs: [800, 520], tapPx: 54 },
+    mega:     { prompts: 4, keys: ['up', 'down', 'left', 'right'],          keyMs: [1500, 1000], tapMs: [1700, 1150], tapPx: 88, tapSlop: 1.6 },
+    ultimate: { prompts: 6, keys: ['up', 'down', 'left', 'right', 'space'], keyMs: [1300, 800],  tapMs: [1500, 950],  tapPx: 76, tapSlop: 1.5 },
   };
   const HIDDEN_CHANCE = [0.15, 0.25, 0.25, 0.45, 0.3, 0.15, 0.2, 0.2, 0.3, 0.25]; // chance each species hides its next move, so you can't always plan your Guard
   // New species' tricks.
@@ -1642,28 +1645,37 @@
     // ---- dodging special moves ----
     // A quick-time event when a monster's mega attack or ultimate fires (rules and timings in Engine.DODGE).
     // Keyboards get arrow keys (or WASD) and, for ultimates, Space, one at a time; touch screens get targets
-    // that pop up around the screen to tap. Pressing before the first prompt, a wrong key, a tap that misses
-    // or a window running out ends it. Resolves true if every prompt was hit in time.
+    // that pop up around the screen to tap. A wrong key, a tap well away from the target or a window running out
+    // ends it. Presses before the first prompt are ignored (it shows after a random beat, so they can't help).
+    // Resolves true if every prompt was hit in time.
     const QKEYS = {
       up: { glyph: '↑', alt: 'W', label: 'Up' }, down: { glyph: '↓', alt: 'S', label: 'Down' },
       left: { glyph: '←', alt: 'A', label: 'Left' }, right: { glyph: '→', alt: 'D', label: 'Right' },
       space: { glyph: 'Space', alt: '', label: 'Space' },
     };
     const KEYMAP = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ' ': 'space', Spacebar: 'space' };
-    // Touch screens without a keyboard-first pointer get tap targets. A tap during a key dodge switches this
-    // battle to taps from the next dodge on (a tablet with a keyboard case still gets keys until then).
-    let tapDodge = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    // Phones and tablets start with tap targets. The dodge also follows whatever you actually use: touching the
+    // screen during a key dodge turns the current prompt into a target right away (with a fresh window), and pressing
+    // an arrow key during a tap dodge does the reverse. The choice sticks for the rest of the battle.
+    const mq = q => !!(window.matchMedia && matchMedia(q).matches);
+    let tapDodge = mq('(pointer: coarse)') || mq('(hover: none)') || (navigator.maxTouchPoints > 0 && !mq('(pointer: fine)'));
     const ringSVG = '<svg class="qte-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/></svg>';
     function dodge(st) {
-      const kind = st.qte === 'ultimate' ? 'ultimate' : 'mega', D = Engine.DODGE[kind], tap = tapDodge;
+      const kind = st.qte === 'ultimate' ? 'ultimate' : 'mega', D = Engine.DODGE[kind];
+      let tap = tapDodge;
       const name = kind === 'ultimate' ? Engine.ULTS[(st.mi || 0) % Engine.ULTS.length] : 'Mega attack';
       const box = document.createElement('div');
-      box.className = `qte ${kind === 'ultimate' ? 'ult' : ''} ${tap ? 'tap' : 'keys'}`;
       box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Dodge!');
       box.innerHTML = `<div class="qte-head"><b>Dodge!</b><span>${esc(name)}</span></div>
         <div class="qte-pips" aria-hidden="true">${Array.from({ length: D.prompts }, () => '<i></i>').join('')}</div>
         <div class="qte-stage" aria-live="assertive"><p class="qte-ready">Get ready…</p></div>
-        <p class="qte-how">${tap ? 'Tap each target as it appears' : 'Press each key as it appears'}</p>`;
+        <p class="qte-how"></p>`;
+      const how = box.querySelector('.qte-how');
+      const setMode = () => {
+        box.className = `qte ${kind === 'ultimate' ? 'ult' : ''} ${tap ? 'tap' : 'keys'}`;
+        how.textContent = tap ? 'Tap each target as it appears' : 'Press each key as it appears';
+      };
+      setMode();
       root.appendChild(box);
       const stage = box.querySelector('.qte-stage'), pips = [...box.querySelectorAll('.qte-pips i')];
       return new Promise(resolve => {
@@ -1678,18 +1690,13 @@
           setTimeout(() => { box.remove(); resolve(ok); }, ok ? 650 : 800);
         };
         const windowMs = n => { const [a, b] = tap ? D.tapMs : D.keyMs, f = D.prompts > 1 ? n / (D.prompts - 1) : 1; return Math.round(a + (b - a) * f); };
-        const next = () => {
-          if (over) return;
-          if (!alive) return finish(false, '');
-          if (i >= 0 && pips[i]) pips[i].className = 'on';
-          i++;
-          if (i >= D.prompts) return finish(true);
-          if (pips[i]) pips[i].className = 'now';
+        // Show prompt i (as a key or a target, whichever mode we're in) and start its window.
+        const show = () => {
           const ms = windowMs(i);
           if (tap) {
             // Somewhere new each time, well away from the last one.
             let x, y, tries = 0;
-            do { x = 12 + Math.random() * 76; y = 10 + Math.random() * 80; tries++; } while (lastPos && Math.hypot(x - lastPos[0], y - lastPos[1]) < 30 && tries < 20);
+            do { x = 14 + Math.random() * 72; y = 14 + Math.random() * 72; tries++; } while (lastPos && Math.hypot(x - lastPos[0], y - lastPos[1]) < 30 && tries < 20);
             lastPos = [x, y];
             stage.innerHTML = `<button type="button" class="qte-target" aria-label="Tap" style="left:${x}%;top:${y}%;--px:${D.tapPx}px;--t:${ms}ms">${ringSVG}<i></i></button>`;
             cur = 'tap';
@@ -1702,13 +1709,27 @@
           clearTimeout(timer);
           timer = setTimeout(() => finish(false, 'Too slow!'), ms);
         };
+        const next = () => {
+          if (over) return;
+          if (!alive) return finish(false, '');
+          if (i >= 0 && pips[i]) pips[i].className = 'on';
+          i++;
+          if (i >= D.prompts) return finish(true);
+          if (pips[i]) pips[i].className = 'now';
+          show();
+        };
+        // Switch between keys and taps mid-dodge; the prompt on screen is redrawn in the new mode.
+        const switchTo = toTap => {
+          tap = tapDodge = toTap; setMode();
+          if (i >= 0) show();
+        };
         function onKey(e) {
           if (over || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
           const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()];
           if (!k) return; // other keys (Shift, Tab, Esc…) don't count either way
           e.preventDefault(); e.stopPropagation();
-          if (tap) return;
-          if (i < 0) return finish(false, 'Too early!');
+          if (tap) { switchTo(false); return; }
+          if (i < 0) return; // too early: ignored, the first prompt is still on its way
           if (k !== cur) return finish(false, 'Wrong key!');
           next();
         }
@@ -1716,12 +1737,19 @@
         box.addEventListener('pointerdown', e => {
           if (over) return;
           e.preventDefault();
-          if (!tap) { if (e.pointerType === 'touch') tapDodge = true; return; }
-          if (i < 0) return finish(false, 'Too early!');
-          if (e.target.closest('.qte-target')) next(); else finish(false, 'Missed!');
+          if (!tap) {
+            if (e.pointerType === 'mouse') return; // a stray click doesn't count during a key dodge
+            switchTo(true); return;
+          }
+          if (i < 0) return; // too early: ignored
+          // Hit test by distance from the target's centre, so a thumb that lands a little off still counts.
+          const t = stage.querySelector('.qte-target');
+          if (!t) return;
+          const r = t.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          if (Math.hypot(e.clientX - cx, e.clientY - cy) <= (r.width / 2) * D.tapSlop) next(); else finish(false, 'Missed!');
         });
         // A short warning, then the first prompt after a random beat, so it can't be timed in advance.
-        timer = setTimeout(next, 900 + Math.random() * 700);
+        timer = setTimeout(next, 1100 + Math.random() * 700);
       });
     }
 

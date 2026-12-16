@@ -64,3 +64,11 @@ test('the ultimate dodge is harder than the mega one', () => {
   assert.ok(ultimate.keyMs[1] < mega.keyMs[1] && ultimate.tapMs[1] < mega.tapMs[1] && ultimate.tapPx < mega.tapPx);
   for (const d of [mega, ultimate]) assert.ok(d.keyMs[1] < d.keyMs[0] && d.tapMs[1] < d.tapMs[0], 'windows shrink');
 });
+
+test('dodge windows leave time to react (Evander, a fast typer, missed the first key at 800 ms)', () => {
+  for (const d of Object.values(E.DODGE)) {
+    assert.ok(d.keyMs[0] >= 1200 && d.keyMs[1] >= 750, 'key windows are humane');
+    assert.ok(d.tapMs[0] > d.keyMs[0] && d.tapMs[1] > d.keyMs[1], 'taps get extra time for the finger to travel');
+    assert.ok(d.tapPx >= 72 && d.tapSlop > 1, 'targets are big, and near misses count');
+  }
+});
