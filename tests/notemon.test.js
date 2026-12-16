@@ -190,7 +190,8 @@ test('secret Finisher combos: Thunder Meteor, Supernova and Guardian Star', () =
   assert.strictEqual(E.comboFor(['blast', 'strike'], 'finisher').id, 'meteor');
   assert.strictEqual(E.comboFor(['blast', 'guard'], 'finisher').id, 'nova');
   assert.strictEqual(E.comboFor(['strike', 'guard'], 'finisher').id, 'guardian');
-  assert.strictEqual(E.comboFor(['strike', 'strike'], 'finisher'), null, 'plain Finisher otherwise');
+  assert.strictEqual(E.comboFor(['strike', 'strike'], 'finisher').id, 'phantom');
+  assert.strictEqual(E.comboFor(['guard', 'blast'], 'finisher'), null, 'plain Finisher otherwise');
   // Every secret's middle pair must not be a combo itself, or the chain would reset before the Finisher.
   E.COMBOS.filter(k => k.secret).forEach(k => assert.strictEqual(E.comboFor([k.seq[0]], k.seq[1]), null, k.id));
   // Landing the moves for real reaches the secret.
@@ -478,6 +479,65 @@ test('double damage doubles a charged Finisher', () => {
   assert.ok(hit.doubled && hit.dmg >= E.MOVES.stormfin.lo * 2);
 });
 
+// ---- more combo chains and secrets (Thunder Fist, Cyclone, Rebound Kick, Point Blank, Reactor;
+// secret Phantom Rush, Judgement Bolt, Big Bang, Checkmate) ----
+const chainOf = id => E.CHAINS.find(k => k.id === id);
+function grown(from, energy = 0) { const S = battle(); S.mon.max = S.mon.hp = 999; S.chain = []; S.lastCombo = from; S.you.energy = energy; return S; }
+
+test('every chain grows from a two-move combo, and no two combos share a trigger or an id', () => {
+  const ids = E.ALL_COMBOS.map(k => k.id);
+  assert.strictEqual(new Set(ids).size, ids.length, 'unique ids');
+  const two = E.COMBOS.filter(k => k.seq.length === 2).map(k => k.id);
+  E.CHAINS.forEach(k => assert.ok(two.includes(k.from), k.id + ' grows from a two-move combo'));
+  const keys = E.CHAINS.map(k => k.from + '>' + k.then);
+  assert.strictEqual(new Set(keys).size, keys.length, 'one chain per combo + move');
+  two.forEach(id => assert.ok(E.CHAINS.some(k => k.from === id && !k.secret), id + ' has a chain you can see'));
+});
+
+test('the new chains fire after their combo', () => {
+  [['thunder', 'strike', 'fist'], ['wind', 'blast', 'cyclone'], ['ricochet', 'strike', 'rebound'], ['counter', 'blast', 'pointblank'], ['overload', 'guard', 'reactor'],
+    ['thunder', 'finisher', 'judgement'], ['overload', 'finisher', 'bigbang'], ['counter', 'finisher', 'checkmate']]
+    .forEach(([from, mv, id]) => assert.strictEqual(E.comboFor([], mv, from).id, id, id));
+  assert.strictEqual(E.comboFor([], 'finisher', 'wind'), null, 'Second Wind has no Finisher chain');
+});
+
+test('Cyclone and Phantom Rush land as one burst', () => {
+  let S = grown('wind');
+  let hit = E.playTurn(S, 'blast', true).find(s => s.fx === 'hit');
+  assert.strictEqual(hit.combo.id, 'cyclone'); assert.strictEqual(hit.burst.length, 3);
+  assert.strictEqual(hit.dmg, hit.burst.reduce((a, b) => a + b, 0));
+  S = battle(); S.mon.max = S.mon.hp = 999; S.chain = ['strike', 'strike']; S.you.energy = 3; S.mon.shield = 30;
+  hit = E.playTurn(S, 'finisher', true).find(s => s.fx === 'hit');
+  assert.strictEqual(hit.combo.id, 'phantom'); assert.strictEqual(hit.burst.length, 5);
+  assert.ok(hit.burst.every(d => d >= 10), 'a Finisher burst goes straight through shields');
+  assert.deepStrictEqual(S.secrets, ['phantom']);
+});
+
+test('Reactor heals 25 with a Guard; Big Bang hurts you; Checkmate keeps you safe', () => {
+  let S = grown('overload'); S.you.hp = 40;
+  let steps = E.playTurn(S, 'guard', true);
+  const heal = steps.find(s => s.combo && s.combo.id === 'reactor');
+  assert.strictEqual(heal.fx, 'heal'); assert.strictEqual(heal.heal, 25);
+  S = grown('overload', 3); S.you.hp = 80;
+  steps = E.playTurn(S, 'finisher', true);
+  assert.strictEqual(steps.find(s => s.fx === 'hit').combo.id, 'bigbang');
+  assert.strictEqual(steps.find(s => s.fx === 'hurt' && s.self).dmgYou, 12);
+  S = grown('counter', 3);
+  const hp = S.you.hp;
+  steps = E.playTurn(S, 'finisher', true);
+  assert.strictEqual(steps.find(s => s.fx === 'hit').combo.id, 'checkmate');
+  assert.strictEqual(S.you.hp, hp, 'no damage this turn');
+});
+
+test('secret chains stay secret until found', () => {
+  const S = grown('thunder', 3); S.known = [];
+  assert.notStrictEqual(E.incoming(S, 'finisher').why, 'combo');
+  const C = grown('counter', 3); C.known = [];
+  assert.notStrictEqual(E.incoming(C, 'finisher').why, 'combo', 'Checkmate’s safety isn’t previewed before it’s found');
+  C.known = ['checkmate'];
+  assert.strictEqual(E.incoming(C, 'finisher').why, 'combo');
+});
+
 // The monster's own Lucky / Double damage events.
 const monHit = (S, move = 'strike', right = false) => E.playTurn(S, move, right).find(s => s.fx === 'attack');
 test('a lucky monster crits its next attack for 1.5x, and the preview says so', () => {
@@ -537,6 +597,105 @@ test('monster events set its bonus, one at a time', () => {
     for (let j = 0; j < 40; j++) { const e2 = E.rollEvent(S); assert.ok(!e2 || !e2.mon, 'never two bonuses at once'); }
   }
   assert.ok(seen > 50);
+});
+
+// ---- charged moves: Strike, Blast and Guard while overcharged ----
+const avg = mv => { const M = E.MOVES[mv]; return (M.lo + M.hi) / 2 * (M.bolts || 1); };
+
+test('overcharged you get Energy Slash, Energy Cannon and Barrier Burst; supercharged the lightning ones', () => {
+  const S = battle();
+  S.you.energy = 3;
+  assert.deepStrictEqual(E.variantsFor(S), [], 'nothing until you are overcharged');
+  S.you.energy = 4; S.you.over = 'ultra';
+  assert.deepStrictEqual(E.variantsFor(S), ['eslash', 'ecannon', 'barrier']);
+  S.you.over = 'volt';
+  assert.deepStrictEqual(E.variantsFor(S), ['tstrike', 'lblast', 'sguard']);
+  assert.ok(!E.canUse(S, 'eslash'));
+  for (const mv of E.VARIANTS) { assert.strictEqual(E.questionsFor(mv), 3); assert.strictEqual(E.secondsFor(mv), 20); assert.ok(E.isTimed(mv) && !E.isUltra(mv)); }
+});
+
+test('charged moves hit harder than a combo but not as hard as the Finisher', () => {
+  const fin = (E.MOVES.finisher.lo + E.MOVES.finisher.hi) / 2;
+  const triple = (E.MOVES.strike.lo + E.MOVES.strike.hi); // Triple Strike: double a Strike
+  for (const mv of E.VARIANTS) {
+    const M = E.MOVES[mv], max = M.hi * (M.bolts || 1);
+    assert.ok(max <= E.MOVES.finisher.hi, mv + ' never beats the Finisher’s best');
+    if (!M.block && !M.stun) assert.ok(avg(mv) > triple, mv + ' beats Triple Strike on average');
+    assert.ok(avg(mv) < fin, mv + ' is below the Finisher on average');
+  }
+});
+
+test('a landed charged move spends only the extra energy, and the monster still acts', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 900; S.mon.shield = 20; S.mon.vanish = true; S.you.energy = 4; S.you.over = 'ultra';
+  const hp = S.you.hp;
+  const steps = E.playTurn(S, 'eslash', true, 3);
+  const hit = steps.find(s => s.variant === 'eslash');
+  assert.ok(hit && hit.fx === 'hit');
+  assert.ok(hit.dmg >= E.MOVES.eslash.lo && hit.dmg <= E.MOVES.eslash.hi);
+  assert.strictEqual(S.mon.shield, 0, 'Energy Slash cuts through the shield');
+  assert.strictEqual(S.mon.hp, 900 - hit.dmg, 'no dodge, nothing absorbed');
+  assert.strictEqual(S.you.energy, 3); assert.strictEqual(S.you.over, null);
+  assert.ok(E.canUse(S, 'finisher'), 'the Finisher is still ready');
+  assert.ok(S.you.hp < hp, 'not instant: the monster gets its turn');
+  assert.strictEqual(S.answered, 3); assert.strictEqual(S.correct, 3);
+});
+
+test('a missed charged move fizzles and spends the extra energy', () => {
+  const S = battle(); S.you.energy = 4; S.you.over = 'volt'; S.streak = 4; S.chain = ['strike'];
+  const steps = E.playTurn(S, 'lblast', false, 2);
+  assert.ok(steps.some(s => s.fx === 'fizzle' && s.kind === 'lblast'));
+  assert.strictEqual(S.you.energy, 3); assert.strictEqual(S.streak, 0); assert.deepStrictEqual(S.chain, []);
+  assert.strictEqual(S.answered, 3); assert.strictEqual(S.correct, 2);
+});
+
+test('Barrier Burst and Static Guard block the whole hit; Barrier Burst heals', () => {
+  for (const mv of ['barrier', 'sguard']) {
+    const S = battle(); S.mon.max = S.mon.hp = 900; S.you.energy = 4; S.you.over = mv === 'sguard' ? 'volt' : 'ultra'; S.you.hp = 50;
+    assert.strictEqual(E.incoming(S, mv).hi, 0);
+    const steps = E.playTurn(S, mv, true, 3);
+    const hit = steps.find(s => s.variant === mv);
+    assert.ok(hit.dmg >= E.MOVES[mv].lo);
+    assert.strictEqual(S.you.hp, 50 + (mv === 'barrier' ? 18 : 0));
+    assert.ok(steps.some(s => s.fx === 'attack' && s.dmgYou === 0));
+  }
+});
+
+test('Thunder Strike stuns; Lightning Blast is three bolts; Lucky and Double damage still count', () => {
+  const S = battle(); S.mon.max = S.mon.hp = 900; S.you.energy = 4; S.you.over = 'volt';
+  const hp = S.you.hp;
+  const hit = E.playTurn(S, 'tstrike', true, 3).find(s => s.variant === 'tstrike');
+  assert.ok(hit.stunned); assert.strictEqual(S.you.hp, hp, 'stunned, so it skipped its turn');
+  S.you.energy = 4; S.you.over = 'volt'; S.you.double = true;
+  const b = E.playTurn(S, 'lblast', true, 3).find(s => s.variant === 'lblast');
+  assert.strictEqual(b.bolts.length, 3);
+  assert.strictEqual(b.dmg, b.bolts.reduce((a, x) => a + x, 0));
+  assert.ok(b.doubled && b.dmg >= E.MOVES.lblast.lo * 3 * 2);
+  S.you.energy = 4; S.you.over = 'ultra'; S.you.lucky = true;
+  const c = E.playTurn(S, 'ecannon', true, 3).find(s => s.variant === 'ecannon');
+  assert.ok(c.crit && c.sure && c.dmg >= Math.round(E.MOVES.ecannon.lo * 1.5));
+});
+
+// Timed moves (Ultras, charged Finishers) skip questions that need working out: nobody solves an equation in 7 s.
+test('needsWorking spots equations and calculations, but not quick recall', () => {
+  const work = ['Solve 2x + 3 = 11', 'If 2x + 3 = 11, what is x?', 'Simplify (3x^2)(2x)', 'What is 347 × 29?',
+    'What is 3(4 - 1)^2?', 'x² - 5x + 6 = 0. What are the roots?', 'Resuelve 3x - 4 = 5', 'What is 12 + 7 - 3?',
+    'What is 2.5 × 4?', 'What is the integral of 2x dx?', '次の方程式を解け: 2x+1=5', 'What is 15% of 80?',
+    'Find x when 4x = 20', 'What is 1/2 + 1/3?', 'Calculate the area of a 3 m by 4 m room', 'Löse die Gleichung 5y = 15'];
+  const quick = ['What is 7 × 8?', 'What does c stand for in E = mc²?', 'What is the formula for the area of a circle?',
+    'In what year did WW2 end?', 'What is the derivative of sin x?', 'Who wrote Animal Farm?',
+    'What is the pH of pure water at 25 °C?', 'What is a self-esteem boost?', 'WWI lasted 1914–1918. Who won?',
+    'Which pages, 120-135?', 'What is a quadratic equation?'];
+  for (const q of work) assert.ok(E.needsWorking({ q, choices: ['a', 'b'], answer: 0 }), q);
+  for (const q of quick) assert.ok(!E.needsWorking({ q, choices: ['a', 'b'], answer: 0 }), q);
+  assert.ok(E.needsWorking({ q: 'What is y if 3y - 1 = 8?', choices: ['y = 3', 'y = 2'], answer: 0 }));
+  assert.ok(E.WORKING_SECONDS > E.CHARGED_SECONDS && E.WORKING_SECONDS > E.ULTRA_SECONDS);
+});
+
+test('every timed move draws its questions through the quick-recall picker', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/notemon.js'), 'utf8');
+  const ultra = src.slice(src.indexOf('async function askUltra'), src.indexOf('let scene = null'));
+  assert.ok(/nextQuick\(\)/.test(ultra) && !/nextQ\(\)/.test(ultra));
+  assert.ok(/needsWorking\(item\)/.test(ultra), 'a worked-out fallback question gets the longer clock');
 });
 
 test('basic moves draw a different look each time, never the same twice in a row', () => {
