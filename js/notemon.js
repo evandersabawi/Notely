@@ -684,7 +684,60 @@
       secretsPerGame: +(secrets / runs).toFixed(2), ultraTriesPerGame: +(ultraTries / runs).toFixed(2), ultrasLandedPerGame: +(ultras / runs).toFixed(2) };
   }
 
-  const Engine = { MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, VARIANTS, isVariant, isTimed, variantsFor, VARIANT_QUESTIONS, VARIANT_SECONDS, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
+  // ---------------- timed questions ----------------
+  // The timed moves (both Ultras, both charged Finishers) give 7-10 seconds a question. Nobody can solve an equation
+  // or work through a calculation that fast, so those moves only ask quick-recall questions: needsWorking() spots the
+  // ones that need working out (Solve 2x + 3 = 11, Simplify, Evaluate 3(4 - 1)^2, What is 347 × 29, an answer of
+  // "x = 4"). Recall about maths is still fine: "What does the c in E = mc² stand for?", "What is the formula for the
+  // area of a circle?", "What is 7 × 8?". If a set has nothing else, a worked-out question gets WORKING_SECONDS instead.
+  const WORKING_SECONDS = 45;
+  // Verbs that ask you to work something out, in the interface languages.
+  const WORK_WORDS = new RegExp([
+    '\\b(solve|simplify|evaluate|calculate|compute|factori[sz]e|expand|differentiate|integrate|rearrange|work out|find the value|find the (?:derivative|integral|roots?|solutions?)|how much is|what is the value of)\\b',
+    '\\b(resuelve|resolver|simplifica|simplificar|calcula|calcular|eval[uú]a|factoriza|deriva|integra|despeja|halla el valor)\\b',
+    '\\b(r[ée]sou(?:s|dre)|simplifie[rz]?|calcule[rz]?|[ée]value[rz]?|factorise[rz]?|d[ée]veloppe[rz]?|d[ée]rive[rz]?|int[ée]gre[rz]?)\\b',
+    '\\b(l[öo]se|l[öo]sen|vereinfache|berechne|berechnen|faktorisiere|leite .* ab|integriere)\\b',
+    '\\b(risolvi|risolvere|semplifica|calcola|calcolare|fattorizza|deriva)\\b',
+    '\\b(resolva|resolver|simplifique|calcule|fatore)\\b',
+    '解け|解きなさい|求めよ|求めなさい|計算|簡単にせよ|因数分解|微分|積分',
+    '求解|解方程|计算|化简|因式分解|求导|积分',
+    '풀어|구하시오|구하라|계산|간단히|인수분해|미분|적분',
+  ].join('|'), 'i');
+  const OP = '[+\\-−–×÷*/^·]';
+  function needsWorking(item) {
+    if (!item) return false;
+    if ('_work' in item) return item._work;
+    // Year and page ranges ("1914-1918", "pp. 120–135") aren't subtraction.
+    const q = String(item.q ?? item.question ?? '').replace(/\s+/g, ' ').replace(/\b\d{3,4}[-–]\d{2,4}\b/g, 'N');
+    const right = item.choices ? String(item.choices[item.answer] ?? '') : String(item.answer ?? '');
+    const work = (() => {
+      if (WORK_WORDS.test(q)) return true;
+      // An answer like "x = 4" or "y = -2.5" comes from solving something.
+      if (/^\s*[a-zA-Z]\s*=\s*[−\-]?\s*\d/.test(right) && /\d/.test(q)) return true;
+      // Percentages of something, and derivatives or integrals of a worked expression.
+      if (/\d\s*%\s*(of|de|von|di|の)\s*\d/i.test(q)) return true;
+      if (/\b(derivative|integral|antiderivative)s? of\b.*(\d|\^|[²³])/i.test(q)) return true;
+      // Calculus and friends.
+      if (/[∫∑∏∂√∛]|d\/d[a-z]|\blim\b|\blog_?\d|\bln\s*\(/.test(q)) return true;
+      // An equation with an unknown in it: "2x + 3 = 11", "3(y - 1) = 12", "x² - 5x + 6 = 0".
+      const coef = /(\d|\))\s*[a-zA-Z](?![a-zA-Z])|[a-zA-Z][²³]|[a-zA-Z]\s*\^\s*\d/;
+      if (/[=<>≤≥]/.test(q) && coef.test(q) && /\d/.test(q)) return true;
+      // Arithmetic: two operators or more, or one with a big number ("347 × 29"). "7 × 8" is quick recall.
+      const runs = q.match(new RegExp(`[\\d(][\\d\\s.,()a-zA-Z²³]*?(?:\\s*${OP}\\s*[\\d(a-zA-Z][\\d.,()²³]*)+`, 'g')) || [];
+      for (const run of runs) {
+        if (!/\d/.test(run)) continue;
+        const ops = (run.match(new RegExp(`(?<=[\\d)a-zA-Z²³]\\s*)${OP}(?=\\s*[\\d(a-zA-Z])`, 'g')) || []).length;
+        const nums = run.match(/\d+(?:[.,]\d+)?/g) || [];
+        if (ops >= 2) return true;
+        if (ops === 1 && (nums.some(n => n.replace(/\D/g, '').length >= 3) || /[.,]\d/.test(run) || coef.test(run) || /\^/.test(run))) return true;
+      }
+      return false;
+    })();
+    try { Object.defineProperty(item, '_work', { value: work, enumerable: false }); } catch (e) { /* frozen item: just don't cache */ }
+    return work;
+  }
+
+  const Engine = { needsWorking, WORKING_SECONDS, MON_CRIT, MON_DOUBLE, EVENTS, EVENT_CHANCE, SPECIES, SPECIES_COUNT, SPECIES_KEYS, monsterName, drawLineup, POISON_TURNS, SPIKE_SHARE, REWIND_SHARE, ULTS, ULT_SHARE, ultDamage, monBonus, MOVES, COMBOS, CHAINS, ALL_COMBOS, INTENTS, MAX_ENERGY, OVERCHARGE, ULTRAS, CHARGED, chargedFinisher, isCharged, VARIANTS, isVariant, isTimed, variantsFor, VARIANT_QUESTIONS, VARIANT_SECONDS, questionsFor, secondsFor, VOLT_BOLTS, isUltra, ULTRA_QUESTIONS, ULTRA_SECONDS, CHARGED_QUESTIONS, CHARGED_SECONDS, comboFor, nextCombo, newBattle, rollEvent, playTurn, canUse, snapshot, simulate, monLo, monHi, incoming, fury };
   window.NotemonEngine = Engine;
   if (typeof Games === 'undefined') return; // Node simulation
 
@@ -700,6 +753,18 @@
     const fresh = () => { const p = buildMC(c); return p.length ? p : buildMC(c, { all: true }); };
     let pool = fresh(), qi = 0, alive = true;
     const nextQ = () => { if (qi >= pool.length) { pool = fresh(); qi = 0; } return pool[qi++]; };
+    // The timed moves skip questions that need working out (Engine.needsWorking): the next quick-recall question is
+    // swapped forward. Only when the whole set has none does a worked-out one come up, with a longer clock.
+    const nextQuick = () => {
+      for (let round = 0; round < 2; round++) {
+        if (qi >= pool.length) { pool = fresh(); qi = 0; }
+        const k = pool.findIndex((it, j) => j >= qi && !Engine.needsWorking(it));
+        if (k >= 0) { [pool[qi], pool[k]] = [pool[k], pool[qi]]; return pool[qi++]; }
+        if (!pool.slice(0, qi).some(it => !Engine.needsWorking(it))) break; // nothing quick anywhere in the set
+        qi = pool.length; // the rest of this round is all working-out: start a fresh round
+      }
+      return nextQ();
+    };
     const S = newBattle(names);
     S.lineup.forEach((sp, i) => { if (i < names.length) names[i] = monsterName(c, sp); });
     // Secret combos you've found stay found, across battles, on this device.
@@ -985,10 +1050,11 @@
 
     // The Ultra Energy Blast: ULTRA_QUESTIONS questions in a row, each against the clock. One miss or one timeout and it fizzles.
     async function askUltra(move = 'ultra') {
-      const M = MOVES[move], secs = Engine.secondsFor(move), n = Engine.questionsFor(move);
+      const M = MOVES[move], n = Engine.questionsFor(move);
       let right = 0;
       for (let i = 0; i < n; i++) {
-        const item = nextQ();
+        const item = nextQuick();
+        const secs = Engine.needsWorking(item) ? Math.max(Engine.WORKING_SECONDS, Engine.secondsFor(move)) : Engine.secondsFor(move);
         const pips = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'on' : k === i ? 'now' : ''}"></i>`).join('');
         $('#m-intent').innerHTML = intentHTML(move);
         const voltQ = move === 'volt' || move === 'stormfin' || (MOVES[move].over === 'volt');
