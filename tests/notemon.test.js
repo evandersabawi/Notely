@@ -697,3 +697,15 @@ test('every timed move draws its questions through the quick-recall picker', () 
   assert.ok(/nextQuick\(\)/.test(ultra) && !/nextQ\(\)/.test(ultra));
   assert.ok(/needsWorking\(item\)/.test(ultra), 'a worked-out fallback question gets the longer clock');
 });
+
+test('basic moves draw a different look each time, never the same twice in a row', () => {
+  for (const move of ['strike', 'blast', 'guard']) {
+    const all = E.LOOKS[move];
+    assert.ok(all.length >= 3, move + ' has at least 3 looks');
+    const seen = new Set(); let last = null;
+    for (let i = 0; i < 400; i++) { const l = E.pickLook(move, last); assert.ok(all.includes(l)); assert.notStrictEqual(l, last); seen.add(l); last = l; }
+    assert.strictEqual(seen.size, all.length, 'every look of ' + move + ' shows up');
+    assert.ok(all.includes(E.pickLook(move, null, () => 0.9999)));
+  }
+  assert.strictEqual(E.pickLook('finisher'), null, 'the Finisher keeps its cut-scene');
+});
