@@ -613,7 +613,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .sprite { line-height: 1; margin-bottom: var(--s2); display: inline-block; animation: bob 2.4s ease-in-out infinite; }
 .monster .sprite { animation-delay: -1.2s; }
 /* Monsters move on their own instead of the plain bob: each one has an idle that fits it (js/icons.js names the
-   parts: .m-eyes, .m-wl/.m-wr wings, .m-spikes, .m-pupil, .m-mouth, .m-smoke). --spd scales every idle:
+   parts: .m-eyes, .m-wl/.m-wr wings (groups with their bones), .m-spikes, .m-pupil, .m-mouth, .m-smoke). --spd scales every idle:
    enraged monsters move faster, worn-out ones slower. :where() keeps this weaker than .sprite.hit and friends. */
 .sprite:where(.mon) { animation: none; position: relative; }
 .mon svg.monster { --spd: 1; position: relative; overflow: visible; }
@@ -627,7 +627,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .mon-1 .m-wl { transform-origin: 100% 30%; animation: m-flap-l calc(.3s * var(--spd)) ease-in-out infinite alternate; }
 .mon-1 .m-wr { transform-origin: 0% 30%; animation: m-flap-r calc(.3s * var(--spd)) ease-in-out infinite alternate; }
 .mon-2 svg.monster { transform-origin: 50% 85%; animation: m-sway calc(3.2s * var(--spd)) ease-in-out infinite; }
-.mon-2 svg.monster .m-spikes { transform-box: view-box; transform-origin: 32px 30px; animation: spin calc(16s * var(--spd)) linear infinite; }
+.mon-2 svg.monster .m-spikes { transform-box: view-box; transform-origin: 32px 33px; animation: spin calc(16s * var(--spd)) linear infinite; }
 .mon-2 .m-pupil { animation: m-look calc(5s * var(--spd)) ease-in-out infinite; }
 .mon-3 svg.monster { animation: m-float calc(3.2s * var(--spd)) ease-in-out infinite; }
 .mon-3 .m-mouth { animation: m-oo calc(2.4s * var(--spd)) ease-in-out infinite; }
@@ -635,7 +635,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .mon-4 .m-wl { transform-origin: 100% 100%; animation: m-wing-l calc(1.3s * var(--spd)) ease-in-out infinite alternate; }
 .mon-4 .m-wr { transform-origin: 0% 100%; animation: m-wing-r calc(1.3s * var(--spd)) ease-in-out infinite alternate; }
 .mon-4 .m-smoke { animation: m-smoke calc(3.2s * var(--spd)) ease-out infinite; }
-.mon-4 .m-smoke.b { animation-delay: calc(-1.6s * var(--spd)); }
+.mon-4 .m-smoke.b { animation-name: m-smoke-r; animation-delay: calc(-1.6s * var(--spd)); }
 /* Charging its ultimate: it trembles inside a pulsing red glow until it fires (or is stunned out of it). */
 .mon.ult-charging svg.monster { animation: m-tremble .11s linear infinite; filter: drop-shadow(0 0 8px var(--bad)) brightness(1.12); }
 .mon.ult-charging::before { content: ''; position: absolute; inset: -22%; border-radius: 50%; pointer-events: none;
@@ -653,7 +653,8 @@ img.avatar.xl { width: 80px; height: 80px; }
 @keyframes m-breath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035, 1.055); } }
 @keyframes m-wing-l { from { transform: rotate(4deg); } to { transform: rotate(-16deg); } }
 @keyframes m-wing-r { from { transform: rotate(-4deg); } to { transform: rotate(16deg); } }
-@keyframes m-smoke { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(-3px, -18px) scale(1.9); } }
+@keyframes m-smoke { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(-11px, -12px) scale(1.9); } }
+@keyframes m-smoke-r { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(11px, -12px) scale(1.9); } }
 @keyframes m-tremble { 0% { transform: translate(0, 0); } 25% { transform: translate(-1.5px, 1px); } 50% { transform: translate(1.5px, -1px); } 75% { transform: translate(-1px, -1px); } 100% { transform: translate(0, 0); } }
 @keyframes m-aura { from { opacity: .55; transform: scale(.92); } to { opacity: 1; transform: scale(1.08); } }
 .sprite.hit { animation: shake .45s; }
