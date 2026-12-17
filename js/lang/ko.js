@@ -1287,4 +1287,5 @@ I18N.register('ko', {
   "A set unlocks for battles once you master it: every topic on its roadmap, then the final check.": "세트는 마스터하면 배틀에 쓸 수 있어요: 로드맵의 모든 주제, 그다음 최종 확인.",
   "Notemon is locked for this set": "이 세트의 Notemon은 잠겨 있어요",
   "Notemon battles are unlocked for this set.": "이 세트의 Notemon 배틀이 잠금 해제되었어요.",
+  "Answer in {unit}": "{unit} 단위로 답하세요",
 });
