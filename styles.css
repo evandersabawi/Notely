@@ -609,6 +609,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 .written .symkey:active { transform: translateY(1px); }
 .written .symkey:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .written .symkey:disabled { opacity: .5; cursor: default; }
+.qunit { margin: calc(-1 * var(--s3)) 0 var(--s3); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
 .written .symhint { margin: calc(-1 * var(--s1)) 0 0; color: var(--muted); font-size: var(--fs-xs); }
 .feedback { margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r); line-height: 1.5; font-size: var(--fs-sm); border-left: 3px solid var(--line); background: var(--bg); }
 .feedback.good { border-left-color: var(--ok); }
