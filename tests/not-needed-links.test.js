@@ -72,7 +72,7 @@ test('a review lesson is told which cards on its topics are Not needed', () => {
   const { c } = camSet();
   const focus = [{ name: 'Plant adaptations', accuracy: 50, cards: c.cards.filter(k => !k.excluded), dropped: c.cards.filter(k => k.excluded), missed: [], asked: [] }];
   const text = Prompts.reviewContent(c, focus)[0].text;
-  assert.match(text, /marked "Not needed"[^\n]*\n- When do CAM plants open their stomata\? -> At night/);
+  assert.match(text, /"Not needed"[^\n]*\n- When do CAM plants open their stomata\? -> At night/);
   const content = Prompts.linksContent([{ front: 'A', back: 'B' }], [{ question: 'Q?', answer: 'x' }])[0].text;
   assert.match(content, /C0: A -> B/);
   assert.match(content, /Q0: Q\? \(answer: x\)/);

@@ -1288,4 +1288,14 @@ I18N.register('ja', {
   "Notemon is locked for this set": "このセットの Notemon はロックされています",
   "Notemon battles are unlocked for this set.": "このセットの Notemon バトルが解放されました。",
   "Answer in {unit}": "{unit} で答えてください",
+  // Card cap (big sets study only their key cards)
+  "Picking the key cards": "重要なカードを選んでいます",
+  "Picking the key cards…": "重要なカードを選んでいます…",
+  "This set has {n} flash cards, too many to study well. Claude is picking the {m} most important ones for your roadmap.": "このセットには {n} 枚のカードがあり、しっかり学ぶには多すぎます。Claude がロードマップ用に最も重要な {m} 枚を選んでいます。",
+  "Skip and pick them without Claude": "スキップして Claude なしで選ぶ",
+  "You're studying all {n} flash cards.": "{n} 枚すべてのカードを学習中です。",
+  "Only study the key cards": "重要なカードだけ学ぶ",
+  "This set is big, so you're studying its {n} key cards. The other {m} are left out of your studying and quizzes.": "このセットは大きいので、重要な {n} 枚だけを学習します。残りの {m} 枚は学習とクイズから外れます。",
+  "Study all {n} cards": "{n} 枚すべて学ぶ",
+  "{n} of {m} cards": "{m} 枚中 {n} 枚",
 });

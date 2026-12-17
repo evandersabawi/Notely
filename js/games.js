@@ -62,6 +62,8 @@ const Games = (() => {
     const gone = (c.cards || []).filter(k => k && k.excluded && k.front);
     if (!gone.length) return out;
     const goneFronts = new Set(gone.map(k => norm(k.front)));
+    // A question that names a card still being studied tests that card's fact: word matching can't take it away.
+    const liveFronts = new Set((c.cards || []).filter(k => active(k) && k.front).map(k => norm(k.front)));
     // Words on more than a quarter of the cards are the set's subject, not one card's fact.
     const cards = (c.cards || []).filter(k => k && k.front), df = new Map();
     for (const k of cards) for (const w of new Set([...toks(k.front), ...toks(k.back)])) df.set(w, (df.get(w) || 0) + 1);
@@ -69,6 +71,7 @@ const Games = (() => {
     for (const q of [...(c.questions || []), ...(c.written || [])]) {
       if (!q || q.excluded || !q.question) continue;
       if (q.card && goneFronts.has(norm(q.card))) { out.add(q); continue; }
+      if (q.card && liveFronts.has(norm(q.card))) continue;
       if (gone.some(k => sameFact(q, k, common))) out.add(q);
     }
     return out;
