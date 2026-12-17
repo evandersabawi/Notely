@@ -99,17 +99,61 @@ img, svg { display: inline-block; }
 .auth-logo .logo-img { --o: 1.5px; }
 [data-mode="light"] .logo-img { filter: none; }
 
-/* language picker */
-.lang-pick { position: relative; display: inline-flex; align-items: center; color: var(--muted); }
-.lang-pick .ico { position: absolute; left: 10px; width: 16px; height: 16px; pointer-events: none; }
-.lang-pick select {
-  appearance: none; -webkit-appearance: none; font: inherit; font-size: var(--fs-sm); color: var(--text);
-  background: transparent; border: 1px solid var(--line); border-radius: var(--r); padding: 6px 28px 6px 32px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 8px center; background-size: 14px;
+/* language picker: a pill button (js/i18n.js selectHTML) that opens Notely's own list, .lang-menu */
+.lang-pick { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.topbar .lang-pick { margin-left: auto; margin-right: var(--s2); }
+.lang-btn {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; min-height: 34px; padding: 5px 10px 5px 10px;
+  font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--text); cursor: pointer;
+  background: transparent; border: 1px solid var(--line); border-radius: var(--r-pill);
+  transition: background .15s, border-color .15s, box-shadow .2s var(--ease), color .15s;
 }
-.lang-pick select:hover { border-color: var(--muted); }
-.lang-pick select option { color: #111; }
+.lang-btn:hover { background: var(--surface); border-color: color-mix(in srgb, var(--muted) 55%, var(--line)); }
+.lang-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+.lang-btn[aria-expanded="true"] { background: var(--surface); border-color: var(--accent); box-shadow: var(--ring); }
+.lang-btn .ico { flex: 0 0 auto; width: 16px; height: 16px; color: var(--muted); }
+.lang-btn:hover .lang-globe, .lang-btn[aria-expanded="true"] .lang-globe { color: var(--accent); }
+.lang-btn .lang-chev { width: 14px; height: 14px; transition: transform .2s var(--ease); }
+.lang-btn[aria-expanded="true"] .lang-chev { transform: rotate(180deg); }
+.lang-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-mode="light"] .lang-btn { background: var(--surface); box-shadow: var(--shadow-1); }
+:root[data-mode="light"] .lang-btn:hover, :root[data-mode="light"] .lang-btn[aria-expanded="true"] { background: var(--raised); }
+:root[data-mode="light"] .lang-btn[aria-expanded="true"], :root[data-mode="light"] .lang-btn:focus-visible { box-shadow: var(--ring); }
+/* the "boxed" one in Settings fills its row like the other fields there */
+.lang-pick.boxed .lang-btn { width: 100%; min-height: 38px; border-radius: var(--r); padding: 8px 12px; }
+.lang-pick.boxed .lang-chev { margin-left: auto; }
+
+.lang-menu {
+  position: fixed; z-index: 60; margin: 0; padding: var(--s1); list-style: none; display: grid; gap: 1px;
+  max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--elev);
+  font-size: var(--fs-sm); animation: pop-in .16s var(--ease); outline: none;
+}
+.lang-menu.up { animation-name: pop-up; }
+.lang-menu [role="option"] {
+  display: flex; align-items: center; gap: var(--s3); padding: 8px 10px; border-radius: var(--r-sm);
+  color: var(--text); cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.lang-menu [role="option"].active { background: var(--raised); }
+.lang-menu:focus-visible [role="option"].active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.lang-opt-text { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); line-height: 1.3; }
+.lang-opt-name { font-weight: 500; white-space: nowrap; }
+.lang-opt-text small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lang-menu .lang-tick { flex: 0 0 auto; width: 16px; height: 16px; color: var(--accent); visibility: hidden; }
+.lang-menu [aria-selected="true"] { background: var(--accent-soft); }
+.lang-menu [aria-selected="true"].active { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.lang-menu [aria-selected="true"] .lang-opt-name { color: var(--accent); font-weight: 600; }
+.lang-menu [aria-selected="true"] .lang-tick { visibility: visible; }
+@keyframes pop-up { from { opacity: 0; transform: translateY(4px) scale(.97); } }
+@media (pointer: coarse) { .lang-menu [role="option"] { padding: 10px 12px; } }
+@media (prefers-reduced-motion: reduce) { .lang-menu { animation: none; } }
+/* phones: the top-bar picker shrinks to a round globe button (the list still shows every name) */
+@media (max-width: 520px) {
+  .topbar .lang-pick { margin-right: 0; }
+  .topbar .lang-btn { width: 36px; height: 36px; min-height: 0; padding: 0; justify-content: center; }
+  .topbar .lang-btn :is(.lang-cur, .lang-chev) { display: none; }
+  .topbar .lang-btn .lang-globe { width: 18px; height: 18px; }
+}
 
 /* ---------- layout: sidebar + content ---------- */
 .layout { display: flex; align-items: flex-start; }
@@ -143,7 +187,7 @@ body.logged-out #app { max-width: none; }
   .sidebar.open { transform: none; box-shadow: var(--elev); }
   #app { padding: var(--s5) var(--s4) var(--s7); }
   .user-chip span { display: none; }
-  .lang-pick select { padding-right: 22px; max-width: 120px; }
+  .lang-btn { max-width: 150px; }
 }
 
 /* Logged-out top bar on phones (log in, sign up): the logo plus Install, Log in and Sign up used to be
@@ -506,9 +550,8 @@ select.input { cursor: pointer; }
 .set-text b { display: block; font-weight: 500; }
 .set-text small { display: block; font-size: var(--fs-sm); line-height: 1.4; margin-top: 2px; overflow-wrap: anywhere; }
 .set-ctl { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
-.set-ctl select.input, .set-ctl input.input, .set-ctl .lang-pick select { width: 260px; max-width: 100%; min-height: 38px; font-size: var(--fs-sm); }
+.set-ctl select.input, .set-ctl input.input, .set-ctl .lang-pick { width: 260px; max-width: 100%; min-height: 38px; font-size: var(--fs-sm); }
 .set-ctl select.input { width: auto; min-width: 220px; max-width: 340px; }
-.set-ctl .lang-pick select { padding-top: 8px; padding-bottom: 8px; }
 .set-row.inline { flex-wrap: nowrap; }
 .set-row.inline .set-text { flex-basis: 0; }
 .set-block { padding: var(--s4); }
@@ -528,11 +571,11 @@ select.input { cursor: pointer; }
 .btn.secondary.danger:hover { border-color: var(--bad); }
 @media (max-width: 560px) {
   .set-row:not(.inline) .set-ctl { flex: 1 1 100%; }
-  .set-row:not(.inline) .set-ctl select.input, .set-row:not(.inline) .set-ctl input.input, .set-row:not(.inline) .set-ctl .lang-pick, .set-row:not(.inline) .set-ctl .lang-pick select { width: 100%; max-width: none; }
+  .set-row:not(.inline) .set-ctl select.input, .set-row:not(.inline) .set-ctl input.input, .set-row:not(.inline) .set-ctl .lang-pick { width: 100%; max-width: none; }
   .set-profile { gap: var(--s3); }
   .set-profile .set-logout-text { display: none; }
   .set-profile .btn { padding: 0 var(--s2); }
-  .set-row.inline .set-ctl .lang-pick select { width: auto; min-width: 150px; }
+  .set-row.inline .set-ctl .lang-pick { width: auto; min-width: 160px; }
 }
 
 /* on/off switch: a checkbox drawn as a sliding pill */
@@ -1214,8 +1257,7 @@ img.avatar.xl { width: 80px; height: 80px; }
 
 /* ---------- right-to-left scripts ---------- */
 [dir="rtl"] .sidebar { border-right: 0; border-left: 1px solid var(--line); }
-[dir="rtl"] .lang-pick .ico { left: auto; right: 10px; }
-[dir="rtl"] .lang-pick select { padding: 6px 32px 6px 28px; background-position: left 8px center; }
+[dir="rtl"] .lang-pick.boxed .lang-chev { margin-left: 0; margin-right: auto; }
 [dir="rtl"] .chev, [dir="rtl"] .ico-flip { transform: scaleX(-1); }
 
 @media (max-width: 520px) {
@@ -2104,8 +2146,8 @@ h1, h2 { letter-spacing: -.02em; }
 .icon-btn { transition: background .15s, color .15s; }
 
 /* fields: soft halo instead of a hard outline */
-.input, .lang-pick select { transition: border-color .15s, box-shadow .2s var(--ease), background .15s; }
-.input:focus, .lang-pick select:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+.input { transition: border-color .15s, box-shadow .2s var(--ease), background .15s; }
+.input:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
 :focus-visible { outline-offset: 3px; }
 
 /* cards: faint resting shadow, lift on hover where the whole card is a target */

@@ -175,7 +175,7 @@ const I18N = (() => {
     lang = code; plural = new Intl.PluralRules(code);
     document.documentElement.lang = code;
     if (remember) { try { localStorage.setItem(KEY, code); } catch (e) { /* ignore */ } }
-    document.querySelectorAll('select[data-lang-select]').forEach(s => { s.value = code; s.setAttribute('aria-label', t('Language')); });
+    syncPickers();
     walk(document.body);
     document.dispatchEvent(new CustomEvent('languagechange', { detail: { lang: code } }));
     // Text that code built with t() in the old language only changes when the page is drawn again.
@@ -183,29 +183,138 @@ const I18N = (() => {
     return code;
   }
 
-  // A native <select> so it works with keyboards, screen readers and phones. Any number can be on the page.
-  const GLOBE = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
-  function selectHTML(extraClass = '') {
-    return `<label class="lang-pick ${extraClass}" translate="no">${GLOBE}<select data-lang-select aria-label="Language">${LANGS.map(([c, n]) => `<option value="${c}" lang="${c}" ${c === lang ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  // The language picker: a button that opens Notely's own styled list (a native <select> opens the browser's
+  // plain white list, which can't be styled). It keeps what the native one did: arrow keys, Home/End, typing a
+  // letter, Enter/Space, Escape, and listbox roles for screen readers. Any number of pickers can be on the page;
+  // they share one list, which is added to <body> so no card or top bar can clip it.
+  const GLOBE = '<svg class="ico lang-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+  const CHEV = '<svg class="ico lang-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const TICK = '<svg class="ico lang-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  const nameOf = code => (LANGS.find(([c]) => c === code) || LANGS[0])[1];
+  const pickLabel = () => `${t('Language')}: ${nameOf(lang)}`;
+  // Each language's name in the language the app is in now ("Spanish" under "Español"), when it differs.
+  function localName(code) {
+    try {
+      const n = new Intl.DisplayNames([lang], { type: 'language' }).of(code === 'zh' ? 'zh-Hans' : code);
+      return n && n.toLowerCase() !== nameOf(code).toLowerCase() ? n : '';
+    } catch (e) { return ''; }
   }
-  document.addEventListener('change', e => {
-    const s = e.target.closest && e.target.closest('select[data-lang-select]');
-    if (s) use(s.value, true);
+  function selectHTML(extraClass = '') {
+    return `<div class="lang-pick ${extraClass}" translate="no" data-lang-pick><button type="button" class="lang-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(pickLabel())}" title="${esc(t('Language'))}">${GLOBE}<span class="lang-cur" lang="${lang}">${nameOf(lang)}</span>${CHEV}</button></div>`;
+  }
+  function esc(v) { return String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+  function syncPickers() {
+    document.querySelectorAll('[data-lang-pick] .lang-btn').forEach(b => {
+      b.setAttribute('aria-label', pickLabel()); b.title = t('Language');
+      const cur = b.querySelector('.lang-cur'); cur.textContent = nameOf(lang); cur.lang = lang;
+    });
+  }
+
+  let menu = null, owner = null, active = 0, typed = '', typedAt = 0;
+  function optionsHTML() {
+    return LANGS.map(([c, n], i) => {
+      const sub = localName(c);
+      return `<li role="option" id="lang-opt-${c}" data-value="${c}" data-i="${i}" aria-selected="${c === lang}"><span class="lang-opt-text"><span class="lang-opt-name" lang="${c}">${n}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${TICK}</li>`;
+    }).join('');
+  }
+  function setActive(i) {
+    if (!menu) return;
+    active = (i + LANGS.length) % LANGS.length;
+    menu.querySelectorAll('[role="option"]').forEach((li, j) => li.classList.toggle('active', j === active));
+    const li = menu.children[active];
+    menu.setAttribute('aria-activedescendant', li.id);
+    li.scrollIntoView({ block: 'nearest' });
+  }
+  function place() {
+    if (!menu || !owner) return;
+    const r = owner.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, gap = 6, edge = 8;
+    const boxed = !!owner.closest('.boxed');
+    menu.style.minWidth = Math.max(r.width, 240) + 'px';
+    menu.style.maxHeight = '';
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    // Line up with the button's start edge, or its end edge when the button sits on the far side of the screen.
+    const rtl = getComputedStyle(owner).direction === 'rtl';
+    let left = boxed ? r.left : (rtl ? (r.left < vw / 2 ? r.left : r.right - mw) : (r.right > vw / 2 ? r.right - mw : r.left));
+    left = Math.min(Math.max(edge, left), vw - mw - edge);
+    const below = vh - r.bottom - gap - edge, above = r.top - gap - edge;
+    const up = mh > below && above > below;
+    const room = up ? above : below;
+    if (mh > room) menu.style.maxHeight = Math.max(160, room) + 'px';
+    const h = Math.min(mh, Math.max(160, room));
+    menu.style.left = left + 'px';
+    menu.style.top = (up ? r.top - gap - h : r.bottom + gap) + 'px';
+    menu.classList.toggle('up', up);
+    menu.style.transformOrigin = `${left + mw / 2 < r.left + r.width / 2 ? 'right' : 'left'} ${up ? 'bottom' : 'top'}`;
+  }
+  function open(btn, at) {
+    if (owner === btn) return;
+    close(false);
+    owner = btn;
+    menu = document.createElement('ul');
+    menu.className = 'lang-menu'; menu.setAttribute('role', 'listbox'); menu.tabIndex = -1;
+    menu.setAttribute('translate', 'no'); menu.setAttribute('aria-label', t('Language'));
+    menu.innerHTML = optionsHTML();
+    document.body.appendChild(menu);
+    btn.setAttribute('aria-expanded', 'true');
+    if (!btn.id) btn.id = 'lang-btn-' + Math.random().toString(36).slice(2, 8);
+    menu.setAttribute('aria-labelledby', btn.id);
+    place();
+    const cur = LANGS.findIndex(([c]) => c === lang);
+    setActive(at === 'last' ? LANGS.length - 1 : at === 'first' ? 0 : cur);
+    menu.focus({ preventScroll: true });
+    menu.addEventListener('keydown', onMenuKey);
+    menu.addEventListener('mousemove', e => { const li = e.target.closest('[role="option"]'); if (li && +li.dataset.i !== active) setActive(+li.dataset.i); });
+    menu.addEventListener('click', e => { const li = e.target.closest('[role="option"]'); if (li) choose(li.dataset.value); });
+  }
+  function close(refocus = true) {
+    if (!menu) return;
+    const btn = owner;
+    menu.remove(); menu = null; owner = null;
+    if (btn) { btn.setAttribute('aria-expanded', 'false'); if (refocus && btn.isConnected) btn.focus({ preventScroll: true }); }
+  }
+  function choose(code) {
+    close(true);
+    if (code !== lang) use(code, true);
+  }
+  function onMenuKey(e) {
+    const k = e.key;
+    if (k === 'ArrowDown') setActive(active + 1);
+    else if (k === 'ArrowUp') setActive(active - 1);
+    else if (k === 'Home' || k === 'PageUp') setActive(0);
+    else if (k === 'End' || k === 'PageDown') setActive(LANGS.length - 1);
+    else if (k === 'Enter' || k === ' ') choose(LANGS[active][0]);
+    else if (k === 'Escape') close(true);
+    else if (k === 'Tab') { close(true); return; }
+    else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Type to jump: "e" goes to English, then Español; "d" to Deutsch.
+      const now = Date.now(); typed = (now - typedAt > 700 ? '' : typed) + k.toLowerCase(); typedAt = now;
+      const n = LANGS.length, startAt = typed.length === 1 ? active + 1 : active;
+      for (let j = 0; j < n; j++) {
+        const i = (startAt + j) % n, [c, name] = LANGS[i];
+        if (name.toLowerCase().startsWith(typed) || localName(c).toLowerCase().startsWith(typed)) { setActive(i); break; }
+      }
+    } else return;
+    e.preventDefault();
+  }
+  document.addEventListener('click', e => {
+    const btn = e.target.closest && e.target.closest('[data-lang-pick] .lang-btn');
+    if (btn) { if (owner === btn) close(true); else open(btn); return; }
+    if (menu && !menu.contains(e.target)) close(false);
   });
+  document.addEventListener('keydown', e => {
+    const btn = e.target.closest && e.target.closest('[data-lang-pick] .lang-btn');
+    if (!btn || owner) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(btn, e.key === 'ArrowUp' ? 'last' : undefined); }
+  });
+  // The list is pinned to the screen, so it closes rather than float away when the page scrolls under it.
+  window.addEventListener('scroll', e => { if (menu && !menu.contains(e.target)) close(false); }, true);
+  window.addEventListener('resize', () => close(false));
+  window.addEventListener('hashchange', () => close(false));
 
   // ---------- styles for the pieces this file adds ----------
   const css = document.createElement('style');
   css.textContent = `
-    .lang-pick{display:inline-flex;align-items:center;gap:.35rem;position:relative;color:inherit}
-    .lang-pick .ico{width:1.05rem;height:1.05rem;opacity:.75;pointer-events:none;position:absolute;left:.55rem}
-    .lang-pick select{appearance:none;-webkit-appearance:none;font:inherit;font-size:.9rem;color:inherit;background:transparent;border:1px solid transparent;border-radius:.6rem;padding:.4rem .6rem .4rem 1.9rem;cursor:pointer;max-width:9.5rem}
-    .lang-pick select:hover{border-color:currentColor}
-    .lang-pick select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-    .lang-pick option{color:#111;background:#fff}
-    .topbar .lang-pick{margin-left:auto;margin-right:.5rem}
-    .lang-pick.boxed{display:flex}.lang-pick.boxed select{border-color:rgba(127,127,127,.45);max-width:none;width:100%;padding-top:.6rem;padding-bottom:.6rem}
     .btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed;pointer-events:auto}
-    @media (max-width:520px){.topbar .lang-pick select{max-width:2.6rem;padding-right:.2rem;color:transparent}.topbar .lang-pick .ico{opacity:1}}
     html.i18n-loading body{visibility:hidden}`;
   document.head.appendChild(css);
 
