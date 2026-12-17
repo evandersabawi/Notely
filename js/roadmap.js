@@ -616,6 +616,90 @@ const Roadmap = (() => {
     return p;
   }
 
+  // ---------------- only what was taught ----------------
+  // The prompts and the fact check ask Claude never to quiz on something the student wasn't taught, but those only
+  // remove what they catch: a question that slips through ("...moves hydrogen ions into which space?" when no card
+  // or lesson ever names the intermembrane space) stayed in the quizzes. So now a question has to show what taught
+  // it before it is asked: a card being studied (`card` = that card's front), or a review lesson the student has
+  // read (`taught` = that review step's id). Questions with neither go to Claude with the cards being studied and
+  // the lessons read; each gets the card or lesson that teaches it, or `untaught: true`, which keeps it out of
+  // every quiz and Notemon (Games._kit.liveIn). When the cards being studied change (Restore, "Study all cards",
+  // a new lesson read), untaught questions are asked about again, since something may teach them now.
+  // c.taughtSig is a fingerprint of what was last checked. A quiz waits for this (up to LINK_WAIT).
+  const teaching = new Map(); // set id -> running check
+  const teachFailed = new Map(); // set id -> fingerprint that failed this visit
+  // Lessons the student has read: review steps they finished (a skipped review's lesson was never read).
+  function readLessons(c) {
+    const out = [];
+    for (const st of state(c).steps) {
+      if (st.kind !== 'review' || st.state !== 'done' || !st.lesson) continue;
+      for (const l of st.lesson.lessons || []) {
+        const text = [...(l.paragraphs || []), ...(l.keyPoints || []), ...(l.tip ? [l.tip] : [])].join(' ');
+        if (text.trim()) out.push({ step: st.id, text: `[${(topicById(c, l.topic) || {}).name || ''}] ${text}` });
+      }
+    }
+    return out;
+  }
+  function teachCandidates(c) {
+    const cards = activeCards(c).filter(k => k.front && k.back);
+    const fronts = new Set(cards.map(k => normName(k.front)));
+    const read = new Set(state(c).steps.filter(st => st.kind === 'review' && st.state === 'done').map(st => st.id));
+    const hidden = hiddenBy(c);
+    const qs = [...(c.questions || []), ...(c.written || [])].filter(q => q && q.question && !q.excluded && !hidden.has(q)
+      && !(q.card && fronts.has(normName(q.card))) && !(q.taught && read.has(q.taught)));
+    return { cards, lessons: readLessons(c), qs };
+  }
+  const teachSig = ({ cards, lessons, qs }) => qkey(cards.map(k => k.front).sort().join('\n') + '\n--\n' + lessons.map(l => l.step).sort().join('\n')
+    + '\n--\n' + qs.map(q => q.question).sort().join('\n'));
+  // results: [{ question: text, by: { card: front } | { lesson: index into lessons } | null }]. Returns how many it marked untaught.
+  function applyTaught(c, results, lessons) {
+    const fronts = new Map(activeCards(c).filter(k => k.front).map(k => [normName(k.front), k.front]));
+    const all = new Set((c.cards || []).filter(k => k && k.front).map(k => normName(k.front)));
+    const by = new Map((results || []).filter(r => r && r.question).map(r => [normName(r.question), r.by]));
+    let n = 0;
+    for (const q of [...(c.questions || []), ...(c.written || [])]) {
+      if (!q || !q.question || !by.has(normName(q.question))) continue;
+      const b = by.get(normName(q.question));
+      const front = b && b.card != null ? fronts.get(normName(b.card)) : null;
+      const step = b && b.lesson != null && lessons[b.lesson] ? lessons[b.lesson].step : null;
+      if (front) {
+        // Never move a question off a card it already names (a Not needed card keeps its questions).
+        if (!(q.card && all.has(normName(q.card)))) q.card = front;
+        delete q.untaught;
+      } else if (step) { q.taught = step; delete q.untaught; }
+      else if (!b) { if (!q.untaught) n++; q.untaught = true; }
+    }
+    return n;
+  }
+  function teachCheck(c, ctx) {
+    if (teaching.has(c.id)) return teaching.get(c.id);
+    const s = ctx.settings();
+    if (!API.hasKey(s.apiKey)) return null;
+    const cand = teachCandidates(c), sig = teachSig(cand);
+    if (!cand.qs.length || !cand.cards.length || c.taughtSig === sig || teachFailed.get(c.id) === sig) return null;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), LINK_WAIT);
+    const answerOf = q => Array.isArray(q.choices) ? q.choices[q.answer] ?? '' : q.answer;
+    const qs = cand.qs.slice(0, 300);
+    const p = API.taught({
+      cards: cand.cards.map(k => ({ front: k.front, back: k.back })),
+      lessons: cand.lessons.map(l => l.text),
+      questions: qs.map(q => ({ question: q.question, answer: answerOf(q) })),
+      apiKey: s.apiKey, model: s.model, signal: ctl.signal,
+    })
+      .then(async results => {
+        const t = live && live.id === c.id ? live : (await Store.get(c.id)) || c;
+        applyTaught(t, results, cand.lessons);
+        // Only settled when every question got an answer; otherwise the rest are asked about next time.
+        t.taughtSig = results.length >= qs.length && qs.length === cand.qs.length ? teachSig(teachCandidates(t)) : null;
+        if (t !== c) { applyTaught(c, results, cand.lessons); c.taughtSig = t.taughtSig; }
+        await ctx.save(t);
+      })
+      .catch(() => { teachFailed.set(c.id, sig); /* the questions stay as they are; tried again once something changes */ })
+      .finally(() => { clearTimeout(timer); teaching.delete(c.id); if (onJob) onJob(); });
+    teaching.set(c.id, p);
+    return p;
+  }
+
   // ---------------- views ----------------
   const STEP_TEXT = {
     study: { icon: 'book', title: 'Study the whole set', short: 'Study' },
@@ -647,6 +731,7 @@ const Roadmap = (() => {
       if (needsCap(c)) return prepareCap();
       audit(c, ctx);
       linkDropped(c, ctx);
+      teachCheck(c, ctx);
       draw();
     }
 
@@ -860,6 +945,7 @@ const Roadmap = (() => {
       step.state = 'done'; step.doneAt = Date.now(); step.result = { cards: r.cards, repeats: r.repeats };
       const next = current(c);
       ctx.save(c);
+      teachCheck(c, ctx); // a lesson just read can teach some questions: check before the quiz opens
       ctx.done({ type: 'flash', cards: r.cards, repeats: r.repeats });
       endScreen(root, {
         title, icon: 'award', stats: [['cards', r.cards], ['repeats', r.repeats]],
@@ -916,7 +1002,8 @@ const Roadmap = (() => {
     // ----- quiz -----
     function quizView(step) {
       linkDropped(c, ctx); // anything newly dropped since the roadmap opened
-      if (audits.has(c.id) || linking.has(c.id)) {
+      teachCheck(c, ctx); // and only what the student was taught, with any lesson just read
+      if (audits.has(c.id) || linking.has(c.id) || teaching.has(c.id)) {
         root.innerHTML = `<div class="rm-prep"><span class="spinner"></span><h2>Double-checking the questions</h2>
           <p class="hint">Claude is making sure every question agrees with your notes and only asks about what you studied.</p></div>`;
         onJob = () => { if (!disposed) { onJob = null; quizView(step); } };
@@ -1010,5 +1097,5 @@ const Roadmap = (() => {
     }
   }
 
-  return { AUDIT_V, CARD_CAP, capCards, setCapOff, fallbackKeep, audit, render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, linkQuestions, linkCandidates, _state: state };
+  return { AUDIT_V, CARD_CAP, capCards, setCapOff, fallbackKeep, audit, render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, linkQuestions, linkCandidates, teachCandidates, applyTaught, teachCheck, _state: state };
 })();

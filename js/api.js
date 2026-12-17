@@ -241,6 +241,27 @@ const API = (() => {
       .map(l => ({ question: questions[l.question].question, card: cards[l.card].front }));
   }
 
+  // Live cards + read lessons + quiz questions -> [{ question: text, by: { card: front } | { lesson: i } | null }]
+  // for each question Claude answered for (js/roadmap.js teachCheck). null = nothing the student studied teaches it.
+  // Small, text only.
+  async function taught({ cards, lessons = [], questions, apiKey, model: m, signal }) {
+    if (!questions.length) return [];
+    const r = await request({ apiKey, model: m, system: Prompts.TAUGHT_SYSTEM, content: Prompts.taughtContent(cards, lessons, questions), schema: Prompts.TAUGHT_SCHEMA, maxTokens: 12000, effort: 'low', signal });
+    const out = [], seen = new Set();
+    for (const t of Array.isArray(r.taught) ? r.taught : []) {
+      const q = t && questions[t.question];
+      if (!q || seen.has(t.question)) continue;
+      const m2 = /^\s*([CL])\s*(\d+)\s*$/i.exec(String(t.by || ''));
+      let by = null;
+      if (m2 && m2[1].toUpperCase() === 'C' && cards[+m2[2]]) by = { card: cards[+m2[2]].front };
+      else if (m2 && m2[1].toUpperCase() === 'L' && +m2[2] < lessons.length) by = { lesson: +m2[2] };
+      else if (!/^\s*none\s*$/i.test(String(t.by || ''))) continue; // unreadable: leave the question as it was
+      seen.add(t.question);
+      out.push({ question: q.question, by });
+    }
+    return out;
+  }
+
   // A set with too many cards -> the indexes of the `n` most important, most important first (js/roadmap.js
   // capCards). Small, text only. Invalid or repeated numbers are dropped; the caller tops up a short list.
   async function rank({ creation, cards, n, apiKey, model: m, signal }) {
@@ -303,5 +324,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, verify, judge, links, rank, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, verify, judge, links, taught, rank, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();
