@@ -368,7 +368,7 @@ const Games = (() => {
       root.innerHTML = `${top}
         <div class="game-top"><span>Question ${idx + 1}/${total}</span><span>${I('check')} ${score}</span></div>
         <div class="progress"><i style="width:${pct(idx, total)}%"></i></div>
-        <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten ? writtenHTML(item) : choicesHTML(item) + (idk ? `<div class="row"><button class="btn ghost" type="button" id="idk-mc">I don't know</button></div>` : '')}
+        <div class="qpanel">${isWritten ? '<p class="qkind">Type the answer</p>' : ''}<p class="qtext">${esc(item.q)}</p>${isWritten && Marking.unitHint(item) ? `<p class="qunit">Answer in ${esc(Marking.unitHint(item))}</p>` : ''}${isWritten ? writtenHTML(item) : choicesHTML(item) + (idk ? `<div class="row"><button class="btn ghost" type="button" id="idk-mc">I don't know</button></div>` : '')}
           <div class="feedback" id="fb" hidden></div>
           <div class="row right"><button class="btn primary go" id="next" hidden>${idx + 1 === total ? 'See results' : 'Next'} ${I('arrowRight')}</button></div>
         </div>`;

@@ -1287,4 +1287,5 @@ I18N.register('zh', {
   "A set unlocks for battles once you master it: every topic on its roadmap, then the final check.": "掌握一个学习集后即可用它对战：先掌握学习路线上的所有主题，再通过最终检测。",
   "Notemon is locked for this set": "这个学习集的 Notemon 尚未解锁",
   "Notemon battles are unlocked for this set.": "这个学习集的 Notemon 对战已解锁。",
+  "Answer in {unit}": "请用 {unit} 作答",
 });

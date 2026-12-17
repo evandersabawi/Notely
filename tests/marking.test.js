@@ -229,3 +229,21 @@ test('alternatives: a comma inside one sentence is not a list of guesses', () =>
   assert.deepEqual(Marking.alternatives('unless p, q'), ['unless p, q']);
   assert.deepEqual(Marking.alternatives('mitosis, meiosis'), ['mitosis', 'meiosis']);
 });
+
+test('temperatures: the unit is shown when the question leaves it out, and the number alone then counts', () => {
+  const { unitHint } = Marking;
+  const q = 'Above what temperature do photosynthesis enzymes stop working best?';
+  assert.strictEqual(unitHint({ q, answer: '40°C' }), '°C');
+  assert.strictEqual(unitHint({ q, answer: '104 degrees Fahrenheit' }), '°F');
+  assert.strictEqual(unitHint({ q, answer: '310 K' }), 'K');
+  assert.strictEqual(unitHint({ q: 'Above what temperature, in °C, do they stop?', answer: '40°C' }), '');
+  assert.strictEqual(unitHint({ question: 'At how many degrees Celsius does water boil?', answer: '100 °C' }), '');
+  assert.strictEqual(unitHint({ q, answer: 'Vitamin C' }), '');
+  assert.strictEqual(unitHint({ q, answer: 'Mitosis' }), '');
+  for (const t of ['40', '40 C', '40c', '40 degrees', '40 celsius', '40 degrees Celsius', '40°C']) ok(t, '40°C', { q });
+  for (const t of ['40°F', '40 K', '104', '41', '4']) no(t, '40°C', { q, accepted: ['104°F'] });
+  ok('310', '310 K', { q });
+  ok('310 kelvins', '310 K', { q });
+  ok('-5', '-5 °C', { q });
+  no('5', '-5 °C', { q });
+});

@@ -1287,4 +1287,5 @@ I18N.register('ja', {
   "A set unlocks for battles once you master it: every topic on its roadmap, then the final check.": "セットはマスターするとバトルに使えます：ロードマップのすべてのトピック、そして最終チェック。",
   "Notemon is locked for this set": "このセットの Notemon はロックされています",
   "Notemon battles are unlocked for this set.": "このセットの Notemon バトルが解放されました。",
+  "Answer in {unit}": "{unit} で答えてください",
 });

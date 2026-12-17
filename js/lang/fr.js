@@ -1287,4 +1287,5 @@ I18N.register('fr', {
   "A set unlocks for battles once you master it: every topic on its roadmap, then the final check.": "Un set se débloque pour les combats une fois maîtrisé : tous les thèmes de son parcours, puis le contrôle final.",
   "Notemon is locked for this set": "Notemon est verrouillé pour ce set",
   "Notemon battles are unlocked for this set.": "Les combats Notemon sont débloqués pour ce set.",
+  "Answer in {unit}": "Répondez en {unit}",
 });

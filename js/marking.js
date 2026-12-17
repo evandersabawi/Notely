@@ -56,8 +56,11 @@ const Marking = (() => {
   // Other symbols read as their words, so "salt & pepper" passes for "salt and pepper", "α-helix" for
   // "alpha helix", "-5" for "minus 5" and "100°C" for "100 degrees Celsius".
   const SYMBOLS = [
-    [/°\s*c\b|\bdeg(?:rees?)?\s*c\b|\bdegrees?\s+(?:celsius|centigrade)\b|\bcentigrade\b/g, ' degrees celsius '],
-    [/°\s*f\b|\bdeg(?:rees?)?\s*f\b|\bdegrees?\s+fahrenheit\b/g, ' degrees fahrenheit '],
+    // Temperatures: "40°C", "40 deg C", "40 degrees Celsius", "40 celsius" and "40C" are all "40 degrees celsius";
+    // "310 K", "310K" and "310 kelvins" are "310 kelvin".
+    [/°\s*c\b|\bdeg(?:rees?)?\s*c\b|(?:\bdeg(?:rees?)?\s+)?\b(?:celsius|centigrade)\b|(?<=\d)\s*c\b/g, ' degrees celsius '],
+    [/°\s*f\b|\bdeg(?:rees?)?\s*f\b|(?:\bdeg(?:rees?)?\s+)?\bfahrenheit\b|(?<=\d)\s*f\b/g, ' degrees fahrenheit '],
+    [/\bkelvins?\b|(?<=\d)\s*k\b/g, ' kelvin '],
     [/°|\bdeg\b|\bdegrees?\b/g, ' degrees '],
     [/(^|[\s(=:])[-−–]\s*(?=\d)|\bnegative\s+(?=\d)/g, '$1 minus '],
     [/&/g, ' and '], [/±/g, ' plus or minus '], [/\+/g, ' plus '], [/[−–]/g, ' minus '],
@@ -216,6 +219,10 @@ const Marking = (() => {
     if (!t) return false;
     const mine = wordings(item);
     if (mine.includes(t)) return true;
+    // The question (or the hint under it) names the temperature unit, so the number alone is enough:
+    // "40" or "40 degrees" for "40°C". Only in the unit asked for: "40" is not "104°F".
+    const u = askedUnit(item), num = t.replace(/ degrees$/, '');
+    if (u && /^(?:minus )?\d+(?:\.\d+)?$/.test(num) && mine.includes(`${num} ${TEMP[u]}`)) return true;
     const hits = mine.filter(a => phraseMatches(t, a));
     if (!hits.length) return false;
     const best = Math.min(...hits.map(a => closeness(t, a)));
@@ -223,6 +230,22 @@ const Marking = (() => {
     const rivals = (item.others || []).map(norm).filter(o => o && !mine.some(a => sameTerm(o, a)));
     return !rivals.some(o => o === t || (phraseMatches(t, o) && closeness(t, o) <= best));
   }
+
+  // Temperature units, so a question can say which one it wants. An answer such as "40°C" under a question that
+  // never says Celsius leaves the student guessing (Celsius, Fahrenheit or kelvin?), so the quiz shows
+  // "Answer in °C" under it (unitHint). Older sets were written before the prompts asked for the unit.
+  const TEMP = { '°C': 'degrees celsius', '°F': 'degrees fahrenheit', 'K': 'kelvin' };
+  const unitOf = text => {
+    const t = norm(text);
+    return Object.keys(TEMP).find(u => new RegExp(`\\b${TEMP[u]}\\b`).test(t));
+  };
+  // The unit the answer is in, when the question does not already name it; else ''.
+  function unitHint(item) {
+    const u = unitOf(item.answer || '');
+    return u && unitOf(item.q ?? item.question ?? '') !== u ? u : '';
+  }
+  // The unit the student is told to answer in (by the question or by the hint), if any.
+  const askedUnit = item => unitOf(item.answer || '') || '';
 
   // A typed answer that offers alternatives ("major assertions or major claims", "mitosis / meiosis") split
   // into its parts, so the caller can require every part to be right: listing guesses must not pass. Splits on
@@ -257,6 +280,6 @@ const Marking = (() => {
     return { correct, byMeaning: correct && marks.includes('meaning') };
   }
 
-  return { norm, distance, forms, markWritten, alternatives, markAnswer, MAX_ALTERNATIVES };
+  return { norm, distance, forms, markWritten, unitHint, alternatives, markAnswer, MAX_ALTERNATIVES };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Marking;
