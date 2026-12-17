@@ -416,6 +416,43 @@ Do not link a question that tests a different fact, even on the same subject or 
     return [{ type: 'text', text: lines.join('\n') }];
   }
 
+  // ---------- only what was taught: which card or lesson teaches each question? ----------
+  // Every quiz question must be answerable from what the student studied (js/roadmap.js teachCheck). A question
+  // no card or read lesson teaches leaves the quizzes, even when the fact check let it through.
+  const TAUGHT_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['taught'],
+    properties: {
+      taught: {
+        type: 'array',
+        description: 'One entry for every question, in order.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['question', 'by'],
+          properties: {
+            question: { type: 'integer', description: 'The question number (Q3 is 3).' },
+            by: { type: 'string', description: 'What teaches the fact the question needs: a flash card ("C2"), a lesson ("L1"), or "none".' },
+          },
+        },
+      },
+    },
+  };
+  const TAUGHT_SYSTEM = `A student studies a set of flash cards, and sometimes short lessons, and is then quizzed. The quiz may only ask about what they studied: a question on anything else is unfair, however true it is, however closely it fits the topic, and even if it was in their class notes.
+
+You get the flash cards the student studies, the lessons they have read, and the quiz questions with their correct answers. For every question, say what teaches the fact a student needs to answer it: the flash card (C number) or lesson (L number) that states it. A question counts as taught when it asks for that fact in other words, asks it from the other side (the card's answer given and its prompt asked), or applies it to a simple example. It is not taught when the correct answer, or the fact needed to reach it, appears in no card or lesson: for example a card says what a process makes but the question asks where it happens, or the question names a term, step, place, or number the cards and lessons never give. Then answer "none".
+
+Judge as a student who learned exactly these cards and lessons and nothing else. When a question needs two facts, both must be taught; name the card or lesson with the one closest to the answer. When you are unsure whether the cards and lessons really give the answer, answer "none".`;
+  // cards: [{ front, back }], lessons: [text], questions: [{ question, answer }]
+  function taughtContent(cards, lessons, questions) {
+    const lines = ['Flash cards the student studies (front -> back):', ...cards.map((k, i) => `C${i}: ${k.front} -> ${k.back}`), ''];
+    if (lessons.length) lines.push('Lessons the student has read:', ...lessons.map((l, i) => `L${i}: ${String(l).replace(/\s+/g, ' ').trim()}`), '');
+    lines.push('Quiz questions (with their correct answer):', ...questions.map((q, i) => `Q${i}: ${q.question} (answer: ${q.answer})`), '',
+      'For every question, name the card or lesson that teaches it, or "none", now.');
+    return [{ type: 'text', text: lines.join('\n') }];
+  }
+
   // ---------- too many cards: which ones are most worth studying? ----------
   // A set over the card cap (js/roadmap.js CARD_CAP) is studied through its most important cards only.
   const RANK_SCHEMA = {
@@ -576,7 +613,7 @@ Apart from that, do not list an item only because it words something differently
     return out;
   }
 
-  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, TOPIC_NOTES_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent, LINKS_SCHEMA, LINKS_SYSTEM, linksContent, RANK_SCHEMA, RANK_SYSTEM, rankContent, JUDGE_SCHEMA, JUDGE_SYSTEM, judgeContent,
+  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, TOPIC_NOTES_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent, LINKS_SCHEMA, LINKS_SYSTEM, linksContent, TAUGHT_SCHEMA, TAUGHT_SYSTEM, taughtContent, RANK_SCHEMA, RANK_SYSTEM, rankContent, JUDGE_SCHEMA, JUDGE_SYSTEM, judgeContent,
     NOTES_MAX, notesText, VERIFY_SCHEMA, verifySystem, verifyItems, verifyContent, dropFlagged };
   if (typeof module !== 'undefined' && module.exports) module.exports = Prompts;
   else root.Prompts = Prompts;

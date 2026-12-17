@@ -11,7 +11,8 @@ const Games = (() => {
   // "Not needed": the student can drop a card or question from their studying. It is saved on the item itself
   // (excluded: true). A dropped card also drops the quiz and written questions made from it. Every item built
   // here keeps `src`, the card or question it came from, so the study pieces know what to mark.
-  const active = it => it && !it.excluded;
+  // A question that nothing the student studies teaches (`untaught`, set by js/roadmap.js teachCheck) is left out too.
+  const active = it => it && !it.excluded && !it.untaught;
 
   // Claude also writes its own quiz and written questions, and many of them test the same fact as a card
   // ("Where did the term 'propaganda' originate?" beside the card on it). Those go when the card goes, and come
