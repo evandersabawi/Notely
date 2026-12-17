@@ -69,3 +69,47 @@ test('index.html loads sync.js before cloud.js and app.js', () => {
   const s = html.indexOf('js/sync.js?v='), c = html.indexOf('js/cloud.js?v='), a = html.indexOf('js/app.js?v=');
   assert.ok(s > 0 && s < c && c < a);
 });
+
+// Binders and folders (the lecture job bug): the background lecture + audio job held the set from when it
+// was created and saved it every few clips, putting it back out of the binder it had been moved into.
+test('a stale copy saved later does not take a set out of its binder or folder', () => {
+  const held = { ...base(), updatedAt: T }; // the copy the lecture job holds
+  const stored = Sync.place({ ...base(), updatedAt: T + 2000 }, 'b1', 'f1', T + 2000); // moved meanwhile
+  held.lecture = { title: 'Cells', sections: [] };
+  Sync.beforeSave(held, stored);
+  assert.strictEqual(held.binder, 'b1');
+  assert.strictEqual(held.folder, 'f1');
+  assert.ok(held.lecture); // the job's own change is kept
+});
+
+test('moving a set out of a binder still works', () => {
+  const stored = Sync.place({ ...base() }, 'b1', 'f1', T + 1000);
+  const next = Sync.place(JSON.parse(JSON.stringify(stored)), '', '', T + 2000);
+  Sync.beforeSave(next, stored);
+  assert.strictEqual(next.binder, undefined);
+  assert.strictEqual(next.folder, undefined);
+});
+
+test('a stale copy does not undo roadmap progress or stats made since it was read', () => {
+  const held = { ...base(), stats: { quizBest: 40 } };
+  const stored = { ...base(), roadmap: mastered(T + 5000), stats: { quizBest: 100, mastered: true } };
+  Sync.beforeSave(held, stored);
+  assert.strictEqual(held.roadmap.checkedAt, T + 5000);
+  assert.deepStrictEqual(held.stats, { quizBest: 100, mastered: true });
+});
+
+test('starting a roadmap over still wins over the stored progress', () => {
+  const stored = { ...base(), roadmap: mastered(T + 5000) };
+  const next = { ...base(), roadmap: null, roadmapResetAt: T + 9000 };
+  Sync.beforeSave(next, stored);
+  assert.strictEqual(next.roadmap, null);
+});
+
+test('across devices, the later move wins even if the other copy was saved later', () => {
+  const moved = Sync.place({ ...base(), updatedAt: T + 1000 }, 'b1', '', T + 1000);
+  const old = { ...base(), name: 'Cells 2', updatedAt: T + 9000 };
+  for (const m of [Sync.merge(moved, old), Sync.merge(old, moved)]) {
+    assert.strictEqual(m.binder, 'b1');
+    assert.strictEqual(m.name, 'Cells 2');
+  }
+});

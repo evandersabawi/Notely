@@ -26,7 +26,9 @@
   const DELKEY = 'notely.deleted';
   const deletedIds = () => { try { return new Set(JSON.parse(localStorage.getItem(DELKEY) || '[]')); } catch (e) { return new Set(); } };
   const markDeleted = (id, on) => { const s = deletedIds(); if (on) s.add(id); else s.delete(id); try { localStorage.setItem(DELKEY, JSON.stringify([...s].slice(-1000))); } catch (e) { /* ignore */ } };
-  async function putC(c) { if (deletedIds().has(c.id)) return; c.updatedAt = Date.now(); await Store.put(c); const me = Cloud.enabled() && Cloud.profile(); if (me && c.owner === me.id) Cloud.pushCreation(c); }
+  // A copy held in memory for a while (the background lecture job, an open roadmap) may be older than the saved
+  // one: Sync.beforeSave keeps the saved copy's newer binder/folder and progress.
+  async function putC(c) { if (deletedIds().has(c.id)) return; try { Sync.beforeSave(c, await Store.get(c.id)); } catch (e) { /* save anyway */ } c.updatedAt = Date.now(); await Store.put(c); const me = Cloud.enabled() && Cloud.profile(); if (me && c.owner === me.id) Cloud.pushCreation(c); }
   async function delC(id) { markDeleted(id, true); await Store.del(id); if (Cloud.enabled() && Cloud.profile()) Cloud.deleteCreation(id); }
   // After a cloud login: merge the account's sets from the cloud into this device, and push any local ones it lacks.
   async function syncDown(p) {
@@ -1436,7 +1438,7 @@
       const inside = mine(await Store.all(), u).filter(c => Binders.of(u, c) === id);
       const ok = await modal({ title: t('Delete binder "{name}"?', { name: b.name }), userTitle: true, okText: 'Delete binder', body: `<p>${inside.length ? 'The sets inside stay in Your creations. Only the binder goes.' : 'This binder is empty.'}</p>` });
       if (!ok) return;
-      for (const c of inside) { delete c.binder; delete c.folder; await putC(c); }
+      for (const c of inside) { Sync.place(c, '', ''); await putC(c); }
       u.binders = Binders.list(u).filter(x => x.id !== id); saveUser(u);
       toast('Binder deleted');
       if (location.hash.startsWith(`#creations/${id}`)) location.hash = '#creations'; else route();
@@ -1447,8 +1449,7 @@
   async function moveToBinder(c, binderId, folderId = '') {
     const u = currentUser();
     if ((Binders.of(u, c) || '') === (binderId || '') && (Binders.folderOf(u, c) || '') === (folderId || '')) return;
-    if (binderId) c.binder = binderId; else delete c.binder;
-    if (binderId && folderId) c.folder = folderId; else delete c.folder;
+    Sync.place(c, binderId, folderId);
     await putC(c);
     const b = Binders.find(u, binderId), f = folderId ? Binders.findFolder(b, folderId) : null;
     toast(f ? t('Moved to {name}', { name: `${b.name} › ${f.name}` }) : b ? t('Moved to {name}', { name: b.name }) : 'Taken out of the binder');
@@ -1528,7 +1529,7 @@
       const inside = mine(await Store.all(), u).filter(c => Binders.folderOf(u, c) === id && Binders.of(u, c) === binderId);
       const ok = await modal({ title: t('Delete folder "{name}"?', { name: f.name }), userTitle: true, okText: 'Delete folder', body: `<p>${inside.length ? 'The sets inside stay in the binder. Only the folder goes.' : 'This folder is empty.'}</p>` });
       if (!ok) return;
-      for (const c of inside) { delete c.folder; await putC(c); }
+      for (const c of inside) { Sync.place(c, binderId, ''); await putC(c); }
       b.folders = Binders.folders(b).filter(x => x.id !== id); saveUser(u);
       toast('Folder deleted');
       if (location.hash === `#creations/${binderId}/${id}`) location.hash = `#creations/${binderId}`; else route();
