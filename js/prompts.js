@@ -359,6 +359,10 @@ Write in the same language as the study set. Plain text only, no markdown.`;
     for (const f of focus) {
       lines.push(`=== Topic: ${f.name} (the student got ${f.accuracy}% right on it last time) ===`, 'Flash cards on this topic:');
       lines.push(...f.cards.slice(0, 20).map(k => `- ${k.front} -> ${k.back}`));
+      if (f.dropped && f.dropped.length) {
+        lines.push('Flash cards on this topic the student marked "Not needed" (they do not have to learn these: leave these facts out of the lesson and write no question on them):');
+        lines.push(...f.dropped.slice(0, 20).map(k => `- ${k.front} -> ${k.back}`));
+      }
       if (f.missed.length) {
         lines.push('Questions the student got wrong:');
         lines.push(...f.missed.map(m => `- ${m.question} | correct answer: ${m.answer} | student answered: ${m.studentAnswer || '(no answer)'}`));
@@ -373,6 +377,39 @@ Write in the same language as the study set. Plain text only, no markdown.`;
     return [{ type: 'text', text: lines.join('\n') }];
   }
 
+
+  // ---------- Not needed: which questions test a dropped card's fact? ----------
+  const LINKS_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['links'],
+    properties: {
+      links: {
+        type: 'array',
+        description: 'One entry per question that tests the fact of one of the dropped cards. Leave every other question out.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['question', 'card'],
+          properties: {
+            question: { type: 'integer', description: 'The question number (Q3 is 3).' },
+            card: { type: 'integer', description: 'The number of the dropped card whose fact it tests (C2 is 2).' },
+          },
+        },
+      },
+    },
+  };
+  const LINKS_SYSTEM = `A student is studying a set of flash cards and quiz questions. They marked some flash cards "Not needed": their class does not cover those facts, so they will not learn them, and the quiz must not ask about them any more.
+
+You get the dropped cards and the quiz questions that are left. Find every question that tests the fact of a dropped card: it asks for that fact, asks for the same thing in other words or from the other side (the card's answer given and its prompt asked), asks why or how that fact is so, asks about a direct consequence or reason that the card's fact is needed to answer, or could not be answered without knowing it. Link each such question to that card.
+
+Do not link a question that tests a different fact, even on the same subject or with some of the same words, when the student could answer it without the dropped card's fact. If a question needs facts from two cards, link it when one of them is a dropped card. When in doubt whether a student who never learned the dropped card could still answer the question, link it.`;
+  function linksContent(cards, questions) {
+    const lines = ['Flash cards marked Not needed (front -> back):', ...cards.map((k, i) => `C${i}: ${k.front} -> ${k.back}`), '',
+      'Quiz questions left (with their correct answer):', ...questions.map((q, i) => `Q${i}: ${q.question} (answer: ${q.answer})`), '',
+      'List the questions that test a dropped card\'s fact now.'];
+    return [{ type: 'text', text: lines.join('\n') }];
+  }
 
   // ---------- does a typed answer mean the same as the expected one? ----------
   // Asked only when the local marking (js/marking.js) says no, so typos and plurals never get here.
@@ -507,7 +544,7 @@ Apart from that, do not list an item only because it words something differently
     return out;
   }
 
-  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, TOPIC_NOTES_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent, JUDGE_SCHEMA, JUDGE_SYSTEM, judgeContent,
+  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, TOPIC_NOTES_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent, LINKS_SCHEMA, LINKS_SYSTEM, linksContent, JUDGE_SCHEMA, JUDGE_SYSTEM, judgeContent,
     NOTES_MAX, notesText, VERIFY_SCHEMA, verifySystem, verifyItems, verifyContent, dropFlagged };
   if (typeof module !== 'undefined' && module.exports) module.exports = Prompts;
   else root.Prompts = Prompts;

@@ -231,6 +231,16 @@ const API = (() => {
     return { ...Prompts.dropFlagged(set, problems), problems };
   }
 
+  // Cards marked Not needed + the questions left -> [{ question: text, card: front }] for each question that tests
+  // a dropped card's fact (js/roadmap.js linkDropped). Small, text only.
+  async function links({ cards, questions, apiKey, model: m, signal }) {
+    if (!cards.length || !questions.length) return [];
+    const r = await request({ apiKey, model: m, system: Prompts.LINKS_SYSTEM, content: Prompts.linksContent(cards, questions), schema: Prompts.LINKS_SCHEMA, maxTokens: 8000, effort: 'low', signal });
+    return (Array.isArray(r.links) ? r.links : [])
+      .filter(l => l && questions[l.question] && cards[l.card])
+      .map(l => ({ question: questions[l.question].question, card: cards[l.card].front }));
+  }
+
   // Does a typed quiz answer mean the same as the expected one? A small, fast call on Haiku (the user's own
   // key); if the key may not use Haiku, their chosen model. Resolves true or false; throws on any failure,
   // and the caller then keeps the local verdict.
@@ -285,5 +295,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, verify, judge, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, verify, judge, links, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();

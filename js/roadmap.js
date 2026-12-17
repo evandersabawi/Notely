@@ -151,7 +151,13 @@ const Roadmap = (() => {
   }
   // Mark a card or question Not needed (or bring it back) and save the set.
   function dropper(c, ctx) {
-    const set = on => item => { const src = item.src || item; if (on) src.excluded = true; else delete src.excluded; ctx.save(c); };
+    const set = on => item => {
+      const src = item.src || item;
+      if (on) src.excluded = true; else delete src.excluded;
+      ctx.save(c);
+      // A dropped card: have Claude find the questions on its fact that don't name it (see linkDropped).
+      if (on && src.front != null) linkDropped(c, ctx);
+    };
     return { remove: set(true), restore: set(false) };
   }
   function topicLevel(c, id) {
@@ -354,6 +360,7 @@ const Roadmap = (() => {
       name: (topicById(c, id) || {}).name || id,
       accuracy: lastPct(c, id) ?? 0,
       cards: (c.cards || []).filter(k => k.topic === id && isActive(k)),
+      dropped: (c.cards || []).filter(k => k && k.topic === id && k.excluded && k.front),
       missed: (step.missed || []).filter(m => m.topic === id && !gone.has(m.q)).map(m => ({ question: m.q, answer: m.answer, studentAnswer: m.yours })),
       asked: [...(c.questions || []), ...(c.written || [])].filter(q => q.topic === id).map(q => q.question),
     }));
@@ -470,6 +477,71 @@ const Roadmap = (() => {
     return p;
   }
 
+  // ---------------- Not needed: Claude's questions on a dropped card's fact ----------------
+  // A question leaves with a Not needed card when it names the card in `card` (Games._kit.hiddenBy). Many don't:
+  // a review step writes its questions in the background before the student reaches its flash cards, so a card
+  // dropped there was never named, and older sets only have the word matching, which misses questions that ask
+  // about the fact in other words ("Why is opening stomata at night an advantage for CAM plants?" beside the
+  // card "When do CAM plants open their stomata?"). So whenever a card is marked Not needed, and when the
+  // roadmap or a quiz opens, the questions still in play go to Claude with the dropped cards, and each one that
+  // tests a dropped card's fact gets that card's front in `card`: it leaves with the card and comes back with
+  // Restore. c.dropLinked is a fingerprint of what was last checked, so the same questions aren't sent again.
+  // A quiz waits for this (up to LINK_WAIT), so the questions it just took out can't turn up in it.
+  const LINK_WAIT = 30000;
+  const linking = new Map(); // set id -> running match
+  const linkFailed = new Map(); // set id -> fingerprint that failed this visit (not retried until something changes)
+  function linkCandidates(c) {
+    const gone = (c.cards || []).filter(k => k && k.excluded && k.front);
+    if (!gone.length) return { gone, qs: [] };
+    const fronts = new Set((c.cards || []).filter(k => k && k.front).map(k => normName(k.front)));
+    const hidden = hiddenBy(c);
+    // Questions that already name one of the set's cards are settled: they go and come back with that card.
+    const qs = [...(c.questions || []), ...(c.written || [])]
+      .filter(q => q && q.question && !q.excluded && !hidden.has(q) && !(q.card && fronts.has(normName(q.card))));
+    return { gone, qs };
+  }
+  const linkSig = ({ gone, qs }) => qkey(gone.map(k => k.front).sort().join('\n') + '\n--\n' + qs.map(q => q.question).sort().join('\n'));
+  // links: [{ question: text, card: front }] -> name the card on those questions. Returns how many changed.
+  function linkQuestions(c, links) {
+    const fronts = new Map((c.cards || []).filter(k => k && k.excluded && k.front).map(k => [normName(k.front), k.front]));
+    const want = new Map();
+    for (const l of links || []) { const f = fronts.get(normName(l && l.card)); if (f && l.question) want.set(normName(l.question), f); }
+    const allFronts = new Set((c.cards || []).filter(k => k && k.front).map(k => normName(k.front)));
+    let n = 0;
+    for (const q of [...(c.questions || []), ...(c.written || [])]) {
+      if (!q || !q.question || (q.card && allFronts.has(normName(q.card)))) continue;
+      const f = want.get(normName(q.question));
+      if (f) { q.card = f; n++; }
+    }
+    return n;
+  }
+  function linkDropped(c, ctx) {
+    if (linking.has(c.id)) return linking.get(c.id);
+    const s = ctx.settings();
+    if (!API.hasKey(s.apiKey)) return null;
+    const cand = linkCandidates(c);
+    const sig = linkSig(cand);
+    if (!cand.gone.length || !cand.qs.length || c.dropLinked === sig || linkFailed.get(c.id) === sig) return null;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), LINK_WAIT);
+    const answerOf = q => Array.isArray(q.choices) ? q.choices[q.answer] ?? '' : q.answer;
+    const p = API.links({
+      cards: cand.gone.map(k => ({ front: k.front, back: k.back })),
+      questions: cand.qs.slice(0, 300).map(q => ({ question: q.question, answer: answerOf(q) })),
+      apiKey: s.apiKey, model: s.model, signal: ctl.signal,
+    })
+      .then(async links => {
+        const t = live && live.id === c.id ? live : (await Store.get(c.id)) || c;
+        linkQuestions(t, links);
+        t.dropLinked = linkSig(linkCandidates(t));
+        if (t !== c) { linkQuestions(c, links); c.dropLinked = t.dropLinked; }
+        await ctx.save(t);
+      })
+      .catch(() => { linkFailed.set(c.id, sig); /* the word matching still applies; tried again once something changes */ })
+      .finally(() => { clearTimeout(timer); linking.delete(c.id); if (onJob) onJob(); });
+    linking.set(c.id, p);
+    return p;
+  }
+
   // ---------------- views ----------------
   const STEP_TEXT = {
     study: { icon: 'book', title: 'Study the whole set', short: 'Study' },
@@ -493,6 +565,7 @@ const Roadmap = (() => {
     let abort = null;
     if (!hasTopics(c)) { prepareTopics(); return cleanup; }
     audit(c, ctx);
+    linkDropped(c, ctx);
     draw();
     return cleanup;
 
@@ -727,7 +800,8 @@ const Roadmap = (() => {
 
     // ----- quiz -----
     function quizView(step) {
-      if (audits.has(c.id)) {
+      linkDropped(c, ctx); // anything newly dropped since the roadmap opened
+      if (audits.has(c.id) || linking.has(c.id)) {
         root.innerHTML = `<div class="rm-prep"><span class="spinner"></span><h2>Double-checking the questions</h2>
           <p class="hint">Claude is making sure every question agrees with your notes and only asks about what you studied.</p></div>`;
         onJob = () => { if (!disposed) { onJob = null; quizView(step); } };
@@ -821,5 +895,5 @@ const Roadmap = (() => {
     }
   }
 
-  return { AUDIT_V, audit, render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, _state: state };
+  return { AUDIT_V, audit, render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, linkQuestions, linkCandidates, _state: state };
 })();
