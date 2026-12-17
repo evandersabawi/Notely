@@ -1288,4 +1288,14 @@ I18N.register('zh', {
   "Notemon is locked for this set": "这个学习集的 Notemon 尚未解锁",
   "Notemon battles are unlocked for this set.": "这个学习集的 Notemon 对战已解锁。",
   "Answer in {unit}": "请用 {unit} 作答",
+  // Card cap (big sets study only their key cards)
+  "Picking the key cards": "正在挑选重点卡片",
+  "Picking the key cards…": "正在挑选重点卡片…",
+  "This set has {n} flash cards, too many to study well. Claude is picking the {m} most important ones for your roadmap.": "这个学习集有 {n} 张卡片，太多了，难以学好。Claude 正在为你的学习路线挑选最重要的 {m} 张。",
+  "Skip and pick them without Claude": "跳过，不用 Claude 挑选",
+  "You're studying all {n} flash cards.": "你正在学习全部 {n} 张卡片。",
+  "Only study the key cards": "只学习重点卡片",
+  "This set is big, so you're studying its {n} key cards. The other {m} are left out of your studying and quizzes.": "这个学习集很大，所以你只学习其中 {n} 张重点卡片。其余 {m} 张不会出现在学习和测验中。",
+  "Study all {n} cards": "学习全部 {n} 张卡片",
+  "{n} of {m} cards": "{m} 张中的 {n} 张",
 });

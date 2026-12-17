@@ -1049,6 +1049,19 @@
   const recentSet = list => list.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))[0];
   // Notemon unlocks one set at a time: a set can be battled once it is Mastered (every topic mastered and the
   // roadmap's final check passed). Once earned it stays unlocked (c.stats.mastered), even if the set changes later.
+  // "100 cards", or "40 of 100 cards" when the set is big and only its key cards are studied (Roadmap card cap).
+  const cardsLabel = c => {
+    const all = (c.cards || []).length, cap = c.cardCap;
+    if (!cap || cap.off) return `${all} cards`;
+    return `${(c.cards || []).filter(k => k && !k.capped).length} of ${all} cards`;
+  };
+  // Questions on cards left out by the card cap don't count while only the key cards are studied.
+  const questionCount = c => {
+    const all = [...(c.questions || []), ...(c.written || [])];
+    if (!c.cardCap || c.cardCap.off) return all.length;
+    const live = Games._kit.liveIn(c);
+    return all.filter(q => live(q) || q.excluded).length;
+  };
   const nmUnlocked = c => !!((c.stats && c.stats.mastered) || (Roadmap.summary(c) || {}).complete);
   // The locked set closest to Mastered (share of topics mastered, then most recently used): where to point people.
   const nmClosest = list => {
@@ -1657,7 +1670,7 @@
           </div></details>
         </div>
         <p class="tile-sub">${esc(c.subject || '')}</p>
-        <p class="tile-meta">${c.cards.length} cards · ${c.questions.length + (c.written || []).length} questions${best.length ? ' · ' + best.join(' · ') : ''}</p>
+        <p class="tile-meta">${cardsLabel(c)} · ${questionCount(c)} questions${best.length ? ' · ' + best.join(' · ') : ''}</p>
         ${lectureNote}
         <div class="row tile-actions">
           ${roadmapButton(c)}
@@ -1929,6 +1942,12 @@
       r = await factCheck(r, s, signal);
       if (!live()) return;
       const c = sanitize(r, { name: j.name, cover, owner: j.owner, topic: j.topic });
+      // More cards than anyone can study (Claude is asked for at most 40): study only the most important ones.
+      if ((c.cards || []).length > Roadmap.CARD_CAP) {
+        show('Picking the key cards…');
+        await Roadmap.capCards(c, s, signal);
+        if (!live()) return;
+      }
       await putC(c);
       // The reward goes to whoever started the set, even if someone else is logged in by now.
       const cur = currentUser();

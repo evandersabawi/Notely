@@ -1288,4 +1288,14 @@ I18N.register('ko', {
   "Notemon is locked for this set": "이 세트의 Notemon은 잠겨 있어요",
   "Notemon battles are unlocked for this set.": "이 세트의 Notemon 배틀이 잠금 해제되었어요.",
   "Answer in {unit}": "{unit} 단위로 답하세요",
+  // Card cap (big sets study only their key cards)
+  "Picking the key cards": "핵심 카드를 고르는 중",
+  "Picking the key cards…": "핵심 카드를 고르는 중…",
+  "This set has {n} flash cards, too many to study well. Claude is picking the {m} most important ones for your roadmap.": "이 세트에는 카드가 {n}장 있어 제대로 공부하기에는 너무 많습니다. Claude가 로드맵에 넣을 가장 중요한 {m}장을 고르고 있습니다.",
+  "Skip and pick them without Claude": "건너뛰고 Claude 없이 고르기",
+  "You're studying all {n} flash cards.": "카드 {n}장을 모두 공부하고 있습니다.",
+  "Only study the key cards": "핵심 카드만 공부하기",
+  "This set is big, so you're studying its {n} key cards. The other {m} are left out of your studying and quizzes.": "세트가 커서 핵심 카드 {n}장만 공부합니다. 나머지 {m}장은 공부와 퀴즈에서 빠집니다.",
+  "Study all {n} cards": "카드 {n}장 모두 공부하기",
+  "{n} of {m} cards": "{m}장 중 {n}장",
 });

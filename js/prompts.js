@@ -81,7 +81,7 @@
   // Guidelines shared by sets made from photos of notes and sets made from a topic alone.
   const G = {
     topics: `- topics: split the material into 3-8 topics (fewer for short notes), each a coherent idea the student can master on its own, such as "The Calvin cycle" or "Causes of the war". Name them in plain words, not "Topic 1". The student's study roadmap tracks how well they know each topic and sends them back to the ones they get wrong, so give every topic at least 2 multiple-choice questions and spread the cards and questions across all topics.`,
-    cards: `- cards: cover ALL important content. Typically 15-40 cards depending on how dense the notes are. Fronts are short prompts; backs are concise answers (under 15 words when possible). Each card also has 3 "wrong" answers, shown beside the back when the card becomes a multiple-choice question (see "Wrong choices" below).`,
+    cards: `- cards: cover the most important content, the facts a test on this material is most likely to ask about. Typically 15-40 cards depending on how dense the notes are, and never more than 40: a student cannot really learn more in one set. When there is more material than that, keep the core ideas, key terms, main facts, and the things the rest builds on, and leave out minor details, side examples, and trivia. Fronts are short prompts; backs are concise answers (under 15 words when possible). Each card also has 3 "wrong" answers, shown beside the back when the card becomes a multiple-choice question (see "Wrong choices" below).`,
     questions: `- questions: 12-25 multiple-choice questions. Each has exactly 4 choices and exactly one correct. Vary which index is correct. Aim at exam difficulty: include questions that require applying, comparing, or connecting ideas, not just recall.`,
     wrong: `- Wrong choices (for questions and for each card's "wrong"): a student who has not learned the material must not be able to find the answer by elimination. Every wrong choice comes from the same topic as the question and is the same kind of answer as the correct one. If the answer is a Spanish number word, the wrong choices are other number words (preferably easy to mix up, such as "sesenta" and "setenta"); if it is a list of letter-to-sound pairs, they are other letter-to-sound pairs; if it is a date, other dates from the same period; if it is a step of a process, other steps of the same process. Match the correct answer's length, format, and level of detail. Prefer common mistakes and things students easily confuse. Never use joke choices, "all of the above", "none of the above", or choices from another topic. Each wrong choice must still be definitely wrong.`,
     written: `- written: 8-15 short written-answer questions (at least 2 per topic, more for dense notes), where the student types the answer from memory. Quizzes mix them with multiple-choice questions (at most half of a quiz is typed). Use them for key terms, names, numbers, and short facts whose answer is 1-4 words and that only one answer fits (not "Name one example of..." or anything with several valid answers). Put the main answer in "answer", and list in "accepted" every other wording that should count as correct (synonyms, any other term the notes use for the same thing, abbreviations, singular/plural, British/American spellings, common misspellings, with and without units, and correct more specific answers such as the particular instance the notes name: "Jessie and Bluebell's puppies" for "Dogs"). Small typos are forgiven automatically, but list misspellings that change more than a letter or two. Do not repeat a multiple-choice question as a written one.`,
@@ -365,7 +365,7 @@ Write in the same language as the study set. Plain text only, no markdown.`;
       lines.push(`=== Topic: ${f.name} (the student got ${f.accuracy}% right on it last time) ===`, 'Flash cards on this topic:');
       lines.push(...f.cards.slice(0, 20).map(k => `- ${k.front} -> ${k.back}`));
       if (f.dropped && f.dropped.length) {
-        lines.push('Flash cards on this topic the student marked "Not needed" (they do not have to learn these: leave these facts out of the lesson and write no question on them):');
+        lines.push('Flash cards on this topic the student is not studying (they marked them "Not needed", or they were left out as less important; they do not have to learn these: leave these facts out of the lesson and write no question on them):');
         lines.push(...f.dropped.slice(0, 20).map(k => `- ${k.front} -> ${k.back}`));
       }
       if (f.missed.length) {
@@ -404,15 +404,42 @@ Write in the same language as the study set. Plain text only, no markdown.`;
       },
     },
   };
-  const LINKS_SYSTEM = `A student is studying a set of flash cards and quiz questions. They marked some flash cards "Not needed": their class does not cover those facts, so they will not learn them, and the quiz must not ask about them any more.
+  const LINKS_SYSTEM = `A student is studying a set of flash cards and quiz questions. Some flash cards are dropped from their studying: they marked them "Not needed" (their class does not cover those facts), or the cards were left out as less important because the set had too many to study. The student will not learn those facts, so the quiz must not ask about them any more.
 
 You get the dropped cards and the quiz questions that are left. Find every question that tests the fact of a dropped card: it asks for that fact, asks for the same thing in other words or from the other side (the card's answer given and its prompt asked), asks why or how that fact is so, asks about a direct consequence or reason that the card's fact is needed to answer, or could not be answered without knowing it. Link each such question to that card.
 
 Do not link a question that tests a different fact, even on the same subject or with some of the same words, when the student could answer it without the dropped card's fact. If a question needs facts from two cards, link it when one of them is a dropped card. When in doubt whether a student who never learned the dropped card could still answer the question, link it.`;
   function linksContent(cards, questions) {
-    const lines = ['Flash cards marked Not needed (front -> back):', ...cards.map((k, i) => `C${i}: ${k.front} -> ${k.back}`), '',
+    const lines = ['Flash cards dropped from studying (front -> back):', ...cards.map((k, i) => `C${i}: ${k.front} -> ${k.back}`), '',
       'Quiz questions left (with their correct answer):', ...questions.map((q, i) => `Q${i}: ${q.question} (answer: ${q.answer})`), '',
       'List the questions that test a dropped card\'s fact now.'];
+    return [{ type: 'text', text: lines.join('\n') }];
+  }
+
+  // ---------- too many cards: which ones are most worth studying? ----------
+  // A set over the card cap (js/roadmap.js CARD_CAP) is studied through its most important cards only.
+  const RANK_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['keep'],
+    properties: {
+      keep: {
+        type: 'array',
+        description: 'The numbers of the cards to keep (C7 is 7), most important first, exactly as many as asked for.',
+        items: { type: 'integer' },
+      },
+    },
+  };
+  const RANK_SYSTEM = `A student has a set of flash cards made from their class notes, but it has far too many cards to study well. You pick the cards most worth their time; the rest are left out of their studying and their quizzes.
+
+Keep the cards a teacher would most expect on a test: the central ideas and definitions of each topic, the key terms, the main facts, causes, steps, and formulas, and the things other cards build on. Leave out minor details, side examples, trivia, and cards that repeat or nearly repeat another card (keep the clearer one). When the notes are given, what they stress (headings, repeated or highlighted points) counts as important.
+
+Every topic keeps at least 2 cards (all of them if it has fewer). Beyond that, give each topic a share that fits how much of the material it is and how important it is. List the cards you keep most important first.`;
+  // cards: [{ front, back, topic: name }]
+  function rankContent(c, cards, n) {
+    const lines = [`Set title: ${c.name || ''}`, `Subject: ${c.subject || 'unknown'}`, '', ...notesBlock(c, "The student's notes, transcribed"),
+      `Flash cards (${cards.length}, with their topic):`, ...cards.map((k, i) => `C${i} [${k.topic || 'no topic'}]: ${k.front} -> ${k.back}`), '',
+      `Pick the ${n} cards to keep now.`];
     return [{ type: 'text', text: lines.join('\n') }];
   }
 
@@ -549,7 +576,7 @@ Apart from that, do not list an item only because it words something differently
     return out;
   }
 
-  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, TOPIC_NOTES_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent, LINKS_SCHEMA, LINKS_SYSTEM, linksContent, JUDGE_SCHEMA, JUDGE_SYSTEM, judgeContent,
+  const Prompts = { SCHEMA, SYSTEM, TOPIC_SYSTEM, TOPIC_NOTES_SYSTEM, LECTURE_SCHEMA, LECTURE_SYSTEM, TOPICS_SCHEMA, TOPICS_SYSTEM, REVIEW_SCHEMA, REVIEW_SYSTEM, modeHint, setContent, topicContent, lectureContent, topicsContent, reviewContent, LINKS_SCHEMA, LINKS_SYSTEM, linksContent, RANK_SCHEMA, RANK_SYSTEM, rankContent, JUDGE_SCHEMA, JUDGE_SYSTEM, judgeContent,
     NOTES_MAX, notesText, VERIFY_SCHEMA, verifySystem, verifyItems, verifyContent, dropFlagged };
   if (typeof module !== 'undefined' && module.exports) module.exports = Prompts;
   else root.Prompts = Prompts;

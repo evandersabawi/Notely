@@ -33,6 +33,10 @@
 //               questions made from it along, and Claude's questions on the same fact: c.questions[i].card names
 //               the card's front on newer sets, older ones are matched by answer, see Games._kit.hiddenBy).
 //               A topic with nothing left in it drops off the roadmap and out of the mastery count; the side list lets the student bring items back.
+//   c.cardCap = { keep, of, at, off? }: the set had more than CARD_CAP flash cards to study, so only the `keep` most
+//               important are studied (Claude picks them, see capCards). The rest get `capped: true` and `excluded: true`, so
+//               they leave the studying and quizzes exactly like Not needed cards, but are not on the Restore list.
+//               off = the student chose to study every card anyway (the capped cards lose `excluded`, keep `capped`).
 //   step      = { id, kind: 'study' | 'quiz' | 'review', topics: [ids] (empty = all), state: 'todo' | 'done' | 'skipped',
 //                 diagnostic? (the opening quiz), chosen? (a study step the student asked for), final?, recheck? (older sets), missed?: [missedItem], lesson?: { lessons: [{ topic, paragraphs, keyPoints, tip }] }, result? }
 const Roadmap = (() => {
@@ -147,19 +151,89 @@ const Roadmap = (() => {
     ...[...(c.questions || []), ...(c.written || [])].filter(q => q.excluded).map(q => q.question),
     ...[...hiddenBy(c)].map(q => q.question)]);
   function dropped(c) {
-    return KINDS.flatMap(k => (c[k] || []).map((it, i) => it && it.excluded ? { kind: k, i, text: k === 'cards' ? it.front : it.question } : null)).filter(Boolean);
+    return KINDS.flatMap(k => (c[k] || []).map((it, i) => it && it.excluded && !it.capped ? { kind: k, i, text: k === 'cards' ? it.front : it.question } : null)).filter(Boolean);
   }
   // Mark a card or question Not needed (or bring it back) and save the set.
   function dropper(c, ctx) {
     const set = on => item => {
       const src = item.src || item;
       if (on) src.excluded = true; else delete src.excluded;
+      delete src.capped; // the student's own choice now, whatever the card cap said
       ctx.save(c);
       // A dropped card: have Claude find the questions on its fact that don't name it (see linkDropped).
       if (on && src.front != null) linkDropped(c, ctx);
     };
     return { remove: set(true), restore: set(false) };
   }
+  // ---------------- the card cap ----------------
+  // Dense notes can make a huge set (12 pages once made 100 cards), far more than anyone can study. A set with
+  // more than CARD_CAP cards to study is studied through its CARD_CAP most important ones: Claude picks them
+  // (API.rank), or without Claude a share of every topic, favouring the cards Claude's own questions test.
+  // It happens once per set (c.cardCap), when it is made or when its roadmap opens. The left-out cards then work
+  // like Not needed ones (their questions go too, see linkDropped), and the side list can bring them all back.
+  const CARD_CAP = 40;
+  const RANK_WAIT = 90000;
+  const needsCap = c => !c.cardCap && hasTopics(c) && activeCards(c).length > CARD_CAP;
+  // Without Claude: every topic gets a share of the cap in proportion to its cards (at least 2), and inside a topic
+  // the cards that Claude's questions name come first (they are what the set quizzes on), then the notes' order.
+  function fallbackKeep(c, cards, n) {
+    const byTopic = new Map();
+    cards.forEach((k, i) => { const t = k.topic || ''; if (!byTopic.has(t)) byTopic.set(t, []); byTopic.get(t).push(i); });
+    const named = new Map();
+    for (const q of [...(c.questions || []), ...(c.written || [])]) if (q && q.card) { const f = normName(q.card); named.set(f, (named.get(f) || 0) + 1); }
+    for (const list of byTopic.values()) list.sort((a, b) => (named.get(normName(cards[b].front)) || 0) - (named.get(normName(cards[a].front)) || 0) || a - b);
+    const groups = [...byTopic.values()];
+    const share = groups.map(g => Math.min(g.length, 2));
+    let left = n - share.reduce((a, b) => a + b, 0);
+    // The rest of the cap goes out by largest remainder of each topic's fair share.
+    while (left > 0) {
+      let best = -1, bestGap = -Infinity;
+      groups.forEach((g, i) => { if (share[i] >= g.length) return; const gap = g.length * n / cards.length - share[i]; if (gap > bestGap) { bestGap = gap; best = i; } });
+      if (best < 0) break;
+      share[best]++; left--;
+    }
+    return groups.flatMap((g, i) => g.slice(0, share[i]));
+  }
+  // Keep only these cards (indexes into `cards`, the cards being studied) and leave the rest out.
+  function applyCap(c, cards, keep) {
+    const kept = new Set(keep.map(i => cards[i]));
+    for (const k of cards) if (!kept.has(k)) { k.excluded = true; k.capped = true; }
+    c.cardCap = { keep: kept.size, of: cards.length, at: Date.now() };
+  }
+  // Cap the set if it has too many cards. Resolves true when it changed the set (the caller saves it).
+  async function capCards(c, settings, signal) {
+    if (!needsCap(c)) return false;
+    const cards = activeCards(c), n = CARD_CAP;
+    let keep = [];
+    if (settings && API.hasKey(settings.apiKey)) {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), RANK_WAIT);
+      const stop = () => ctl.abort();
+      if (signal) signal.addEventListener('abort', stop);
+      try {
+        keep = await API.rank({ creation: c, cards: cards.map(k => ({ front: k.front, back: k.back, topic: (topicById(c, k.topic) || {}).name || '' })), n, apiKey: settings.apiKey, model: settings.model, signal: ctl.signal });
+      } catch (e) { keep = []; } finally { clearTimeout(timer); if (signal) signal.removeEventListener('abort', stop); }
+    }
+    if (signal && signal.aborted) return false;
+    if (!needsCap(c)) return false; // capped meanwhile (another tab, the same set opened twice)
+    // Claude's list, topped up from the fallback if it came back short; and never a topic left with nothing.
+    const fb = fallbackKeep(c, cards, n), have = new Set(keep);
+    for (const i of fb) { if (have.size >= n) break; if (!have.has(i)) { have.add(i); keep.push(i); } }
+    const topicsKept = new Set(keep.map(i => cards[i].topic));
+    for (const t of new Set(cards.map(k => k.topic))) {
+      if (topicsKept.has(t)) continue;
+      const add = fb.filter(i => cards[i].topic === t).slice(0, 2);
+      keep.push(...add);
+    }
+    applyCap(c, cards, keep);
+    return true;
+  }
+  // The student can study every card after all, and go back to the key ones.
+  function setCapOff(c, off) {
+    if (!c.cardCap) return;
+    for (const k of c.cards || []) if (k && k.capped) { if (off) delete k.excluded; else k.excluded = true; }
+    if (off) c.cardCap.off = true; else delete c.cardCap.off;
+  }
+
   function topicLevel(c, id) {
     const t = state(c).topics[id];
     if (!t || !t.last) return 'new';
@@ -563,11 +637,18 @@ const Roadmap = (() => {
     const cleanup = () => { disposed = true; onJob = null; if (live === c) live = null; if (abort) abort.abort(); hideUndo(); };
     const drop = dropper(c, ctx);
     let abort = null;
-    if (!hasTopics(c)) { prepareTopics(); return cleanup; }
-    audit(c, ctx);
-    linkDropped(c, ctx);
-    draw();
+    start();
     return cleanup;
+
+    // Topics first, then the card cap, then the background checks and the page.
+    function start() {
+      if (disposed) return;
+      if (!hasTopics(c)) return prepareTopics();
+      if (needsCap(c)) return prepareCap();
+      audit(c, ctx);
+      linkDropped(c, ctx);
+      draw();
+    }
 
     function draw() {
       if (disposed) return;
@@ -594,7 +675,7 @@ const Roadmap = (() => {
     // Older sets have no topics yet: let Claude sort them (a few seconds), or split them into parts.
     function prepareTopics() {
       const s = ctx.settings();
-      const fallback = () => { abort = null; fallbackTopics(c); ctx.save(c); draw(); };
+      const fallback = () => { abort = null; fallbackTopics(c); ctx.save(c); start(); };
       if (!API.hasKey(s.apiKey) || !(c.cards || []).length) return fallback();
       root.innerHTML = `<div class="rm-prep"><span class="spinner"></span><h2>Building your roadmap</h2>
         <p class="hint">Claude is sorting this set into topics, so the roadmap can track how well you know each one.</p>
@@ -603,8 +684,22 @@ const Roadmap = (() => {
       const signal = abort.signal;
       root.querySelector('#rm-skip').onclick = () => { abort.abort(); fallback(); };
       API.topics({ creation: c, apiKey: s.apiKey, model: s.model, signal })
-        .then(r => { if (disposed || signal.aborted) return; abort = null; fromGroups(c, r.topics); ctx.save(c); draw(); })
+        .then(r => { if (disposed || signal.aborted) return; abort = null; fromGroups(c, r.topics); ctx.save(c); start(); })
         .catch(e => { if (disposed || signal.aborted) return; ctx.toast('Could not sort into topics: ' + (e.message || e), 5000); fallback(); });
+    }
+
+    // Too many cards to study: Claude picks the most important ones (a few seconds).
+    function prepareCap() {
+      const s = ctx.settings(), n = activeCards(c).length;
+      const finish = () => { if (disposed) return; abort = null; ctx.save(c); start(); };
+      if (!API.hasKey(s.apiKey)) { capCards(c, null).then(finish); return; }
+      root.innerHTML = `<div class="rm-prep"><span class="spinner"></span><h2>Picking the key cards</h2>
+        <p class="hint">This set has ${n} flash cards, too many to study well. Claude is picking the ${CARD_CAP} most important ones for your roadmap.</p>
+        <button class="btn ghost" id="rm-skip">Skip and pick them without Claude</button></div>`;
+      abort = new AbortController();
+      const signal = abort.signal;
+      root.querySelector('#rm-skip').onclick = () => { abort.abort(); abort = null; capCards(c, null).then(finish); };
+      capCards(c, s, signal).then(() => { if (!signal.aborted) finish(); });
     }
 
     // ----- the map -----
@@ -673,6 +768,7 @@ const Roadmap = (() => {
             }).join('')}</ul>
             <p class="hint rm-rule">A topic is mastered when you get at least 80% of its questions right in one quiz.</p>
             <p class="hint rm-rule">The final check unlocks once every topic is mastered and you get every question right in one quiz.</p>
+            ${capHTML()}
             ${droppedHTML()}
             <button class="btn ghost small" id="rm-reset">${I('repeat')} Start the roadmap over</button>
           </aside>
@@ -696,6 +792,19 @@ const Roadmap = (() => {
       // Prepare the lesson for an upcoming review in the background.
       if (now && now.kind === 'review') startLesson(c, now, ctx);
     }
+    // The card cap: which cards this roadmap studies, and a switch to study all of them (or go back to the key ones).
+    function capHTML() {
+      const cap = c.cardCap;
+      if (!cap) return '';
+      const left = (c.cards || []).filter(k => k && k.capped).length;
+      if (!left) return '';
+      const all = left + (c.cards || []).filter(k => k && !k.capped && !k.excluded).length;
+      return cap.off
+        ? `<div class="rm-cap"><p class="hint">${I('cards')} <span>You're studying all ${all} flash cards.</span></p>
+            <button class="btn ghost small" data-cap="on">Only study the key cards</button></div>`
+        : `<div class="rm-cap"><p class="hint">${I('cards')} <span>This set is big, so you're studying its ${all - left} key cards. The other ${left} are left out of your studying and quizzes.</span></p>
+            <button class="btn ghost small" data-cap="off">Study all ${all} cards</button></div>`;
+    }
     // The items marked Not needed, in a fold under the topics, each with a way back.
     function droppedHTML() {
       const list = dropped(c);
@@ -706,9 +815,15 @@ const Roadmap = (() => {
         ${list.length > 1 ? `<button class="btn ghost small" data-restore="all">Restore all</button>` : ''}</details>`;
     }
     function wireDropped() {
+      root.querySelectorAll('[data-cap]').forEach(b => b.onclick = () => {
+        setCapOff(c, b.dataset.cap === 'off');
+        ctx.save(c);
+        if (b.dataset.cap === 'on') linkDropped(c, ctx);
+        draw();
+      });
       root.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => {
         const v = b.dataset.restore;
-        if (v === 'all') KINDS.forEach(k => (c[k] || []).forEach(it => { if (it) delete it.excluded; }));
+        if (v === 'all') KINDS.forEach(k => (c[k] || []).forEach(it => { if (it && !it.capped) delete it.excluded; }));
         else { const [k, i] = v.split(':'); const it = (c[k] || [])[+i]; if (it) delete it.excluded; }
         ctx.save(c);
         const open = !!root.querySelector('.rm-dropped[open]');
@@ -895,5 +1010,5 @@ const Roadmap = (() => {
     }
   }
 
-  return { AUDIT_V, audit, render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, linkQuestions, linkCandidates, _state: state };
+  return { AUDIT_V, CARD_CAP, capCards, setCapOff, fallbackKeep, audit, render, summary, hasTopics, setTopics, fromNames, fallbackTopics, weakTopics, quizItems, recordQuiz, current, linkQuestions, linkCandidates, _state: state };
 })();

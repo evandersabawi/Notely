@@ -1412,6 +1412,10 @@ img.avatar.xl { width: 80px; height: 80px; }
 .undo-toast[hidden] { display: none; }
 .undo-toast .btn { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--bg) 35%, transparent); }
 .undo-toast .btn:hover { background: color-mix(in srgb, var(--bg) 15%, transparent); }
+/* Big sets study only their key cards (Roadmap card cap) */
+.rm-cap { margin: var(--s3) 0; padding: var(--s3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.rm-cap .hint { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 var(--s2); font-size: var(--fs-xs); }
+.rm-cap .hint .ico { flex: 0 0 auto; width: 15px; height: 15px; margin-top: 1px; }
 .rm-dropped { margin: var(--s3) 0; font-size: var(--fs-sm); }
 .rm-dropped summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 500; }
 .rm-dropped summary:hover { color: var(--text); }

@@ -1288,4 +1288,14 @@ I18N.register('de', {
   "Notemon is locked for this set": "Notemon ist für dieses Set gesperrt",
   "Notemon battles are unlocked for this set.": "Notemon-Kämpfe sind für dieses Set freigeschaltet.",
   "Answer in {unit}": "Antworte in {unit}",
+  // Card cap (big sets study only their key cards)
+  "Picking the key cards": "Die wichtigsten Karten werden ausgewählt",
+  "Picking the key cards…": "Die wichtigsten Karten werden ausgewählt…",
+  "This set has {n} flash cards, too many to study well. Claude is picking the {m} most important ones for your roadmap.": "Dieses Set hat {n} Karteikarten, zu viele, um sie gut zu lernen. Claude wählt die {m} wichtigsten für deinen Lernpfad aus.",
+  "Skip and pick them without Claude": "Überspringen und ohne Claude auswählen",
+  "You're studying all {n} flash cards.": "Du lernst alle {n} Karteikarten.",
+  "Only study the key cards": "Nur die wichtigsten Karten lernen",
+  "This set is big, so you're studying its {n} key cards. The other {m} are left out of your studying and quizzes.": "Dieses Set ist groß, deshalb lernst du seine {n} wichtigsten Karten. Die anderen {m} bleiben beim Lernen und in den Quizzen außen vor.",
+  "Study all {n} cards": "Alle {n} Karten lernen",
+  "{n} of {m} cards": "{n} von {m} Karten",
 });

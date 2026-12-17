@@ -241,6 +241,14 @@ const API = (() => {
       .map(l => ({ question: questions[l.question].question, card: cards[l.card].front }));
   }
 
+  // A set with too many cards -> the indexes of the `n` most important, most important first (js/roadmap.js
+  // capCards). Small, text only. Invalid or repeated numbers are dropped; the caller tops up a short list.
+  async function rank({ creation, cards, n, apiKey, model: m, signal }) {
+    const r = await request({ apiKey, model: m, system: Prompts.RANK_SYSTEM, content: Prompts.rankContent(creation, cards, n), schema: Prompts.RANK_SCHEMA, maxTokens: 16000, effort: 'medium', signal });
+    const seen = new Set();
+    return (Array.isArray(r.keep) ? r.keep : []).filter(i => Number.isInteger(i) && i >= 0 && i < cards.length && !seen.has(i) && seen.add(i)).slice(0, n);
+  }
+
   // Does a typed quiz answer mean the same as the expected one? A small, fast call on Haiku (the user's own
   // key); if the key may not use Haiku, their chosen model. Resolves true or false; throws on any failure,
   // and the caller then keeps the local verdict.
@@ -295,5 +303,5 @@ const API = (() => {
     return draw(bmp, 480).toDataURL('image/jpeg', 0.7);
   }
 
-  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, verify, judge, links, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
+  return { hosted, hasKey, generate, generateTopic, lecture, topics, review, verify, judge, links, rank, canGenerate, toBase64, thumbnail, friendlyError, SCHEMA, MODELS, DEFAULT_MODEL, model };
 })();
