@@ -19,8 +19,7 @@ body.landing #app { max-width: none; padding: 0; margin: 0; }
 .lp-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-family: var(--font-display); font-weight: 600; font-size: 1.4rem; letter-spacing: -.02em; }
 .lp-brand:hover { color: var(--text); }
 .lp-actions { margin-left: auto; display: flex; align-items: center; gap: var(--s2); }
-.lp-actions .lang-pick { color: var(--muted); }
-.lp-actions .lang-pick select { max-width: 8.5rem; }
+.lp-actions .lang-btn { max-width: 9.5rem; }
 .lp-mode { color: var(--muted); }
 .lp-mode:hover { color: var(--text); }
 .lp-mode .ico { width: 18px; height: 18px; }
@@ -317,8 +316,9 @@ body.landing #app { max-width: none; padding: 0; margin: 0; }
   .lp-brand { font-size: 1.25rem; }
   .lp-login { display: none; }
   .lp-actions { gap: 2px; }
-  .lp-actions .lang-pick select { max-width: 2.6rem; padding-right: .2rem; color: transparent; }
-  .lp-actions .lang-pick .ico { opacity: 1; }
+  .lp-actions .lang-btn { width: 36px; height: 36px; min-height: 0; padding: 0; justify-content: center; }
+  .lp-actions .lang-btn :is(.lang-cur, .lang-chev) { display: none; }
+  .lp-actions .lang-btn .lang-globe { width: 18px; height: 18px; }
   .lp-nav-cta { min-height: 36px; padding: 0 var(--s3); }
   .lp-cta .btn.big { flex: 1 1 auto; }
   .lp-hero-art { height: 92vw; max-height: 440px; }
